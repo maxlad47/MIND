@@ -19,7 +19,7 @@ export const GOALS: { id: Goal; label: string; text: string }[] = [
 ]
 export const EQUATIONS: { id: BmrEq; label: string; needsLbm?: boolean }[] = [
   { id: 'mifflin', label: 'Mifflin-St Jeor (1990)' },
-  { id: 'harris', label: 'Harris-Benedict révisée (1994)' },
+  { id: 'harris', label: 'Harris-Benedict révisée (Roza et Shizgal, 1984)' },
   { id: 'black', label: 'Black et al. (1996)' },
   { id: 'henry', label: 'Oxford / Henry (2005)' },
   { id: 'tenhaaf', label: 'ten Haaf & Weijs (2014), sportifs' },
@@ -105,8 +105,8 @@ export function sessionKcal(s: { sport: 'muscu' | 'course'; minutes?: number; km
   if (s.sport === 'course') return Math.round((s.km ?? 0) * kg * 0.95)
   return Math.round(((s.minutes ?? 60) / 60) * kg * 4)
 }
-/** Pas au-delà de 4 000 (déjà compris dans « sédentaire ») : ≈ 0,5 kcal/kg pour 1 000 pas. */
-export const stepsKcal = (steps: number | undefined, kg: number) => (steps === undefined ? 0 : Math.round(Math.max(0, steps - 4000) * kg * 0.0005))
+/** Pas au-delà de 4 000 (déjà compris dans « sédentaire ») : marche ≈ 0,5 kcal/kg/km au-dessus du repos, 1 000 pas ≈ 0,75 km → ≈ 0,4 kcal/kg pour 1 000 pas. */
+export const stepsKcal = (steps: number | undefined, kg: number) => (steps === undefined ? 0 : Math.round(Math.max(0, steps - 4000) * kg * 0.0004))
 
 // ------------------------------------------------------------------ objectif
 

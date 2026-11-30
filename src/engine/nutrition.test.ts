@@ -21,7 +21,7 @@ describe('dépense au repos', () => {
   it('séances et pas', () => {
     expect(sessionKcal({ sport: 'course', km: 10 }, 77)).toBe(732)
     expect(sessionKcal({ sport: 'muscu', minutes: 60 }, 77)).toBe(308)
-    expect(stepsKcal(10000, 77)).toBe(231)
+    expect(stepsKcal(10000, 77)).toBe(185)
     expect(stepsKcal(3000, 77)).toBe(0)
   })
 })

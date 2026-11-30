@@ -18,9 +18,9 @@ import {
   logSet, moveSession, removeExercise, replaceExercise, resetGroup, restoreSession, setExerciseFormat, skipSession, startGroup, tallyGroup, unlogRound, unlogSet, updateExercise,
   updateGroup, updateRun, useDB, type Recap,
 } from '@/lib/store'
-import { restAutoOn, signalChain, startRest, useNow } from '@/lib/rest'
+import { restAutoOn, setRestAuto, signalChain, startRest, useNow, useRest } from '@/lib/rest'
 import { motion } from 'framer-motion'
-import { Button, Card, Cover, DurationInput, Icon, NumberInput, Page, Ring, SectionTitle, Sheet, SportBadge, spring, toast } from '@/ui/kit'
+import { Button, Card, Cover, DurationInput, Icon, NumberInput, Page, Ring, SectionTitle, Sheet, SportBadge, Toggle, spring, toast } from '@/ui/kit'
 import { AddExerciseSheet, FormatChips, formatPatch, GroupParams, GroupTag, PlanEditor, type GroupItem } from '@/ui/formats'
 import { coverSeed, ExercisePicker, sessionMeta, statusLabel, tintOf } from '@/ui/parts'
 import { CorrectSheet, maxHrOf, ReviewLine, ReviewSheet, RunEntry, RunReport } from '@/ui/runs'
@@ -44,6 +44,18 @@ function CheckBtn({ done, locked, label, onClick }: { done: boolean; locked: boo
       style={{ background: done ? '#30D158' : 'var(--surface2)', color: done ? '#fff' : 'var(--faint)', boxShadow: done ? '0 6px 16px -6px rgba(48,209,88,.7)' : undefined }} onClick={onClick}>
       <Icon name="check" size={20} strokeWidth={3} />
     </motion.button>
+  )
+}
+
+/** Chrono de repos entre les séries, à activer ou couper pendant la séance (même réglage que dans le Profil). */
+function RestToggle() {
+  const { auto } = useRest()
+  return (
+    <Card className="px-3.5 py-2.5 flex items-center gap-3">
+      <span style={{ color: '#30D158' }}><Icon name="clock" size={20} /></span>
+      <div className="flex-1 min-w-0"><div className="font-semibold text-[15px]">Chrono entre les séries</div><div className="text-[12.5px] text-muted">{auto ? 'Le repos démarre quand tu valides une série' : 'Coupé'}</div></div>
+      <Toggle checked={auto} label="Chrono entre les séries" onChange={() => { setRestAuto(!auto); toast(auto ? 'Chrono coupé' : 'Chrono activé') }} />
+    </Card>
   )
 }
 
@@ -627,6 +639,7 @@ export default function SessionPage() {
       {isMuscu ? (
         <div className="flex flex-col gap-3">
           {session.warmup && <Card className="p-3.5 text-[14.5px] leading-snug flex gap-2.5"><span style={{ color: '#FFD60A' }}><Icon name="flame" size={18} /></span><span>{session.warmup}</span></Card>}
+          {!locked && <RestToggle />}
           {(session.exercises ?? []).map((e) => {
             const g = groupOf(session, e.id)
             if (!g) return <ExerciseCard key={e.id} program={program} session={session} e={e} locked={locked} />
