@@ -2,7 +2,11 @@
 import type { WeightEntry } from './types'
 import { addDays } from './utils'
 
-export const fmtKg = (kg: number) => `${kg.toFixed(1).replace('.', ',')} kg`
+/** 76,95 kg ; 77,0 kg ; 72,4 kg : le centième seulement quand il existe. */
+export const fmtKg = (kg: number) => {
+  const c = Math.round(kg * 100)
+  return `${(c % 10 === 0 ? (c / 100).toFixed(1) : (c / 100).toFixed(2)).replace('.', ',')} kg`
+}
 export const fmtDelta = (d: number) => `${d > 0 ? '+' : d < 0 ? '−' : '±'}${Math.abs(d).toFixed(1).replace('.', ',')} kg`
 
 export const weightsOf = (all: WeightEntry[], clientId: string): WeightEntry[] =>

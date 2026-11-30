@@ -1219,7 +1219,7 @@ export function saveWeight(clientId: string, date: string, kg: number, fatPct?: 
   const r1 = (n: number) => Math.round(n * 10) / 10
   mutate((d) => {
     const id = `${clientId}-${date}`
-    const entry: WeightEntry = { id, clientId, date, kg: r1(kg), ...(fatPct !== undefined ? { fatPct: r1(fatPct) } : {}), source: 'manuel', at: new Date().toISOString() }
+    const entry: WeightEntry = { id, clientId, date, kg: Math.round(kg * 100) / 100, ...(fatPct !== undefined ? { fatPct: r1(fatPct) } : {}), source: 'manuel', at: new Date().toISOString() }
     const i = d.weights.findIndex((w) => w.id === id)
     if (i >= 0) d.weights[i] = entry
     else { d.weights.push(entry); d.weights.sort((a, b) => a.date.localeCompare(b.date)) }

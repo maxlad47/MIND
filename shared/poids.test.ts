@@ -15,7 +15,8 @@ describe('lecture d\'une pesée', () => {
     expect(readNumber('abc')).toBeUndefined()
   })
   it('poids seul : date du jour à Paris, arrondi 0,1', () => {
-    expect(parseWeight({ kg: '72,46' }, NOW)).toEqual({ ok: true, date: '2026-11-30', kg: 72.5 })
+    expect(parseWeight({ kg: '72,46' }, NOW)).toEqual({ ok: true, date: '2026-11-30', kg: 72.46 })
+    expect(parseWeight({ kg: '76,95 kg' }, NOW)).toMatchObject({ kg: 76.95 }) // pas arrondi à 77
     expect(parseWeight('81.2', NOW)).toEqual({ ok: true, date: '2026-11-30', kg: 81.2 })
     expect(localDay(Date.parse('2026-11-30T23:30:00Z'))).toBe('2026-12-01') // 0 h 30 à Paris
   })
@@ -111,7 +112,10 @@ describe('tendance', () => {
     expect(series(list, '2026-11-28', '2026-11-30').map((p) => p.kg)).toEqual([78.6, undefined, 78.2])
   })
   it('affichage', () => {
-    expect(fmtKg(78.25)).toBe('78,3 kg')
+    expect(fmtKg(78.25)).toBe('78,25 kg')
+    expect(fmtKg(77)).toBe('77,0 kg')
+    expect(fmtKg(76.95)).toBe('76,95 kg')
+    expect(fmtKg(72.4)).toBe('72,4 kg')
     expect(fmtDelta(-0.6)).toBe('−0,6 kg')
     expect(fmtDelta(1.2)).toBe('+1,2 kg')
   })

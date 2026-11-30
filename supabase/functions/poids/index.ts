@@ -39,8 +39,18 @@ Deno.serve(async (req) => {
   try {
     const url = new URL(req.url)
     const auth = bearer(req)
-    const cle = url.searchParams.get('cle') ?? (isShortcutToken(auth) ? auth : undefined)
     const body = await readBody(req)
+    // La clé peut arriver par ?cle=, par l'en-tête, dans le corps, ou encodée dans le chemin (Raccourcis encode parfois le « ? »).
+    let raw = req.url
+    try { raw = decodeURIComponent(req.url) } catch { /* adresse mal encodée : on cherche dans la brute */ }
+    const inUrl = raw.match(/mind_[\w-]{20,}/)?.[0]
+    const inBody = typeof (body as { cle?: unknown }).cle === 'string' ? (body as { cle: string }).cle : undefined
+    const cle = url.searchParams.get('cle') ?? inUrl ?? (isShortcutToken(auth) ? auth : undefined) ?? inBody
+    // Pas de clé et pas de session de l'app : on dit ce qui a été reçu (sans jamais renvoyer de clé), pour aider à régler le raccourci.
+    if (!cle && !(auth && auth.split('.').length === 3)) {
+      const keys = [...url.searchParams.keys()].join(', ') || 'aucun'
+      return Response.json({ error: 'no_key', message: `Clé absente de l'adresse. Reçu : chemin ${url.pathname}, paramètres : ${keys}, « mind_ » présent : ${req.url.includes('mind_') ? 'oui' : 'non'}. Recolle l'adresse complète copiée dans MIND.` }, { status: 401, headers: cors })
+    }
     const deps = makeDeps()
     const out = cle
       ? await handlePush(deps, cle, body, url.searchParams.get('tz') ?? undefined)

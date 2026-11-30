@@ -26,7 +26,7 @@ export interface ModuleSettings {
 export const KG_MIN = 25
 export const KG_MAX = 300
 
-/** « 72,4 », « 72.4 kg », 72.4 → 72.4 ; arrondi à 0,1. */
+/** « 72,4 », « 72.4 kg », 72.4 → 72.4. */
 export function readNumber(v: unknown): number | undefined {
   if (typeof v === 'number') return Number.isFinite(v) ? v : undefined
   if (typeof v !== 'string') return undefined
@@ -34,6 +34,8 @@ export function readNumber(v: unknown): number | undefined {
   return m ? Number(m[0]) : undefined
 }
 const round1 = (n: number) => Math.round(n * 10) / 10
+/** Poids au centième : les balances pèsent à 50 g près (76,95 kg ne doit pas devenir 77). */
+const round2 = (n: number) => Math.round(n * 100) / 100
 
 /** Jour local (AAAA-MM-JJ) d'un instant, dans un fuseau donné. */
 export function localDay(ms: number, timeZone = 'Europe/Paris'): string {
@@ -69,7 +71,7 @@ export function parseWeight(body: unknown, now: number, timeZone?: string): Pars
   if (dayMs(date) - dayMs(today) > 86400000 || dayMs(today) - dayMs(date) > 366 * 86400000) return { ok: false, error: 'invalid', message: 'Date hors période.' }
   const fatRaw = readNumber(o.fat ?? o.graisse ?? o.fatPct)
   const fatPct = fatRaw !== undefined && fatRaw > 0 && fatRaw < 1 ? round1(fatRaw * 100) : fatRaw // Santé donne parfois 0,182 pour 18,2 %
-  return { ok: true, date, kg: round1(kg), ...(fatPct !== undefined && fatPct >= 2 && fatPct <= 75 ? { fatPct: round1(fatPct) } : {}) }
+  return { ok: true, date, kg: round2(kg), ...(fatPct !== undefined && fatPct >= 2 && fatPct <= 75 ? { fatPct: round1(fatPct) } : {}) }
 }
 
 export const weightIdOf = (clientId: string, date: string) => `${clientId}-${date}`
