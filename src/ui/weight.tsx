@@ -39,11 +39,13 @@ export function WeightEntrySheet({ open, onClose, clientId, last }: { open: bool
 }
 
 const STEPS: [string, string][] = [
-  ['Dans l\'app Renpho', 'Profil → Réglages → Apple Santé : active le partage du poids (et de la masse grasse si tu veux).'],
-  ['Ouvre l\'app Raccourcis', 'Onglet « Automatisation » → « + » → « Heure de la journée ». Choisis une heure après ta pesée (ex. 9:00), « Quotidiennement », puis « Exécuter immédiatement ». Touche « Suivant » puis « Nouveau raccourci vide ».'],
-  ['Action « Rechercher des échantillons de santé »', 'Type : Poids. Ajoute le filtre « Date de début » → « est aujourd\'hui ». Trier par « Date de début », « Le plus récent d\'abord », Limite : 1.'],
-  ['Action « Obtenir le contenu de l\'URL »', 'Colle l\'adresse MIND ci-dessous. Touche « > » : Méthode POST, Corps de la requête JSON, ajoute un champ Texte nommé kg et mets-y la variable « Échantillons de santé ».'],
-  ['Teste', 'Touche ▶︎ en bas : autorise l\'accès à Santé la première fois. Ta pesée du jour apparaît dans MIND.'],
+  ['Dans l’app Renpho', 'Active le partage avec Apple Santé (poids, et masse grasse si tu veux). Fais une pesée pour qu’elle arrive dans Santé.'],
+  ['Raccourcis → onglet « Raccourcis » → « + »', 'Nomme le raccourci « MIND Poids ».'],
+  ['Action « Rechercher des échantillons de santé »', 'Touche « Steps » et cherche « Weight » (la liste est en anglais). Date de début : « est aujourd’hui ». Unité : kg. Trier par : Date de début. Ordre : décroissant. Limite : 1.'],
+  ['Action « Obtenir le contenu de l’URL »', 'Attention, pas « Obtenir les URL de l’entrée ». Colle l’adresse MIND ci-dessous, rien d’autre dans ce champ. Touche « > » : Méthode POST, Corps de la requête JSON, « Ajouter nouveau champ » → Texte. À gauche (clé) tape kg ; à droite choisis la variable « Échantillons de Santé », touche-la et choisis « Valeur ».'],
+  ['Teste avec ▶︎', 'Autorise l’accès à Santé (« Toujours autoriser »). Tu dois voir « Pesée reçue : … kg ».'],
+  ['Onglet « Automatisation » → « + » → App', 'Choisis Renpho Health, « Est fermée ». Laisse « Automatisation » activé (ou choisis « Exécuter immédiatement »), puis ajoute l’action « Exécuter le raccourci » → MIND Poids.'],
+  ['C’est fini', 'Chaque matin : pèse-toi, ouvre Renpho, ferme-la. Ton poids arrive dans MIND tout seul.'],
 ]
 
 /** Relier la balance : création de la clé (affichée une seule fois), adresse à copier, pas à pas du raccourci. */
@@ -62,7 +64,7 @@ export function ShortcutSheet({ open, onClose }: { open: boolean; onClose: () =>
   return (
     <Sheet open={open} onClose={() => { setUrl(''); onClose() }} title="Balance automatique" tall>
       <div className="flex flex-col gap-3">
-        <p className="text-[14.5px] text-muted leading-snug">Ta balance Renpho envoie ton poids dans Apple Santé. Un raccourci iPhone le transmet ensuite à MIND chaque matin, tout seul. À faire une seule fois, environ 3 minutes.</p>
+        <p className="text-[14.5px] text-muted leading-snug">Ta balance Renpho envoie ton poids dans Apple Santé. Un raccourci iPhone le transmet ensuite à MIND dès que tu fermes l'app Renpho. À faire une seule fois, environ 5 minutes.</p>
         {STEPS.map(([t, s], i) => (
           <div key={i} className="flex gap-3.5 bg-surface2 rounded-[18px] p-3.5">
             <div className="w-8 h-8 rounded-full flex items-center justify-center font-bold shrink-0 text-black" style={{ background: WEIGHT }}>{i + 1}</div>
