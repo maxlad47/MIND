@@ -11,3 +11,5 @@ create table if not exists public.shortcut_tokens (
 );
 alter table public.shortcut_tokens enable row level security;
 revoke all on public.shortcut_tokens from anon, authenticated;
+-- La table créée en ligne de commande n'hérite pas toujours des droits par défaut : on les donne explicitement à la clé serveur.
+grant select, insert, update, delete on public.shortcut_tokens to service_role;
