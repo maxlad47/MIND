@@ -5,7 +5,7 @@ import { coverSpec, SPORT_COLOR, type Sport } from './cover'
 
 export const ACCENT = 'var(--accent)'
 /** Couleur du texte posé sur un fond plein de couleur c (le jaune ou le bleu clair d'un thème demandent un texte foncé). */
-export const onColor = (c: string) => (c.includes('--course') ? 'var(--on-course)' : c.includes('--accent') ? 'var(--on-accent)' : '#fff')
+export const onColor = (c: string) => (c.includes('--course') ? 'var(--on-course)' : c.includes('--accent') ? 'var(--on-accent)' : c.includes('--diet') || c.includes('--weight') ? 'var(--on-data, #111)' : '#fff')
 export const spring = { type: 'spring', stiffness: 380, damping: 34 } as const
 export const springSoft = { type: 'spring', stiffness: 260, damping: 30 } as const
 export const springT = spring

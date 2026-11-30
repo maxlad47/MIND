@@ -13,6 +13,7 @@ import { ExtraSessionSheet } from '@/ui/free'
 import { FitImportSheet, PendingReviewCards } from '@/ui/runs'
 import { RecoveryCard } from '@/ui/recovery'
 import { WeightCard } from '@/ui/weight'
+import { NutritionCard } from '@/ui/nutrition'
 import { BellButton, CheckinSheet, coverSeed, NotificationsSheet, SessionTile, sessionMeta, sessionSubtitle, tintOf, WarningBanner, WeekStrip } from '@/ui/parts'
 
 export function TodayView({ clientId, onboardPath = '/onboarding', onOpenSessions }: { clientId: string; onboardPath?: string; onOpenSessions?: () => void }) {
@@ -78,6 +79,7 @@ export function TodayView({ clientId, onboardPath = '/onboarding', onOpenSession
       </Card>
 
       <RecoveryCard clientId={clientId} />
+      <NutritionCard clientId={clientId} />
       <WeightCard clientId={clientId} />
       <PendingReviewCards program={program} />
 

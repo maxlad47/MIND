@@ -14,6 +14,7 @@ import { DIST_LABEL } from '@/engine/running'
 import { setRestAuto, setRestSound, useRest } from '@/lib/rest'
 import { WatchGroup } from '@/ui/watch'
 import { WeightGroup } from '@/ui/weight'
+import { NutritionGroup } from '@/ui/nutrition'
 import { StepGoalSheet } from '@/ui/recovery'
 import { lastNight } from '@/engine/recovery'
 import { fmtSleep, fmtSteps } from '@/engine/runs'
@@ -99,6 +100,7 @@ export function ProfileView({ userId }: { userId: string }) {
         <Row onClick={() => setGoalSheet(true)}><RowIcon name="steps" color="var(--steps)" /><div className="flex-1 min-w-0"><div className="font-semibold">Objectif de pas</div><div className="text-[13px] text-muted">{stepGoal ? `${fmtSteps(stepGoal)} pas par jour` : 'Aucun'}</div></div><Icon name="chevron" size={18} color="var(--faint)" /></Row>
       </Group>
 
+      <NutritionGroup userId={userId} />
       <WeightGroup userId={userId} />
 
       {(!program || program.type !== 'muscu' || libre || db.importedRuns.some((r) => r.clientId === userId)) && <WatchGroup userId={userId} />}

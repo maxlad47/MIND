@@ -16,6 +16,8 @@
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
     "@supabase/supabase-js": "^2.119.2",
+    "@zxing/browser": "0.2.1",
+    "@zxing/library": "0.23.0",
     "fflate": "^0.8.3",
     "fit-file-parser": "^6.2.10",
     "framer-motion": "^14.14.0",

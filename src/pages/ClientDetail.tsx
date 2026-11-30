@@ -6,7 +6,7 @@ import { DIST_LABEL, referencesOf } from '@/engine/running'
 import { SPLIT_LABEL } from '@/engine/strength'
 import { MUSCLE_LABEL, ZONES } from '@/engine/types'
 import { addDays, ageFrom, fmtTime, prettyDate, shortDate, todayISO } from '@/engine/utils'
-import { acceptAdaptation, deleteClientLocal, usesWeight, linkOf, programOf, questionnaireOf, refuseAdaptation, setLinkLocal, setMaxHr, summarizeClient, switchToLibre, useDB } from '@/lib/store'
+import { acceptAdaptation, deleteClientLocal, usesWeight, usesNutrition, nutritionDayOf, linkOf, programOf, questionnaireOf, refuseAdaptation, setLinkLocal, setMaxHr, summarizeClient, switchToLibre, useDB } from '@/lib/store'
 import { fmtAgo, GARMIN_PERSONAL, setGarminAllowed } from '@/lib/garmin'
 import { REMOTE } from '@/lib/supabase'
 import { deleteClientRemote } from '@/lib/remote'
@@ -16,6 +16,9 @@ import { Button, Card, Chip, Cover, Group, Icon, Page, Row, Segmented, SectionTi
 import { FreeSessionsView } from '@/ui/free'
 import { statusLabel } from '@/ui/parts'
 import { WEIGHT } from '@/ui/weight'
+import { DIET } from '@/ui/nutrition'
+import { targetFor } from '@/lib/nutrition'
+import { totalOf } from '@/engine/nutrition'
 import { fmtDelta, fmtKg, summarize, weightsOf } from '@/engine/weight'
 import { ProgramView } from './ProgramPage'
 const ProgressView = lazy(() => import('./Progress').then((m) => ({ default: m.ProgressView })))
@@ -102,6 +105,21 @@ export default function ClientDetail() {
         <Card className="p-4 mb-3" onClick={() => nav(`/recovery/${id}`)}><div className="flex items-center justify-between mb-2"><div className="font-bold text-[17px]">Pas et sommeil · 7 jours</div><span className="flex items-center gap-0.5 text-[14px] font-semibold" style={{ color: 'var(--accent)' }}>Tout voir<Icon name="chevron" size={16} /></span></div>
           <Suspense fallback={<div className="skeleton h-40 rounded-2xl" />}><HealthBars days={week} /></Suspense></Card>
       )}
+      {tab === 'seances' && usesNutrition(db, id) && (() => {
+        const today = todayISO()
+        const t = targetFor(db, id, today, today)
+        const days = Array.from({ length: 7 }, (_, i) => addDays(today, -i)).map((d) => ({ d, kcal: totalOf(nutritionDayOf(db, id, d)?.entries ?? []).kcal, p: totalOf(nutritionDayOf(db, id, d)?.entries ?? []).p })).filter((x) => x.kcal > 0)
+        const avg = (k: 'kcal' | 'p') => days.length ? Math.round(days.reduce((a, x) => a + x[k], 0) / days.length) : undefined
+        const goal = { maintien: 'Maintien', seche: 'Sèche', prise: 'Prise de masse', reverse: 'Reverse diet' }[t.settings.goal]
+        return (
+          <Card className="p-4 mb-3" onClick={() => nav(`/diete/${id}`)}><div className="flex items-center justify-between mb-1"><div className="font-bold text-[17px]">Diète · {goal}</div><span className="flex items-center gap-0.5 text-[14px] font-semibold" style={{ color: 'var(--accent)' }}>Tout voir<Icon name="chevron" size={16} /></span></div>
+            <div className="text-[13.5px] text-muted">Objectif {t.target ? `${t.target.kcal.toLocaleString('fr-FR')} kcal · P ${t.target.p} g` : 'non calculé'}{t.plan?.customKcal ? ' (choisi par le client)' : ''}</div>
+            {days.length ? <div className="text-[14px] mt-1"><span className="font-bold num" style={{ color: DIET }}>{avg('kcal')!.toLocaleString('fr-FR')} kcal</span> <span className="text-muted">· P {avg('p')} g en moyenne sur {days.length} jour{days.length > 1 ? 's' : ''} noté{days.length > 1 ? 's' : ''} (7 derniers jours)</span></div>
+              : <div className="text-[14px] mt-1 text-muted">Aucun repas noté ces 7 derniers jours.</div>}
+            {t.suggestion && <div className="text-[13px] mt-1" style={{ color: DIET }}>Proposition en attente : {t.suggestion.title.toLowerCase()} ({t.suggestion.delta > 0 ? '+' : ''}{t.suggestion.delta} kcal)</div>}
+          </Card>
+        )
+      })()}
       {tab === 'seances' && usesWeight(db, id) && (() => {
         const ws = summarize(weightsOf(db.weights, id), todayISO())
         return (

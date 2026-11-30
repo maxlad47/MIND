@@ -21,6 +21,8 @@ import type {
   Adaptation, Checkin, Exercise, ExerciseGroup, GarminLink, GarminSettings, GroupResult, GroupSpec, HealthDay, ImportedRun, ModuleSettings, WeightEntry, ImportSource, LibrePlanning, Muscle, PlannedSet, Program,
   Questionnaire, RunBlock, RunData, RunLog, RunReason, RunRespect, Session, SessionExercise, SessionTemplate, SetFormat, SetLog, Zone,
 } from '@/engine/types'
+import type { CustomFood, FoodEntry, Meal, NutritionDay, NutritionSettings, Recipe } from '@/engine/nutrition'
+import { defaultSettings } from '@/engine/nutrition'
 import { attachRun, detachRun, manualRun, pendingRuns, plannedMeasures, runIdOf } from '@/engine/runs'
 import { roundRunPlan, vmaFromRecent } from '@/engine/running'
 import { addDays, fmtKm, mondayOf, todayISO, uid, weekday } from '@/engine/utils'
@@ -69,6 +71,11 @@ export interface DB {
   weights: WeightEntry[]
   /** Modules optionnels (poids, nutrition) activés par chaque personne. */
   modules: ModuleSettings[]
+  /** Diète : réglages et objectifs, journal par jour, recettes et aliments perso. */
+  nutritionSettings: NutritionSettings[]
+  nutritionDays: NutritionDay[]
+  recipes: Recipe[]
+  customFoods: CustomFood[]
   sessionUserId: string | null
   seeded: boolean
   lastJobs: Record<string, string>
@@ -78,7 +85,7 @@ export interface DB {
 const KEY = REMOTE ? 'mind.db.remote.v1' : 'mind.db.v2'
 const empty = (): DB => ({
   v: 1, users: [], profiles: [], questionnaires: [], drafts: {}, programs: [], checkins: [], adaptations: [],
-  edits: [], comments: [], records: [], notifications: [], analyses: [], importedRuns: [], health: [], garminSettings: [], garminLinks: [], weights: [], modules: [], sessionUserId: null, seeded: false, lastJobs: {},
+  edits: [], comments: [], records: [], notifications: [], analyses: [], importedRuns: [], health: [], garminSettings: [], garminLinks: [], weights: [], modules: [], nutritionSettings: [], nutritionDays: [], recipes: [], customFoods: [], sessionUserId: null, seeded: false, lastJobs: {},
 })
 
 function load(): DB {
@@ -208,6 +215,10 @@ export function purgeClient(d: DB, clientId: string): void {
   d.garminLinks = mine(d.garminLinks)
   d.weights = mine(d.weights)
   d.modules = mine(d.modules)
+  d.nutritionSettings = mine(d.nutritionSettings)
+  d.nutritionDays = mine(d.nutritionDays)
+  d.recipes = mine(d.recipes)
+  d.customFoods = mine(d.customFoods)
   d.notifications = d.notifications.filter((n) => n.userId !== clientId && n.link !== link)
 }
 
@@ -1229,6 +1240,61 @@ export function saveWeight(clientId: string, date: string, kg: number, fatPct?: 
 
 export function deleteWeight(id: string): void {
   mutate((d) => { d.weights = d.weights.filter((w) => w.id !== id) })
+}
+
+// ------------------------------------------------------------------ diète
+
+export const usesNutrition = (d: DB, clientId: string): boolean => !!modulesOf(d, clientId)?.nutrition || d.nutritionDays.some((n) => n.clientId === clientId && n.entries.length > 0)
+export const nutritionSettingsOf = (d: DB, clientId: string, today = todayISO()): NutritionSettings =>
+  d.nutritionSettings.find((s) => s.clientId === clientId) ?? defaultSettings(clientId, today)
+export const nutritionDayOf = (d: DB, clientId: string, date: string): NutritionDay | undefined => d.nutritionDays.find((n) => n.id === `${clientId}-${date}`)
+
+export function setNutritionSettings(clientId: string, patch: Partial<NutritionSettings>): void {
+  mutate((d) => {
+    const i = d.nutritionSettings.findIndex((s) => s.clientId === clientId)
+    const cur = i >= 0 ? d.nutritionSettings[i] : defaultSettings(clientId, todayISO())
+    const next = { ...cur, ...patch }
+    if (i >= 0) d.nutritionSettings[i] = next
+    else d.nutritionSettings.push(next)
+  })
+}
+
+function withDay(d: DB, clientId: string, date: string): NutritionDay {
+  const id = `${clientId}-${date}`
+  let day = d.nutritionDays.find((n) => n.id === id)
+  if (!day) { day = { id, clientId, date, entries: [] }; d.nutritionDays.push(day); d.nutritionDays.sort((a, b) => a.date.localeCompare(b.date)) }
+  return day
+}
+export function addFoodEntries(clientId: string, date: string, entries: Omit<FoodEntry, 'id'>[]): void {
+  mutate((d) => { const day = withDay(d, clientId, date); for (const e of entries) day.entries.push({ ...e, id: uid('fe') }) })
+}
+export function updateFoodEntry(clientId: string, date: string, id: string, patch: Partial<FoodEntry>): void {
+  mutate((d) => { const e = withDay(d, clientId, date).entries.find((x) => x.id === id); if (e) Object.assign(e, patch) })
+}
+export function removeFoodEntry(clientId: string, date: string, id: string): void {
+  mutate((d) => { const day = withDay(d, clientId, date); day.entries = day.entries.filter((x) => x.id !== id) })
+}
+/** « Refaire » : recopie un repas d'un autre jour (ou toute la journée si `meal` est absent). Renvoie le nombre d'aliments copiés. */
+export function copyMeal(clientId: string, from: string, to: string, meal?: Meal): number {
+  const src = nutritionDayOf(db, clientId, from)?.entries.filter((e) => !meal || e.meal === meal) ?? []
+  if (!src.length) return 0
+  addFoodEntries(clientId, to, src.map(({ id: _id, ...e }) => e))
+  return src.length
+}
+export function saveRecipe(r: Recipe): void {
+  mutate((d) => { const i = d.recipes.findIndex((x) => x.id === r.id); if (i >= 0) d.recipes[i] = r; else d.recipes.push(r) })
+}
+export function deleteRecipe(id: string): void { mutate((d) => { d.recipes = d.recipes.filter((r) => r.id !== id) }) }
+export function saveCustomFood(f: CustomFood): void {
+  mutate((d) => { const i = d.customFoods.findIndex((x) => x.id === f.id); if (i >= 0) d.customFoods[i] = f; else d.customFoods.push(f) })
+}
+/** Proposition de la semaine acceptée ou refusée. Acceptée : l'ajustement s'ajoute (et l'objectif change si elle le propose). */
+export function decideSuggestion(clientId: string, s: { week: string; delta: number; switchTo?: NutritionSettings['goal'] }, accepted: boolean): void {
+  const cur = nutritionSettingsOf(db, clientId)
+  const decisions = [...cur.decisions, { week: s.week, delta: s.delta, accepted, at: new Date().toISOString() }]
+  if (!accepted) { setNutritionSettings(clientId, { decisions }); return }
+  if (s.switchTo) setNutritionSettings(clientId, { decisions, goal: s.switchTo, offset: 0, reverseStartKcal: undefined, custom: undefined, startedAt: todayISO() })
+  else setNutritionSettings(clientId, { decisions, offset: cur.offset + s.delta, ...(cur.custom?.kcal !== undefined ? { custom: { ...cur.custom, kcal: cur.custom.kcal + s.delta } } : {}), ...(cur.custom?.trainKcal !== undefined || cur.custom?.restKcal !== undefined ? { custom: { ...cur.custom, trainKcal: cur.custom?.trainKcal !== undefined ? cur.custom.trainKcal + s.delta : undefined, restKcal: cur.custom?.restKcal !== undefined ? cur.custom.restKcal + s.delta : undefined } } : {}) })
 }
 
 /** Mode démo (sans serveur) : statut de liaison écrit localement. En ligne, c'est le serveur qui l'écrit. */

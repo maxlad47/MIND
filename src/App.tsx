@@ -14,6 +14,7 @@ import { scheduleLocalReminder } from './lib/push'
 import { useBoot, useHydrations } from './lib/remote'
 const RecoveryPage = lazy(() => import('./pages/Recovery'))
 const WeightPage = lazy(() => import('./pages/Weight'))
+const NutritionPage = lazy(() => import('./pages/Nutrition'))
 
 export default function App() {
   const db = useDB()
@@ -45,6 +46,7 @@ export default function App() {
         <Route path="/app/*" element={me.role === 'client' ? (me.onboarded ? <ClientShell /> : <Navigate to="/onboarding" replace />) : <Navigate to="/coach" replace />} />
         <Route path="/coach/client/:id" element={me.role === 'coach' ? <PagePush><ClientDetail /></PagePush> : <Navigate to="/app/today" replace />} />
         <Route path="/coach/*" element={me.role === 'coach' ? <CoachShell /> : <Navigate to="/app/today" replace />} />
+        <Route path="/diete/:id?" element={<PagePush><Suspense fallback={<div className="max-w-xl mx-auto px-4 pt-24"><PageSkeleton /></div>}><NutritionPage /></Suspense></PagePush>} />
         <Route path="/poids/:id?" element={<PagePush><Suspense fallback={<div className="max-w-xl mx-auto px-4 pt-24"><PageSkeleton /></div>}><WeightPage /></Suspense></PagePush>} />
         <Route path="/recovery/:id?" element={<PagePush><Suspense fallback={<div className="max-w-xl mx-auto px-4 pt-24"><PageSkeleton /></div>}><RecoveryPage /></Suspense></PagePush>} />
         <Route path="/session/:id" element={<PagePush><SessionPage /></PagePush>} />

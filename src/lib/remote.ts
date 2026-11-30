@@ -14,8 +14,9 @@ import {
   type Profile, type QuestionnaireRow,
 } from './store'
 import { supabase } from './supabase'
+import type { CustomFood, NutritionDay, NutritionSettings, Recipe } from '@/engine/nutrition'
 
-type Kind = 'q' | 'p' | 'ck' | 'ad' | 'ed' | 'c' | 'pr' | 'an' | 'dr' | 'n' | 'profile' | 'ir' | 'hd' | 'gs' | 'gl' | 'wt' | 'ms'
+type Kind = 'q' | 'p' | 'ck' | 'ad' | 'ed' | 'c' | 'pr' | 'an' | 'dr' | 'n' | 'profile' | 'ir' | 'hd' | 'gs' | 'gl' | 'wt' | 'ms' | 'nu' | 'nd' | 'rc' | 'nf'
 
 interface Ent { key: string; kind: Kind; id: string; owner: string; data: unknown }
 
@@ -94,6 +95,11 @@ const COLL: Record<Exclude<Kind, 'dr'>, Coll> = {
   // pesées (écrites par le raccourci iPhone via le serveur, ou saisies dans l'app) et modules activés
   wt: { list: (d) => d.weights, owner: (x: WeightEntry) => x.clientId, sort: asc('date') },
   ms: { list: (d) => d.modules, owner: (x: ModuleSettings) => x.clientId },
+  // diète : réglages, journal (un enregistrement par jour), recettes, aliments perso
+  nu: { list: (d) => d.nutritionSettings, owner: (x: NutritionSettings) => x.clientId },
+  nd: { list: (d) => d.nutritionDays, owner: (x: NutritionDay) => x.clientId, sort: asc('date') },
+  rc: { list: (d) => d.recipes, owner: (x: Recipe) => x.clientId },
+  nf: { list: (d) => d.customFoods, owner: (x: CustomFood) => x.clientId },
   n: { list: (d) => d.notifications, owner: (x: AppNotification) => x.userId, sort: desc('at') },
   profile: { list: (d) => d.profiles, owner: (x: Profile) => x.id },
 }

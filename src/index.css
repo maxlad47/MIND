@@ -35,7 +35,7 @@
   --on-accent: #fff;
   --ok: #30D158;
   /* données santé (sommeil, pas, phases) : surchargées par le thème */
-  --sleep: #5E5CE6; --steps: #30D158; --weight: #64D2FF;
+  --sleep: #5E5CE6; --steps: #30D158; --weight: #64D2FF; --diet: #FFD60A;
   --ph-deep: #3634A3; --ph-light: #8E8CF2; --ph-rem: #BF5AF2; --ph-awake: #FF8FB1;
   --bad: #FF453A;
 
@@ -74,6 +74,7 @@
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) {
     color-scheme: light;
+    --weight: #0A84C6; --diet: #C99400; --on-data: #fff; /* jaune et bleu clair illisibles sur fond blanc */
     --bg: #f2f2f7;
     --surface: #ffffff;
     --surface2: #ececf1;
@@ -92,6 +93,7 @@
 }
 :root[data-theme="light"] {
   color-scheme: light;
+  --weight: #0A84C6; --diet: #C99400; --on-data: #fff;
   --bg: #f2f2f7;
   --surface: #ffffff;
   --surface2: #ececf1;
