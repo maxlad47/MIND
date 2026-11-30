@@ -7,7 +7,7 @@
 // n'est jamais écrasée par une donnée reçue.
 
 import { useSyncExternalStore } from 'react'
-import type { Adaptation, Checkin, GarminLink, GarminSettings, HealthDay, ImportedRun, Program } from '@/engine/types'
+import type { Adaptation, Checkin, GarminLink, GarminSettings, HealthDay, ImportedRun, ModuleSettings, Program, WeightEntry } from '@/engine/types'
 import {
   emptyDB, getDB, purgeClient, replaceDB, setChangeHook,
   type AppNotification, type Comment, type DB, type Draft, type EditEntry, type Analysis, type PersonalRecord,
@@ -15,7 +15,7 @@ import {
 } from './store'
 import { supabase } from './supabase'
 
-type Kind = 'q' | 'p' | 'ck' | 'ad' | 'ed' | 'c' | 'pr' | 'an' | 'dr' | 'n' | 'profile' | 'ir' | 'hd' | 'gs' | 'gl'
+type Kind = 'q' | 'p' | 'ck' | 'ad' | 'ed' | 'c' | 'pr' | 'an' | 'dr' | 'n' | 'profile' | 'ir' | 'hd' | 'gs' | 'gl' | 'wt' | 'ms'
 
 interface Ent { key: string; kind: Kind; id: string; owner: string; data: unknown }
 
@@ -91,6 +91,9 @@ const COLL: Record<Exclude<Kind, 'dr'>, Coll> = {
   hd: { list: (d) => d.health, owner: (x: HealthDay) => x.clientId, sort: asc('date') },
   gs: { list: (d) => d.garminSettings, owner: (x: GarminSettings) => x.clientId },
   gl: { list: (d) => d.garminLinks, owner: (x: GarminLink) => x.clientId },
+  // pesées (écrites par le raccourci iPhone via le serveur, ou saisies dans l'app) et modules activés
+  wt: { list: (d) => d.weights, owner: (x: WeightEntry) => x.clientId, sort: asc('date') },
+  ms: { list: (d) => d.modules, owner: (x: ModuleSettings) => x.clientId },
   n: { list: (d) => d.notifications, owner: (x: AppNotification) => x.userId, sort: desc('at') },
   profile: { list: (d) => d.profiles, owner: (x: Profile) => x.id },
 }

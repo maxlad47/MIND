@@ -35,7 +35,7 @@
   --on-accent: #fff;
   --ok: #30D158;
   /* données santé (sommeil, pas, phases) : surchargées par le thème */
-  --sleep: #5E5CE6; --steps: #30D158;
+  --sleep: #5E5CE6; --steps: #30D158; --weight: #64D2FF;
   --ph-deep: #3634A3; --ph-light: #8E8CF2; --ph-rem: #BF5AF2; --ph-awake: #FF8FB1;
   --bad: #FF453A;
 

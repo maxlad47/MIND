@@ -12,6 +12,7 @@ import { Button, Card, Carousel, Chip, Cover, EmptyState, Icon, Page, Ring, Sect
 import { ExtraSessionSheet } from '@/ui/free'
 import { FitImportSheet, PendingReviewCards } from '@/ui/runs'
 import { RecoveryCard } from '@/ui/recovery'
+import { WeightCard } from '@/ui/weight'
 import { BellButton, CheckinSheet, coverSeed, NotificationsSheet, SessionTile, sessionMeta, sessionSubtitle, tintOf, WarningBanner, WeekStrip } from '@/ui/parts'
 
 export function TodayView({ clientId, onboardPath = '/onboarding', onOpenSessions }: { clientId: string; onboardPath?: string; onOpenSessions?: () => void }) {
@@ -77,6 +78,7 @@ export function TodayView({ clientId, onboardPath = '/onboarding', onOpenSession
       </Card>
 
       <RecoveryCard clientId={clientId} />
+      <WeightCard clientId={clientId} />
       <PendingReviewCards program={program} />
 
       {libre && (program.libre?.templates.length ?? 0) > 0 && trainingDays(program.libre!.planning).length === 0 && (

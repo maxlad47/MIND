@@ -18,7 +18,7 @@ import {
 import { generateProgram, nextStrengthCycle, regenerateProgram } from '@/engine/program'
 import { epley } from '@/engine/strength'
 import type {
-  Adaptation, Checkin, Exercise, ExerciseGroup, GarminLink, GarminSettings, GroupResult, GroupSpec, HealthDay, ImportedRun, ImportSource, LibrePlanning, Muscle, PlannedSet, Program,
+  Adaptation, Checkin, Exercise, ExerciseGroup, GarminLink, GarminSettings, GroupResult, GroupSpec, HealthDay, ImportedRun, ModuleSettings, WeightEntry, ImportSource, LibrePlanning, Muscle, PlannedSet, Program,
   Questionnaire, RunBlock, RunData, RunLog, RunReason, RunRespect, Session, SessionExercise, SessionTemplate, SetFormat, SetLog, Zone,
 } from '@/engine/types'
 import { attachRun, detachRun, manualRun, pendingRuns, plannedMeasures, runIdOf } from '@/engine/runs'
@@ -65,6 +65,10 @@ export interface DB {
   garminSettings: GarminSettings[]
   /** Statut de la liaison Garmin (écrit par le serveur, sans secret). */
   garminLinks: GarminLink[]
+  /** Pesées (raccourci iPhone ou saisie). */
+  weights: WeightEntry[]
+  /** Modules optionnels (poids, nutrition) activés par chaque personne. */
+  modules: ModuleSettings[]
   sessionUserId: string | null
   seeded: boolean
   lastJobs: Record<string, string>
@@ -74,7 +78,7 @@ export interface DB {
 const KEY = REMOTE ? 'mind.db.remote.v1' : 'mind.db.v2'
 const empty = (): DB => ({
   v: 1, users: [], profiles: [], questionnaires: [], drafts: {}, programs: [], checkins: [], adaptations: [],
-  edits: [], comments: [], records: [], notifications: [], analyses: [], importedRuns: [], health: [], garminSettings: [], garminLinks: [], sessionUserId: null, seeded: false, lastJobs: {},
+  edits: [], comments: [], records: [], notifications: [], analyses: [], importedRuns: [], health: [], garminSettings: [], garminLinks: [], weights: [], modules: [], sessionUserId: null, seeded: false, lastJobs: {},
 })
 
 function load(): DB {
@@ -202,6 +206,8 @@ export function purgeClient(d: DB, clientId: string): void {
   d.health = mine(d.health)
   d.garminSettings = mine(d.garminSettings)
   d.garminLinks = mine(d.garminLinks)
+  d.weights = mine(d.weights)
+  d.modules = mine(d.modules)
   d.notifications = d.notifications.filter((n) => n.userId !== clientId && n.link !== link)
 }
 
@@ -1191,6 +1197,38 @@ export function setStepGoal(clientId: string, stepGoal: number | undefined): voi
     if (cur) cur.stepGoal = stepGoal
     else d.garminSettings.push({ id: clientId, clientId, stepGoal })
   })
+}
+
+// ------------------------------------------------------------------ modules optionnels et poids
+
+export const modulesOf = (d: DB, clientId: string): ModuleSettings | undefined => d.modules.find((m) => m.clientId === clientId)
+/** Le module Poids est actif, ou des pesées existent déjà (arrivées par le raccourci avant d'activer le module). */
+export const usesWeight = (d: DB, clientId: string): boolean => !!modulesOf(d, clientId)?.poids || d.weights.some((w) => w.clientId === clientId)
+
+export function setModule(clientId: string, key: 'poids' | 'nutrition', on: boolean): void {
+  mutate((d) => {
+    const cur = d.modules.find((m) => m.clientId === clientId)
+    if (cur) cur[key] = on
+    else d.modules.push({ id: clientId, clientId, [key]: on })
+  })
+}
+
+/** Saisie dans l'app : une pesée par jour, la nouvelle remplace l'ancienne. Renvoie false si la valeur est hors bornes. */
+export function saveWeight(clientId: string, date: string, kg: number, fatPct?: number): boolean {
+  if (!(kg >= 25 && kg <= 300) || (fatPct !== undefined && !(fatPct >= 2 && fatPct <= 75))) return false
+  const r1 = (n: number) => Math.round(n * 10) / 10
+  mutate((d) => {
+    const id = `${clientId}-${date}`
+    const entry: WeightEntry = { id, clientId, date, kg: r1(kg), ...(fatPct !== undefined ? { fatPct: r1(fatPct) } : {}), source: 'manuel', at: new Date().toISOString() }
+    const i = d.weights.findIndex((w) => w.id === id)
+    if (i >= 0) d.weights[i] = entry
+    else { d.weights.push(entry); d.weights.sort((a, b) => a.date.localeCompare(b.date)) }
+  })
+  return true
+}
+
+export function deleteWeight(id: string): void {
+  mutate((d) => { d.weights = d.weights.filter((w) => w.id !== id) })
 }
 
 /** Mode démo (sans serveur) : statut de liaison écrit localement. En ligne, c'est le serveur qui l'écrit. */

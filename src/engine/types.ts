@@ -3,6 +3,7 @@
 export type {
   ActivityType, GarminLink, GarminSettings, HealthDay, HrPoint, ImportedLap, ImportedRun, ImportedSplit, ImportSource, ImportStatus, RunActivityType, RunData,
 } from '../../shared/garmin/types.ts'
+export type { ModuleSettings, WeightEntry } from '../../shared/poids.ts'
 
 export type Zone = 'epaule' | 'coude' | 'poignet' | 'dos' | 'hanche' | 'genou' | 'cheville'
 export const ZONES: { id: Zone; label: string }[] = [

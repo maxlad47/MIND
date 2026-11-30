@@ -6,7 +6,7 @@ import { DIST_LABEL, referencesOf } from '@/engine/running'
 import { SPLIT_LABEL } from '@/engine/strength'
 import { MUSCLE_LABEL, ZONES } from '@/engine/types'
 import { addDays, ageFrom, fmtTime, prettyDate, shortDate, todayISO } from '@/engine/utils'
-import { acceptAdaptation, deleteClientLocal, linkOf, programOf, questionnaireOf, refuseAdaptation, setLinkLocal, setMaxHr, summarizeClient, switchToLibre, useDB } from '@/lib/store'
+import { acceptAdaptation, deleteClientLocal, usesWeight, linkOf, programOf, questionnaireOf, refuseAdaptation, setLinkLocal, setMaxHr, summarizeClient, switchToLibre, useDB } from '@/lib/store'
 import { fmtAgo, GARMIN_PERSONAL, setGarminAllowed } from '@/lib/garmin'
 import { REMOTE } from '@/lib/supabase'
 import { deleteClientRemote } from '@/lib/remote'
@@ -15,6 +15,8 @@ import { Toggle } from '@/ui/kit'
 import { Button, Card, Chip, Cover, Group, Icon, Page, Row, Segmented, SectionTitle, Sheet, toast } from '@/ui/kit'
 import { FreeSessionsView } from '@/ui/free'
 import { statusLabel } from '@/ui/parts'
+import { WEIGHT } from '@/ui/weight'
+import { fmtDelta, fmtKg, summarize, weightsOf } from '@/engine/weight'
 import { ProgramView } from './ProgramPage'
 const ProgressView = lazy(() => import('./Progress').then((m) => ({ default: m.ProgressView })))
 const RpeChart = lazy(() => import('@/ui/runcharts').then((m) => ({ default: m.RpeChart })))
@@ -100,6 +102,16 @@ export default function ClientDetail() {
         <Card className="p-4 mb-3" onClick={() => nav(`/recovery/${id}`)}><div className="flex items-center justify-between mb-2"><div className="font-bold text-[17px]">Pas et sommeil · 7 jours</div><span className="flex items-center gap-0.5 text-[14px] font-semibold" style={{ color: 'var(--accent)' }}>Tout voir<Icon name="chevron" size={16} /></span></div>
           <Suspense fallback={<div className="skeleton h-40 rounded-2xl" />}><HealthBars days={week} /></Suspense></Card>
       )}
+      {tab === 'seances' && usesWeight(db, id) && (() => {
+        const ws = summarize(weightsOf(db.weights, id), todayISO())
+        return (
+          <Card className="p-4 mb-3" onClick={() => nav(`/poids/${id}`)}><div className="flex items-center justify-between mb-1"><div className="font-bold text-[17px]">Poids</div><span className="flex items-center gap-0.5 text-[14px] font-semibold" style={{ color: 'var(--accent)' }}>Tout voir<Icon name="chevron" size={16} /></span></div>
+            {ws.last ? <div className="flex items-end justify-between gap-3"><div><div className="text-[24px] font-extrabold num leading-tight">{fmtKg(ws.last.kg)}</div><div className="text-[12.5px] text-muted first-letter:uppercase">{prettyDate(ws.last.date)}{ws.trend !== undefined ? ` · moy. 7 j ${fmtKg(ws.trend)}` : ''}</div></div>
+              {ws.delta30 !== undefined ? <div className="text-right"><div className="text-[15px] font-bold num" style={{ color: WEIGHT }}>{fmtDelta(ws.delta30)}</div><div className="text-[12px] text-muted">sur 30 jours</div></div> : ws.delta7 !== undefined && <div className="text-right"><div className="text-[15px] font-bold num" style={{ color: WEIGHT }}>{fmtDelta(ws.delta7)}</div><div className="text-[12px] text-muted">sur 7 jours</div></div>}</div>
+              : <div className="text-[14px] text-muted">Module activé, pas encore de pesée.</div>}
+          </Card>
+        )
+      })()}
       {tab === 'seances' && (
         history.length === 0 ? <p className="text-muted">Aucune séance réalisée pour le moment.</p> : (
           <div className="flex flex-col gap-2">

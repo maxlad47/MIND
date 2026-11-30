@@ -13,6 +13,7 @@ import { setLook, useLook, type Look } from '@/ui/look'
 import { DIST_LABEL } from '@/engine/running'
 import { setRestAuto, setRestSound, useRest } from '@/lib/rest'
 import { WatchGroup } from '@/ui/watch'
+import { WeightGroup } from '@/ui/weight'
 import { StepGoalSheet } from '@/ui/recovery'
 import { lastNight } from '@/engine/recovery'
 import { fmtSleep, fmtSteps } from '@/engine/runs'
@@ -97,6 +98,8 @@ export function ProfileView({ userId }: { userId: string }) {
         <Row onClick={() => nav('/recovery')}><RowIcon name="moon" color="var(--sleep)" /><div className="flex-1 min-w-0"><div className="font-semibold">Récupération</div><div className="text-[13px] text-muted truncate">{night ? `Sommeil et pas · dernière nuit ${fmtSleep(night.sleepMinutes!)}` : 'Sommeil et pas'}</div></div><Icon name="chevron" size={18} color="var(--faint)" /></Row>
         <Row onClick={() => setGoalSheet(true)}><RowIcon name="steps" color="var(--steps)" /><div className="flex-1 min-w-0"><div className="font-semibold">Objectif de pas</div><div className="text-[13px] text-muted">{stepGoal ? `${fmtSteps(stepGoal)} pas par jour` : 'Aucun'}</div></div><Icon name="chevron" size={18} color="var(--faint)" /></Row>
       </Group>
+
+      <WeightGroup userId={userId} />
 
       {(!program || program.type !== 'muscu' || libre || db.importedRuns.some((r) => r.clientId === userId)) && <WatchGroup userId={userId} />}
 

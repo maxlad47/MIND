@@ -21,7 +21,8 @@ export const expiryFrom = (days: number, today = todayISO()): string => addDays(
 
 export interface CallResult { ok: boolean; status: number; message?: string; data: Record<string, unknown> }
 
-async function call(fn: string, body: object): Promise<CallResult> {
+/** Appel d'une Edge Function avec la session de l'utilisateur. */
+export async function callFunction(fn: string, body: object): Promise<CallResult> {
   if (!supabase || !base) return { ok: false, status: 0, message: 'Cette fonction demande l\'app en ligne.', data: {} }
   try {
     const { data } = await supabase.auth.getSession()
@@ -36,11 +37,11 @@ async function call(fn: string, body: object): Promise<CallResult> {
 }
 
 /** Envoie la clé UNE fois ; l'appelant vide son champ ensuite. */
-export const linkGarmin = (apiKey: string, durationDays: number) => call('garmin-personal-link', { action: 'link', apiKey, durationDays })
-export const unlinkGarmin = () => call('garmin-personal-link', { action: 'unlink' })
+export const linkGarmin = (apiKey: string, durationDays: number) => callFunction('garmin-personal-link', { action: 'link', apiKey, durationDays })
+export const unlinkGarmin = () => callFunction('garmin-personal-link', { action: 'unlink' })
 /** Coach : autorise (ou non) la liaison par clé personnelle pour un client. */
-export const setGarminAllowed = (clientId: string, allowed: boolean) => call('garmin-personal-link', { action: 'allow', clientId, allowed })
-export const syncGarmin = (reason: 'open' | 'manual' = 'manual') => call('garmin-personal-sync', { reason })
+export const setGarminAllowed = (clientId: string, allowed: boolean) => callFunction('garmin-personal-link', { action: 'allow', clientId, allowed })
+export const syncGarmin = (reason: 'open' | 'manual' = 'manual') => callFunction('garmin-personal-sync', { reason })
 
 const OPEN_KEY = 'mind.garmin.openSync'
 const OPEN_GAP_MS = 60 * 1000
@@ -115,7 +116,7 @@ let visibleSince = Date.now()
 
 /** Accès officiel Starter (préparé, masqué) : démarre la liaison OAuth et ouvre la page d'autorisation Garmin. */
 export async function startGarminOAuth(): Promise<CallResult> {
-  const r = await call('garmin-connect', {})
+  const r = await callFunction('garmin-connect', {})
   if (r.ok && typeof r.data.redirectUrl === 'string') window.location.href = r.data.redirectUrl
   return r
 }
