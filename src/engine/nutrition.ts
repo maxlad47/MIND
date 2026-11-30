@@ -291,6 +291,44 @@ export function searchFoods<T extends { name: string }>(list: T[], q: string, li
   }).slice(0, limit)
 }
 
+// ------------------------------------------------------------------ cru / cuit
+// 100 g de pâtes cuites ≠ 100 g de pâtes crues (×2,5 environ) : l'état doit se voir, et on doit pouvoir dire ce qu'on a pesé.
+
+export type CookState = 'cru' | 'cuit'
+const CRU = /\b(crue?s?|sechee?s?|deshydratee?s?)\b/
+const CUIT = /\b(cuite?s?|bouillie?s?|grillee?s?|poelee?s?|rotie?s?|sautee?s?|braisee?s?|frite?s?|vapeur|pochee?s?|a la coque|dur|au plat|brouille|mijotee?s?|etuvee? a l'eau)\b/
+const COOK_SEGMENT = new RegExp(`^(?:${CRU.source}|${CUIT.source}|non salee?s?|salee?s?|[\\w/' ]*(?:cuite?s?|bouillie?s?|grillee?s?|poelee?s?|rotie?s?|sautee?s?|braisee?s?)\\b[\\w/' ]*)$`)
+
+/** État de l'aliment d'après son nom (Ciqual l'écrit en toutes lettres : « crues », « bouilli/cuit à l'eau », « grillée/poêlée »…). */
+export function cookState(name: string): CookState | undefined {
+  const n = norm(name)
+  if (/\bcrue?s?\b/.test(n)) return 'cru'
+  if (CUIT.test(n)) return 'cuit'
+  if (CRU.test(n)) return 'cru'
+  return undefined
+}
+
+/** Nom sans les mentions de cuisson : « Pâtes sèches standard, cuites, non salées » → « pates seches standard ». */
+const cookBase = (name: string) => norm(name).split(/\s*,\s*/).filter((s) => !COOK_SEGMENT.test(s.trim()) && !/^(sechee?s?|deshydratee?s?)$/.test(s.trim())).join(', ')
+
+/** Le même aliment dans l'autre état (cru ↔ cuit), s'il existe dans la liste. Cuisson à l'eau d'abord, puis le nom le plus court. */
+export function cookTwin<T extends { name: string; key: string }>(food: { name: string; key: string }, list: T[]): T | undefined {
+  const st = cookState(food.name)
+  if (!st) return undefined
+  const base = cookBase(food.name)
+  const other = list.filter((x) => x.key !== food.key && cookState(x.name) === (st === 'cru' ? 'cuit' : 'cru') && cookBase(x.name) === base)
+  return other.sort((a, b) => (/bouilli|cuite?s?,|cuite?s?$/.test(norm(b.name)) ? 1 : 0) - (/bouilli|cuite?s?,|cuite?s?$/.test(norm(a.name)) ? 1 : 0) || a.name.length - b.name.length)[0]
+}
+
+/** Somme de contrôle EAN/UPC : écarte les lectures fausses. */
+export function validEan(code: string): boolean {
+  if (!/^\d{8}$|^\d{12,14}$/.test(code)) return false
+  const d = code.split('').map(Number)
+  const check = d.pop()!
+  const sum = d.reverse().reduce((t, x, i) => t + x * (i % 2 === 0 ? 3 : 1), 0)
+  return (10 - (sum % 10)) % 10 === check
+}
+
 /** Ligne Ciqual compacte → aliment. */
 export type CiqualRow = [number, string, number, number, number, number, number]
 export const fromCiqual = (r: CiqualRow) => ({ key: `c:${r[0]}`, name: r[1], per100: { kcal: r[2], p: r[3], c: r[4], f: r[5], fib: r[6] } })

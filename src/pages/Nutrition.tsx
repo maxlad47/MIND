@@ -12,7 +12,7 @@ import {
   addFoodEntries, copyMeal, currentUser, questionnaireOf, deleteRecipe, nutritionDayOf, removeFoodEntry, saveRecipe, setNutritionSettings, updateFoodEntry, useDB,
 } from '@/lib/store'
 import { Button, Card, Chip, Icon, Page, Segmented, Sheet, Toggle, toast } from '@/ui/kit'
-import { DIET, FoodPicker, MACRO_COLORS, MacroSummary, QuantitySheet, SuggestionCard, fmtKcal, type PickedFood } from '@/ui/nutrition'
+import { CookBadge, DIET, FoodPicker, MACRO_COLORS, MacroSummary, QuantitySheet, SuggestionCard, fmtKcal, type PickedFood } from '@/ui/nutrition'
 
 type Tab = 'journal' | 'objectifs' | 'recettes'
 const input = 'w-full h-11 rounded-[12px] bg-surface2 px-3 outline-none focus:ring-2 focus:ring-inset focus:ring-accent/60 text-[16px] num'
@@ -79,7 +79,7 @@ function Journal({ clientId, canEdit, autoAdd }: { clientId: string; canEdit: bo
             <Card className="divide-y divide-sep overflow-hidden">
               {list.map((e) => (
                 <button key={e.id} className="w-full text-left flex items-center gap-3 px-3.5 py-3 active:bg-surface2 disabled:active:bg-transparent" disabled={!canEdit} onClick={() => setEditing(e)}>
-                  <div className="flex-1 min-w-0"><div className="font-semibold leading-snug truncate">{e.name}</div>
+                  <div className="flex-1 min-w-0"><div className="font-semibold leading-snug truncate"><CookBadge name={e.name} />{e.name}</div>
                     <div className="text-[12.5px] text-muted num">{e.portions ? `${String(e.portions).replace('.', ',')} portion${e.portions > 1 ? 's' : ''} · ` : ''}{Math.round(e.grams)} g · P {Math.round(scale(e.per100, e.grams).p)} · G {Math.round(scale(e.per100, e.grams).c)} · L {Math.round(scale(e.per100, e.grams).f)}</div></div>
                   <div className="font-bold num shrink-0">{Math.round(scale(e.per100, e.grams).kcal)}</div>
                 </button>
@@ -100,14 +100,13 @@ function Journal({ clientId, canEdit, autoAdd }: { clientId: string; canEdit: bo
         <FoodPicker open={!!picker} onClose={() => setPicker(null)} clientId={clientId} onPick={(food) => { setPicked({ food, meal: picker?.meal }); setPicker(null) }} />
         <QuantitySheet open={!!picked} food={picked?.food} onClose={() => setPicked(null)}
           defaultMeal={picked?.meal}
-          onConfirm={({ grams, meal, portions }) => {
-            const f = picked!.food
+          onConfirm={({ grams, meal, portions, food: f }) => {
             addFoodEntries(clientId, date, [{ meal, key: f.key, name: f.name, grams, per100: f.per100, ...(portions !== undefined ? { portions, portionG: f.portionG } : f.portionG ? { portionG: f.portionG } : {}) }])
             setPicked(null); toast('Ajouté')
           }} />
         <QuantitySheet open={!!editing} food={editing ? { key: editing.key, name: editing.name, per100: editing.per100, portionG: editing.portionG } : undefined} onClose={() => setEditing(null)}
           initial={editing ? { grams: editing.grams, meal: editing.meal, portions: editing.portions } : undefined}
-          onConfirm={({ grams, meal, portions }) => { updateFoodEntry(clientId, date, editing!.id, { grams, meal, portions }); setEditing(null) }}
+          onConfirm={({ grams, meal, portions, food: f }) => { updateFoodEntry(clientId, date, editing!.id, { grams, meal, portions, ...(f.key !== editing!.key ? { key: f.key, name: f.name, per100: f.per100 } : {}) }); setEditing(null) }}
           onDelete={() => { removeFoodEntry(clientId, date, editing!.id); setEditing(null); toast('Retiré') }} />
       </>}
     </div>

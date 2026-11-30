@@ -1,7 +1,7 @@
 // Diète : dépense, objectif, calories variables, macros, ajustement hebdomadaire, recettes, recherche.
 import { describe, expect, it } from 'vitest'
 import {
-  bmr, defaultSettings, fromOff, kcalFor, macrosFor, plan, recipeFood, searchFoods, sessionKcal, stepsKcal, totalOf, weeklySuggestion,
+  bmr, cookState, cookTwin, defaultSettings, fromOff, kcalFor, macrosFor, plan, recipeFood, searchFoods, sessionKcal, stepsKcal, totalOf, validEan, weeklySuggestion,
   type Body, type NutritionSettings,
 } from './nutrition'
 import { addDays } from './utils'
@@ -135,5 +135,32 @@ describe('recettes, journal, recherche, produits', () => {
     const f = fromOff('3017620422003', { product_name: 'Nutella', brands: 'Ferrero,Nutella', serving_quantity: '15', nutriments: { 'energy-kcal_100g': 539, proteins_100g: 6.3, carbohydrates_100g: 57.5, fat_100g: 30.9, fiber_100g: 0 } })
     expect(f).toEqual({ key: 'off:3017620422003', name: 'Nutella · Ferrero', per100: { kcal: 539, p: 6.3, c: 57.5, f: 30.9, fib: 0 }, portionG: 15 })
     expect(fromOff('1', { product_name: 'x', nutriments: {} })).toBeUndefined()
+  })
+})
+
+describe('cru / cuit et code-barres', () => {
+  const L = ['Pâtes sèches standard, crues', 'Pâtes sèches standard, cuites, non salées', 'Pâtes fraîches, aux oeufs, crues', 'Quinoa, cru', "Quinoa, bouilli/cuit à l'eau, non salé", 'Poulet, filet, sans peau, cru', 'Poulet, filet, sans peau, sauté/poêlé', 'Yaourt nature']
+    .map((name, i) => ({ key: `c:${i}`, name }))
+  it("lit l'état dans le nom Ciqual", () => {
+    expect(cookState('Pâtes sèches standard, crues')).toBe('cru')
+    expect(cookState('Riz blanc, cuit, non salé')).toBe('cuit')
+    expect(cookState("Lentille verte, bouillie/cuite à l'eau")).toBe('cuit')
+    expect(cookState("Boeuf, bavette d'aloyau, grillée/poêlée")).toBe('cuit')
+    expect(cookState('Polenta ou semoule de maïs, précuite, sèche')).toBe('cru')
+    expect(cookState('Yaourt nature')).toBeUndefined()
+  })
+  it("retrouve le même aliment dans l'autre état", () => {
+    expect(cookTwin(L[0], L)?.name).toBe('Pâtes sèches standard, cuites, non salées')
+    expect(cookTwin(L[1], L)?.name).toBe('Pâtes sèches standard, crues')
+    expect(cookTwin(L[3], L)?.name).toBe("Quinoa, bouilli/cuit à l'eau, non salé")
+    expect(cookTwin(L[5], L)?.name).toBe('Poulet, filet, sans peau, sauté/poêlé')
+    expect(cookTwin(L[2], L)).toBeUndefined()
+    expect(cookTwin(L[7], L)).toBeUndefined()
+  })
+  it('somme de contrôle EAN', () => {
+    expect(validEan('3017620422003')).toBe(true) // pâte à tartiner
+    expect(validEan('3017620422004')).toBe(false)
+    expect(validEan('96385074')).toBe(true)
+    expect(validEan('12345')).toBe(false)
   })
 })

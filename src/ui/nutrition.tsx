@@ -1,8 +1,8 @@
 // Diète : résumé du jour, choix d'un aliment (recherche Ciqual, produits, recettes, récents, code-barres), quantité,
 // proposition de la semaine, carte de l'accueil, rubrique du profil.
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { MEALS, recipeFood, roundM, scale, searchFoods, totalOf, type Macros, type Meal } from '@/engine/nutrition'
+import { cookState, cookTwin, MEALS, recipeFood, roundM, scale, searchFoods, totalOf, type CookState, type Macros, type Meal } from '@/engine/nutrition'
 import { todayISO, uid } from '@/engine/utils'
 import { loadCiqual, productByBarcode, searchProducts, targetFor } from '@/lib/nutrition'
 import { decideSuggestion, modulesOf, nutritionDayOf, saveCustomFood, setModule, useDB, usesNutrition } from '@/lib/store'
@@ -19,6 +19,13 @@ export const fr = (n: number) => String(n).replace('.', ',')
 export const fmtKcal = (n: number) => `${Math.round(n).toLocaleString('fr-FR')} kcal`
 
 export interface PickedFood { key: string; name: string; per100: Macros; portionG?: number; portionLabel?: string }
+
+const COOK_COLOR: Record<CookState, string> = { cru: '#5AC8FA', cuit: '#FF9F0A' }
+/** Pastille « CRU » / « CUIT » : 100 g de pâtes cuites n'ont rien à voir avec 100 g de pâtes crues. */
+export function CookBadge({ name, state = cookState(name) }: { name: string; state?: CookState }) {
+  if (!state) return null
+  return <span className="inline-block align-[1px] text-[10.5px] font-extrabold tracking-wide uppercase rounded-[6px] px-1.5 py-[1px] mr-1.5" style={{ color: COOK_COLOR[state], background: `color-mix(in srgb, ${COOK_COLOR[state]} 16%, transparent)` }}>{state}</span>
+}
 
 // ------------------------------------------------------------------ résumé
 
@@ -70,7 +77,8 @@ export function MacroSummary({ eaten, target, trainingDay }: { eaten: Macros; ta
 /** Quantité en grammes ou en portions, repas, aperçu des valeurs. `initial` : modification d'un aliment déjà noté. */
 export function QuantitySheet({ food, open, onClose, onConfirm, onDelete, initial, defaultMeal }: {
   food?: PickedFood; open: boolean; onClose: () => void
-  onConfirm: (v: { grams: number; meal: Meal; portions?: number }) => void
+  /** `food` : l'aliment retenu, qui peut être l'autre état (cru ↔ cuit) si le client a changé ce qu'il a pesé. */
+  onConfirm: (v: { grams: number; meal: Meal; portions?: number; food: PickedFood }) => void
   onDelete?: () => void
   initial?: { grams: number; meal: Meal; portions?: number }
   /** Ajout depuis un repas précis. */
@@ -81,20 +89,34 @@ export function QuantitySheet({ food, open, onClose, onConfirm, onDelete, initia
   const [meal, setMeal] = useState<Meal>(initial?.meal ?? defaultMeal ?? guessMeal)
   const [unit, setUnit] = useState<'g' | 'portion'>(initial?.portions || (food?.portionG && !initial) ? 'portion' : 'g')
   const [qty, setQty] = useState('')
+  const [cur, setCur] = useState(food)
+  const [twin, setTwin] = useState<PickedFood | undefined>()
   useEffect(() => {
     if (!open) return
+    setCur(food); setTwin(undefined)
+    if (food?.key.startsWith('c:') && cookState(food.name)) loadCiqual().then((l) => setTwin(cookTwin(food, l))).catch(() => {})
     setMeal(initial?.meal ?? defaultMeal ?? guessMeal)
     const portion = !!food?.portionG && (initial ? initial.portions !== undefined : true)
     setUnit(portion ? 'portion' : 'g')
     setQty(initial ? String(portion ? initial.portions ?? 1 : initial.grams).replace('.', ',') : portion ? '1' : '100')
   }, [open, food?.key])
-  if (!food) return null
+  if (!food || !cur) return null
+  const state = cookState(cur.name)
+  const raw = cur.key.startsWith('off:') || cur.key.startsWith('p:')
   const n = toNum(qty)
   const grams = unit === 'portion' && food.portionG ? n * food.portionG : n
-  const m = Number.isFinite(grams) && grams > 0 ? roundM(scale(food.per100, grams)) : undefined
+  const m = Number.isFinite(grams) && grams > 0 ? roundM(scale(cur.per100, grams)) : undefined
   return (
     <Sheet open={open} onClose={onClose} title={food.name}>
       <div className="flex flex-col gap-3">
+        {twin && state ? (
+          <div>
+            <div className="text-[13px] text-muted font-semibold mb-1.5 ml-1">Tu as pesé l'aliment…</div>
+            <Segmented value={state} onChange={(v) => { if (v !== state) { const t = twin; setTwin(cur); setCur(t) } }} options={[{ value: 'cru', label: 'Cru (avant cuisson)' }, { value: 'cuit', label: "Cuit (dans l'assiette)" }]} />
+            <div className="text-[12px] text-muted mt-1.5 ml-1 leading-snug">{cur.name}</div>
+          </div>
+        ) : state ? <div className="text-[13px] text-muted"><CookBadge name={cur.name} />Valeurs pour l'aliment {state === 'cru' ? 'cru, pesé avant cuisson' : 'cuit, pesé après cuisson'}.</div>
+          : raw ? <div className="text-[12.5px] text-muted leading-snug">Valeurs de l'étiquette : produit tel que vendu. Pour des pâtes, du riz… pèse-les avant cuisson.</div> : null}
         <div className="flex flex-wrap gap-2">{MEALS.map((x) => <Chip key={x.id} active={meal === x.id} color={DIET} onClick={() => setMeal(x.id)}>{x.label}</Chip>)}</div>
         {food.portionG ? <Segmented value={unit} onChange={(u) => { setUnit(u); setQty(u === 'portion' ? '1' : String(food.portionG)) }} options={[{ value: 'portion', label: `Portion (${food.portionG} g)` }, { value: 'g', label: 'Grammes' }]} /> : null}
         <div className="flex items-center gap-2">
@@ -106,8 +128,8 @@ export function QuantitySheet({ food, open, onClose, onConfirm, onDelete, initia
             <div key={l}><div className="text-[16px] font-extrabold num" style={{ color: c }}>{v === undefined ? '—' : Math.round(v)}</div><div className="text-[11px] text-muted font-semibold">{l}</div></div>
           ))}
         </div>
-        <div className="text-[12px] text-muted">Pour 100 g : {fr(food.per100.kcal)} kcal · P {fr(food.per100.p)} · G {fr(food.per100.c)} · L {fr(food.per100.f)} · fibres {fr(food.per100.fib)}</div>
-        <Button full color={DIET} disabled={!m} onClick={() => onConfirm({ grams: Math.round(grams * 10) / 10, meal, ...(unit === 'portion' ? { portions: n } : {}) })}>{initial ? 'Enregistrer' : 'Ajouter'}</Button>
+        <div className="text-[12px] text-muted">Pour 100 g{state ? ` ${state}` : ''} : {fr(cur.per100.kcal)} kcal · P {fr(cur.per100.p)} · G {fr(cur.per100.c)} · L {fr(cur.per100.f)} · fibres {fr(cur.per100.fib)}</div>
+        <Button full color={DIET} disabled={!m} onClick={() => onConfirm({ grams: Math.round(grams * 10) / 10, meal, food: cur, ...(unit === 'portion' ? { portions: n } : {}) })}>{initial ? 'Enregistrer' : 'Ajouter'}</Button>
         {onDelete && <Button full variant="danger" onClick={onDelete}>Retirer</Button>}
       </div>
     </Sheet>
@@ -157,7 +179,8 @@ export function FoodPicker({ open, onClose, clientId, onPick, title = 'Ajouter u
   const [unknown, setUnknown] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
   useEffect(() => { if (open) { setQ(''); setProducts(null); setUnknown(null); setCreating(false); setCode(''); setTab('chercher'); loadCiqual().then(setCiqual).catch(() => toast('Table des aliments indisponible (hors ligne ?)')) } }, [open])
-  useEffect(() => setProducts(null), [q])
+  const body = useRef<HTMLDivElement>(null)
+  useEffect(() => { setProducts(null); body.current?.scrollTo({ top: 0 }) }, [q, tab])
 
   const recipes = useMemo(() => db.recipes.filter((r) => r.clientId === clientId).map((r) => { const f = recipeFood(r); return { key: `r:${r.id}`, name: r.name, per100: f.per100, portionG: f.portionG, recipe: true } }), [db.recipes, clientId])
   const custom = useMemo(() => db.customFoods.filter((f) => f.clientId === clientId).map((f) => ({ key: `p:${f.id}`, name: f.brand ? `${f.name} · ${f.brand}` : f.name, per100: f.per100, portionG: f.portionG })), [db.customFoods, clientId])
@@ -193,18 +216,20 @@ export function FoodPicker({ open, onClose, clientId, onPick, title = 'Ajouter u
 
   const item = (f: PickedFood & { recipe?: boolean }) => (
     <button key={f.key} className="w-full text-left flex items-center gap-3 px-3.5 py-3 active:bg-surface2" onClick={() => onPick(f)}>
-      <div className="flex-1 min-w-0"><div className="font-semibold leading-snug">{f.recipe ? '🍲 ' : f.key.startsWith('off:') ? '🛒 ' : ''}{f.name}</div>
+      <div className="flex-1 min-w-0"><div className="font-semibold leading-snug">{f.recipe ? '🍲 ' : f.key.startsWith('off:') ? '🛒 ' : ''}<CookBadge name={f.name} />{f.name}</div>
         <div className="text-[12.5px] text-muted num">{fr(f.per100.kcal)} kcal · P {fr(f.per100.p)} · G {fr(f.per100.c)} · L {fr(f.per100.f)} <span className="opacity-70">/100 g</span>{f.portionG ? ` · portion ${f.portionG} g` : ''}</div></div>
       <Icon name="plus" size={18} color={DIET} />
     </button>
   )
 
   return (
-    <Sheet open={open} onClose={onClose} title={title} tall>
+    <Sheet open={open} onClose={onClose} title={title} tall bodyRef={body} header={
       <div className="flex flex-col gap-3">
         <Segmented value={tab} onChange={setTab} options={[{ value: 'chercher', label: 'Chercher' }, { value: 'scanner', label: 'Code-barres' }, ...(allowRecipes ? [{ value: 'recettes' as const, label: 'Recettes' }] : [])]} />
+        {tab === 'chercher' && <input className={input} type="search" enterKeyHint="search" placeholder="Riz cru, pâtes cuites, poulet…" aria-label="Chercher un aliment" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />}
+      </div>}>
+      <div className="flex flex-col gap-3">
         {tab === 'chercher' && (<>
-          <input className={input} placeholder="Riz, poulet, blanquette…" aria-label="Chercher un aliment" autoFocus value={q} onChange={(e) => setQ(e.target.value)} />
           {q.trim().length < 2 ? (
             recents.length ? (<><div className="t-over text-muted px-1">Récents</div><Card className="divide-y divide-sep overflow-hidden">{recents.slice(0, 12).map(item)}</Card></>)
               : <p className="text-[14px] text-muted px-1">Tape au moins 2 lettres. Plus de 2 000 aliments (table Ciqual de l'ANSES), tes recettes et tes produits scannés.</p>

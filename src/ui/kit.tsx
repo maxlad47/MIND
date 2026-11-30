@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, useDragControls, useMotionValue } from 'framer-motion'
-import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { coverSpec, SPORT_COLOR, type Sport } from './cover'
 
@@ -18,6 +18,7 @@ const PATHS: Record<string, string> = {
   profile: 'M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9ZM4 21a8 8 0 0 1 16 0',
   users: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM2.5 20a6.5 6.5 0 0 1 13 0M16 4.3a3.5 3.5 0 0 1 0 6.4M18.5 14.2A6.5 6.5 0 0 1 21.5 20',
   alert: 'M12 3.5 2.8 19.5h18.4L12 3.5ZM12 10v4.2M12 17h.01',
+  camera: 'M4.5 7.5h3l1.5-2.5h6l1.5 2.5h3A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5V9a1.5 1.5 0 0 1 1.5-1.5ZM12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z',
   back: 'M15 5l-7 7 7 7',
   chevron: 'M9 5l7 7-7 7',
   plus: 'M12 5v14M5 12h14',
@@ -383,8 +384,30 @@ export function Toggle({ checked, onChange, label }: { checked: boolean; onChang
 }
 
 // ------------------------------------------------------------------ feuille modale
-export function Sheet({ open, onClose, title, children, tall }: { open: boolean; onClose: () => void; title?: string; children: ReactNode; tall?: boolean }) {
+/** Zone réellement visible (sans le clavier iOS) : le clavier réduit visualViewport, pas la fenêtre. Safari fait alors défiler la page
+ * pour montrer le champ actif, ce qui poussait le haut des feuilles hors de l'écran. On cale la feuille sur cette zone. */
+function useVisibleArea(active: boolean) {
+  const [area, setArea] = useState<{ top: number; height: number } | null>(null)
+  useEffect(() => {
+    const vv = window.visualViewport
+    if (!active || !vv) { setArea(null); return }
+    const update = () => {
+      const keyboard = window.innerHeight - vv.height > 120
+      setArea(keyboard ? { top: vv.offsetTop, height: vv.height } : null)
+      if (keyboard && window.scrollY) window.scrollTo(0, 0)
+    }
+    update()
+    vv.addEventListener('resize', update)
+    vv.addEventListener('scroll', update)
+    return () => { vv.removeEventListener('resize', update); vv.removeEventListener('scroll', update) }
+  }, [active])
+  return area
+}
+
+/** `header` : reste en haut de la feuille, hors de la zone qui défile (onglets, champ de recherche). */
+export function Sheet({ open, onClose, title, children, tall, header, bodyRef }: { open: boolean; onClose: () => void; title?: string; children: ReactNode; tall?: boolean; header?: ReactNode; bodyRef?: Ref<HTMLDivElement> }) {
   const controls = useDragControls()
+  const area = useVisibleArea(open)
   useEffect(() => {
     if (!open) return
     const prev = document.body.style.overflow
@@ -397,12 +420,12 @@ export function Sheet({ open, onClose, title, children, tall }: { open: boolean;
   return (
     <AnimatePresence>
       {open && (
-        <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label={title}>
+        <div className="fixed inset-x-0 z-50" style={area ? { top: area.top, height: area.height } : { top: 0, bottom: 0 }} role="dialog" aria-modal="true" aria-label={title}>
           <motion.div className="absolute inset-0" style={{ background: 'var(--scrim)', WebkitBackdropFilter: 'blur(3px)', backdropFilter: 'blur(3px)' }}
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 }} onClick={onClose} />
           <motion.div
             className="absolute bottom-0 inset-x-0 glass-strong max-w-xl mx-auto flex flex-col"
-            style={{ y, maxHeight: tall ? '93%' : '86%', borderRadius: 'var(--r-sheet) var(--r-sheet) 0 0', boxShadow: 'var(--shadow-float), 0 -1px 0 var(--sep)' }}
+            style={{ y, maxHeight: area ? 'calc(100% - 8px)' : tall ? '93%' : '86%', ...(area && tall ? { height: 'calc(100% - 8px)' } : {}), borderRadius: 'var(--r-sheet) var(--r-sheet) 0 0', boxShadow: 'var(--shadow-float), 0 -1px 0 var(--sep)' }}
             initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={spring}
             drag="y" dragControls={controls} dragListener={false} dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0.02, bottom: 0.7 }}
             onDragEnd={(_, i) => { if (i.offset.y > 110 || i.velocity.y > 600) onClose() }}>
@@ -415,7 +438,8 @@ export function Sheet({ open, onClose, title, children, tall }: { open: boolean;
                 </div>
               )}
             </div>
-            <div className="overflow-y-auto overscroll-contain px-5" style={{ paddingBottom: 'calc(22px + env(safe-area-inset-bottom))' }}>{children}</div>
+            {header && <div className="shrink-0 px-5 pb-3">{header}</div>}
+            <div ref={bodyRef} className="overflow-y-auto overscroll-contain px-5 min-h-0" style={{ paddingBottom: area ? '12px' : 'calc(22px + env(safe-area-inset-bottom))' }}>{children}</div>
           </motion.div>
         </div>
       )}
