@@ -70,7 +70,11 @@ export function WatchGroup({ userId, canEditMaxHr = true }: { userId: string; ca
     setBusy(true)
     const r = await syncGarmin('manual')
     setBusy(false)
-    toast(r.ok ? (r.data.state === 'reessai' ? 'Garmin est lent : nouvel essai automatique dans 30 minutes.' : 'Synchronisation faite') : r.message ?? 'Synchronisation impossible')
+    toast(r.ok
+      ? r.data.state === 'reessai' ? 'Garmin est lent : nouvel essai automatique dans une minute.'
+        : Number(r.data.waiting) > 0 ? 'Sortie vue chez Garmin, détails en préparation : nouvel essai automatique.'
+          : Number(r.data.imported) > 0 ? 'Sortie reçue' : 'Synchronisation faite : rien de nouveau chez Garmin pour l\'instant.'
+      : r.message ?? 'Synchronisation impossible')
   }
 
   return (

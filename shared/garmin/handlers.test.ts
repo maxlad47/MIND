@@ -218,7 +218,7 @@ describe('synchronisation', () => {
     const { mem } = await linked(g)
     const list = listCalls(g)[0]
     expect(qs(list.url, 'startDate')).toBe('2026-11-09')
-    expect(qs(list.url, 'endDate')).toBe('2026-11-23')
+    expect(qs(list.url, 'endDate')).toBe('2026-11-24') // demain : Garmin date en heure locale, `today` est en UTC
     expect(FIRST_SYNC_DAYS).toBe(14)
     const tok = g.calls.find((c) => c.url === TOKEN_PATH)!
     expect(tok).toMatchObject({ method: 'POST', auth: `ApiKey ${KEY}` })
@@ -248,7 +248,7 @@ describe('synchronisation', () => {
     g.calls.length = 0
     const r = await syncUser(deps, mem.integrations.get('u1')!)
     expect(r).toMatchObject({ state: 'liee', imported: 1 })
-    expect(qs(listCalls(g)[0].url, 'startDate')).toBe('2026-11-22') // veille de la dernière synchro
+    expect(qs(listCalls(g)[0].url, 'startDate')).toBe('2026-11-21') // au moins 2 jours en arrière (veille de la dernière synchro sinon)
     expect(g.calls.filter((c) => c.url.startsWith('/download-service'))).toHaveLength(1) // seulement la nouvelle
     expect(g.calls.filter((c) => c.url.includes('/12345678901'))).toHaveLength(0)
     expect(mem.runs.size).toBe(2)
@@ -313,6 +313,50 @@ describe('synchronisation', () => {
     g.dataStatus = 200
     await syncUser(deps, mem.integrations.get('u1')!)
     expect([...mem.runs.keys()].sort()).toEqual(['ir-garmin-1', 'ir-garmin-2', 'ir-garmin-3'])
+  })
+
+  it('fichier pas encore prêt juste après la sortie (404, erreur serveur, ZIP vide) : la synchro continue, la sortie arrive au tour suivant', async () => {
+    const g = fakeGarmin()
+    let t = NOW
+    const { deps, mem } = await linked(g, () => t)
+    const healthBefore = mem.health.size
+    mem.health.clear()
+    g.activities.push(
+      { activityId: 41, activityType: { typeKey: 'running' }, startTimeLocal: '2026-11-23 07:00:00' },
+      { activityId: 42, activityType: { typeKey: 'running' }, startTimeLocal: '2026-11-23 08:00:00' },
+      { activityId: 43, activityType: { typeKey: 'running' }, startTimeLocal: '2026-11-23 09:00:00' },
+    )
+    const notReady = new Set(['41', '42'])
+    g.dataStatus = (url) => (url.endsWith('/activity/41') && notReady.has('41') ? 404 : url.endsWith('/activity/42') && notReady.has('42') ? 503 : 200)
+    t += 60_000
+    const r = await syncUser(deps, mem.integrations.get('u1')!)
+    expect(r).toMatchObject({ state: 'liee', imported: 1, waiting: 2 })
+    expect(mem.runs.has('ir-garmin-43')).toBe(true) // la suivante n'est pas bloquée
+    expect(mem.runs.has('ir-garmin-41')).toBe(false)
+    expect(mem.health.size).toBe(healthBefore) // pas et sommeil passent quand même
+    expect(mem.links.get('u1')).toMatchObject({ state: 'liee', waiting: 2, message: expect.stringMatching(/2 sorties vues chez Garmin/) })
+    // le fichier est prêt : le tour suivant les récupère, le message disparaît
+    notReady.clear()
+    t += 60_000
+    expect(await syncUser(deps, mem.integrations.get('u1')!)).toMatchObject({ state: 'liee', imported: 2 })
+    expect(mem.runs.has('ir-garmin-41') && mem.runs.has('ir-garmin-42')).toBe(true)
+    expect(mem.links.get('u1')!.waiting).toBeUndefined()
+    expect(mem.links.get('u1')!.message).toBeUndefined()
+  })
+
+  it('ZIP vide ou illisible : la sortie attend, rien de cassé n\'est écrit', async () => {
+    const g = fakeGarmin()
+    const { deps, mem } = await linked(g)
+    g.activities.push({ activityId: 51, activityType: { typeKey: 'running' }, startTimeLocal: '2026-11-23 07:00:00' })
+    const real = g.fetch
+    g.fetch = async (url, init) => {
+      const r = await real(url, init)
+      return url.endsWith('/activity/51') ? { ...r, arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer as ArrayBuffer } : r
+    }
+    deps.fetch = g.fetch
+    const r = await syncUser(deps, mem.integrations.get('u1')!)
+    expect(r).toMatchObject({ state: 'liee', waiting: 1 })
+    expect(mem.runs.has('ir-garmin-51')).toBe(false)
   })
 
   it('401 sur les données : nouveau jeton une seule fois, puis ça passe', async () => {
@@ -416,14 +460,14 @@ describe('synchronisation', () => {
     expect(r).toMatchObject({ users: 2, failed: 1 })
   })
 
-  it('bouton « Synchroniser » et ouverture de l\'app (au plus 1 fois / 5 min)', async () => {
+  it('bouton « Synchroniser » et ouverture de l\'app (au plus 1 fois / minute)', async () => {
     const g = fakeGarmin()
     let t = NOW
     const { deps } = await linked(g, () => t)
-    t += 60_000
+    t += 30_000
     expect((await handleSync(deps, 'jwt-user', 'open')).body.skipped).toBe(true)
     expect((await handleSync(deps, 'jwt-user', 'manual')).body.skipped).toBeUndefined()
-    t += 6 * 60_000
+    t += 61_000
     expect((await handleSync(deps, 'jwt-user', 'open')).body.skipped).toBeUndefined()
     expect((await handleSync(deps, undefined)).status).toBe(401)
     const empty = fakeDeps(fakeGarmin())

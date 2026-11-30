@@ -67,6 +67,8 @@ export interface GarminLink {
   expiresAt?: string
   lastSyncAt?: string
   message?: string
+  /** Sorties vues chez Garmin dont le fichier n'est pas encore prêt : l'app relance la synchro toute seule. */
+  waiting?: number
 }
 
 /** Réglage du client, modifiable par lui et par le coach : sa FC max (zones cardio). */

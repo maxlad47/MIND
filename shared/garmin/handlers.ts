@@ -52,7 +52,10 @@ const addDays = (iso: string, n: number) => isoDay(Date.parse(iso + 'T00:00:00Z'
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / DAY)
 export const VALID_DURATIONS = [30, 90, 180, 365]
 export const FIRST_SYNC_DAYS = 14
-export const OPEN_SYNC_MIN_GAP_MS = 5 * 60 * 1000
+/** Ouverture de l'app / relance automatique après une sortie : au plus une synchro par minute. */
+export const OPEN_SYNC_MIN_GAP_MS = 60 * 1000
+/** Fenêtre minimale relue à chaque synchro : une sortie dont le fichier n'était pas prêt est retentée pendant ce temps. */
+export const LOOKBACK_DAYS = 2
 const TOKEN_REUSE_MARGIN_MS = 60 * 60 * 1000
 
 export interface Reply { status: number; body: Record<string, unknown> }
@@ -114,7 +117,8 @@ export async function handleLink(deps: Deps, jwt: string | undefined, req: LinkR
 
 // ------------------------------------------------------------------ synchronisation
 
-export interface SyncResult { state: 'liee' | 'a_renouveler' | 'reessai' | 'ignoree'; imported: number; health: number }
+/** `waiting` : sorties vues chez Garmin dont le fichier n'est pas encore prêt (retentées au tour suivant). */
+export interface SyncResult { state: 'liee' | 'a_renouveler' | 'reessai' | 'ignoree'; imported: number; health: number; waiting?: number }
 
 async function renew(deps: Deps, i: Integration, why: string): Promise<SyncResult> {
   const next: Integration = { ...i, status: 'a_renouveler', tokenEnc: undefined, tokenExp: undefined }
@@ -169,7 +173,7 @@ export async function syncUser(deps: Deps, integration: Integration): Promise<Sy
 
   /** Appel avec un seul nouvel essai de jeton sur 401 ; jamais d'autre nouvelle tentative. */
   let renewed = false
-  const guard = async <T>(fn: (tk: string) => Promise<T>): Promise<{ ok: true; v: T } | { ok: false; res: SyncResult }> => {
+  const guard = async <T>(fn: (tk: string) => Promise<T>): Promise<{ ok: true; v: T } | { ok: false; res: SyncResult; limited?: boolean }> => {
     try { return { ok: true, v: await fn(token) } } catch (e) {
       if (isUnauthorized(e) && !renewed) {
         renewed = true
@@ -180,14 +184,17 @@ export async function syncUser(deps: Deps, integration: Integration): Promise<Sy
         return guard(fn)
       }
       if (isUnauthorized(e)) return { ok: false, res: await renew(deps, i, 'Garmin a refusé ta clé (expirée ou remplacée).') }
-      if (isRetryLater(e)) return { ok: false, res: { state: 'reessai', imported: 0, health: 0 } }
+      if (isRetryLater(e)) return { ok: false, res: { state: 'reessai', imported: 0, health: 0 }, limited: e instanceof GarminError && e.status === 429 }
       throw e
     }
   }
 
-  const startDate = i.lastSync ? addDays(i.lastSync.slice(0, 10), -1) : addDays(today, -FIRST_SYNC_DAYS)
-  const range = { startDate, endDate: today }
-  let imported = 0, health = 0
+  // Début : la veille de la dernière synchro, et au moins LOOKBACK_DAYS en arrière (une sortie « pas prête » n'est jamais perdue).
+  // Fin : demain, car `today` est en UTC alors que Garmin date en heure locale (une sortie à 0 h 30 à Paris serait sinon ratée).
+  const minStart = addDays(today, -LOOKBACK_DAYS)
+  const fromLast = i.lastSync ? addDays(i.lastSync.slice(0, 10), -1) : addDays(today, -FIRST_SYNC_DAYS)
+  const range = { startDate: fromLast < minStart ? fromLast : minStart, endDate: addDays(today, 1) }
+  let imported = 0, health = 0, waiting = 0
   const allowed = await deps.isAllowed(i.userId)
 
   const list = await guard((tk) => listActivities(tk, deps.fetch, range))
@@ -196,8 +203,16 @@ export async function syncUser(deps: Deps, integration: Integration): Promise<Sy
   const known = await deps.existingRunIds(i.userId, wanted.map((a) => runIdOf(`garmin:${a.id}`)))
   for (const ref of wanted) {
     if (known.has(runIdOf(`garmin:${ref.id}`))) continue // déjà reçue : on ne retélécharge pas
-    const got = await guard((tk) => fetchActivity(tk, deps.fetch, ref))
-    if (!got.ok) return got.res
+    // Juste après une sortie, Garmin liste l'activité avant que son fichier soit prêt (404, erreur serveur, ZIP vide ou incomplet).
+    // Avant, cette erreur arrêtait toute la synchro ; désormais la sortie attend le tour suivant et le reste continue.
+    let got
+    try { got = await guard((tk) => fetchActivity(tk, deps.fetch, ref)) } catch { waiting++; continue }
+    if (!got.ok) {
+      if (got.res.state === 'a_renouveler') return got.res
+      if (got.limited) return { ...got.res, imported, waiting: waiting + 1 } // Garmin nous freine : on s'arrête là pour ce tour
+      waiting++
+      continue
+    }
     const d = got.v
     const run: ImportedRun = {
       ...d, id: runIdOf(d.externalId), clientId: i.userId, source: 'garmin', externalId: d.externalId,
@@ -214,10 +229,11 @@ export async function syncUser(deps: Deps, integration: Integration): Promise<Sy
     if (!h.ok) { if (h.res.state === 'a_renouveler') return h.res; message = 'Pas et sommeil momentanément indisponibles.' } else { await deps.upsertHealth(h.v); health = h.v.length }
   } catch { message = 'Pas et sommeil momentanément indisponibles.' }
 
+  if (waiting) message = `${waiting > 1 ? `${waiting} sorties vues` : 'Sortie vue'} chez Garmin : détails en préparation, nouvel essai automatique.${message ? ' ' + message : ''}`
   i = { ...i, lastSync: new Date(now).toISOString(), status: 'liee' }
   await deps.saveIntegration(i)
-  await deps.writeLink(linkOf(i.userId, allowed, 'liee', i, message))
-  return { state: 'liee', imported, health }
+  await deps.writeLink({ ...linkOf(i.userId, allowed, 'liee', i, message), ...(waiting ? { waiting } : {}) })
+  return { state: 'liee', imported, health, ...(waiting ? { waiting } : {}) }
 }
 
 /** Tâche planifiée (toutes les 30 minutes) : tous les comptes liés, l'un après l'autre. Une erreur sur un compte ne bloque pas les autres. */
@@ -230,7 +246,7 @@ export async function syncAll(deps: Deps): Promise<{ users: number; imported: nu
   return { users: all.length, imported, failed }
 }
 
-/** Synchro demandée par le client : bouton « Synchroniser » (toujours) ou ouverture de l'app (au plus une fois toutes les 5 minutes). */
+/** Synchro demandée par le client : bouton « Synchroniser » (toujours), ouverture ou relance automatique (au plus une fois par minute). */
 export async function handleSync(deps: Deps, jwt: string | undefined, reason: 'open' | 'manual' = 'manual'): Promise<Reply> {
   const user = jwt ? await deps.userFromJwt(jwt) : null
   if (!user) return reply(401, 'unauthorized', 'Connecte-toi pour continuer.')

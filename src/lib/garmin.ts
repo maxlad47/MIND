@@ -3,7 +3,8 @@
 import { useEffect } from 'react'
 import { addDays, todayISO } from '@/engine/utils'
 import { useHydrations } from './remote'
-import { attachPendingRuns, linkOf, useDB } from './store'
+import { allSessions } from '@/engine/adapt'
+import { attachPendingRuns, linkOf, programOf, useDB, type DB } from './store'
 import { REMOTE, supabase } from './supabase'
 
 /** Liaison par clé personnelle : active dans l'app en ligne quand VITE_GARMIN_PERSONAL=true. */
@@ -42,8 +43,8 @@ export const setGarminAllowed = (clientId: string, allowed: boolean) => call('ga
 export const syncGarmin = (reason: 'open' | 'manual' = 'manual') => call('garmin-personal-sync', { reason })
 
 const OPEN_KEY = 'mind.garmin.openSync'
-const OPEN_GAP_MS = 5 * 60 * 1000
-/** À l'ouverture de l'app : au plus une synchro toutes les 5 minutes (le serveur applique la même limite). */
+const OPEN_GAP_MS = 60 * 1000
+/** À l'ouverture de l'app (ou au retour dedans) : au plus une synchro par minute (le serveur applique la même limite). */
 export async function syncOnOpen(now = Date.now()): Promise<void> {
   try {
     const last = Number(localStorage.getItem(OPEN_KEY) ?? 0)
@@ -63,9 +64,24 @@ export function fmtAgo(iso: string | undefined, now = Date.now()): string {
   return h < 48 ? `il y a ${h} h` : `il y a ${Math.round(h / 24)} j`
 }
 
+/** Relance automatique après une sortie : une synchro par minute, pendant 20 minutes après l'ouverture ou le retour dans l'app. */
+export const CHASE_EVERY_MS = 60 * 1000
+export const CHASE_FOR_MS = 20 * 60 * 1000
+
 /**
- * Tâches de fond d'un compte : rattache les activités arrivées (montre, fichier) à la séance prévue, et lance une synchro à l'ouverture
- * si la montre est liée. Le rattachement est le même sur tous les appareils : aucun doublon possible.
+ * Faut-il relancer la synchro toute seule ? Oui si une sortie a été vue chez Garmin sans son fichier, ou si une séance de course
+ * est prévue aujourd'hui et pas encore remplie (la sortie est sans doute en route depuis la montre).
+ */
+export function shouldChase(db: DB, userId: string, today = todayISO()): boolean {
+  if ((linkOf(db, userId)?.waiting ?? 0) > 0) return true
+  const p = programOf(db, userId)
+  return !!p && allSessions(p).some((s) => s.date === today && s.sport === 'course' && s.status === 'prevue')
+}
+
+/**
+ * Tâches de fond d'un compte : rattache les activités arrivées (montre, fichier) à la séance prévue, lance une synchro à l'ouverture
+ * et au retour dans l'app si la montre est liée, puis relance chaque minute tant qu'une sortie est attendue.
+ * Le rattachement est le même sur tous les appareils : aucun doublon possible.
  */
 export function useGarminAuto(userId: string): void {
   const db = useDB()
@@ -75,8 +91,27 @@ export function useGarminAuto(userId: string): void {
   // après chaque chargement serveur : rattache les nouvelles sorties et répare celles dont la séance a perdu les données
   useEffect(() => { if (hydrations > 0 && hasProgram) attachPendingRuns() }, [pending, hasProgram, hydrations])
   const linked = linkOf(db, userId)?.state === 'liee'
-  useEffect(() => { if (REMOTE && GARMIN_PERSONAL && linked) void syncOnOpen() }, [userId, linked])
+  const chase = shouldChase(db, userId)
+  const active = REMOTE && GARMIN_PERSONAL && linked
+  // ouverture, puis chaque retour dans l'app (iPhone : l'app est suspendue en arrière-plan, rien ne tourne pendant ce temps)
+  useEffect(() => {
+    if (!active) return
+    void syncOnOpen()
+    const vis = () => { if (document.visibilityState === 'visible') { visibleSince = Date.now(); void syncOnOpen() } }
+    document.addEventListener('visibilitychange', vis)
+    return () => document.removeEventListener('visibilitychange', vis)
+  }, [userId, active])
+  // sortie attendue : on relance chaque minute pendant 20 minutes, tant que l'app est à l'écran ; s'arrête dès que la sortie est rattachée
+  useEffect(() => {
+    if (!active || !chase) return
+    const id = setInterval(() => {
+      if (document.visibilityState === 'visible' && Date.now() - visibleSince < CHASE_FOR_MS) void syncOnOpen()
+    }, CHASE_EVERY_MS)
+    return () => clearInterval(id)
+  }, [userId, active, chase])
 }
+/** Moment où l'app est revenue à l'écran (ou a été ouverte). */
+let visibleSince = Date.now()
 
 /** Accès officiel Starter (préparé, masqué) : démarre la liaison OAuth et ouvre la page d'autorisation Garmin. */
 export async function startGarminOAuth(): Promise<CallResult> {
