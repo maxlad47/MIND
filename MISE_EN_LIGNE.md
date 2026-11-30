@@ -6,11 +6,13 @@ Ils créent un compte, et tu vois leurs programmes et leurs séances dans ton es
 ## 1. Supabase (la base de données et les comptes) — 10 min
 
 1. Crée un compte sur https://supabase.com puis **New project** (nom : `mind`, région : `West EU (Paris)` si disponible, note le mot de passe de la base).
-2. **Authentication → Providers → Email** : désactive **« Confirm email »** (sinon chaque nouvel inscrit doit cliquer un lien reçu par mail).
+2. **Authentication → Providers → Email** : laisse **« Confirm email »** activé (chaque nouvel inscrit valide son adresse : personne ne peut créer un compte avec l'email d'un autre). Voir aussi l'étape 6.
 3. **SQL Editor → New query** : ouvre `supabase/setup.sql`, remplace `TON-EMAIL@exemple.com` par **l'email avec lequel tu créeras ton compte coach**, colle tout, **Run**.
 4. **Project Settings → API** : copie **Project URL** et la clé **anon public**.
    (Ne copie jamais la clé `service_role`.)
-5. **Supprimer des profils** (bouton « Supprimer le profil » de la fiche client) : **SQL Editor → New query**, colle tout `supabase/suppression.sql`, **Run** → *« Success. No rows returned »*. Une seule fois ; sans ça, l'app affiche « Suppression pas encore activée sur le serveur ».
+5. **Sécurité (inscription sur invitation)** : **SQL Editor → New query**, colle tout `supabase/securite.sql`, **Run**. Ensuite, seules les personnes qui ont ton **code d'invitation** (onglet Clients de l'app coach, bouton « Inviter quelqu'un ») peuvent créer un compte. Le script protège aussi la boîte de notifications et les enregistrements (voir l'en-tête du fichier).
+6. **Mails de l'app** (confirmation d'inscription, mot de passe oublié) : **Authentication → URL Configuration** → *Site URL* = `https://maxlad47.github.io/MIND/`, et ajoute la même adresse dans *Redirect URLs*. Puis **Authentication → Providers → Email** : active **« Confirm email »** (chaque nouvel inscrit valide son adresse par un lien) et, si proposé, une longueur minimale de mot de passe de **8**.
+7. **Supprimer des profils** (bouton « Supprimer le profil » de la fiche client) : **SQL Editor → New query**, colle tout `supabase/suppression.sql`, **Run** → *« Success. No rows returned »*. Une seule fois ; sans ça, l'app affiche « Suppression pas encore activée sur le serveur ».
 
 ## 2. Brancher le site — 2 min
 

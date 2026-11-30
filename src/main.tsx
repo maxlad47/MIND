@@ -4,6 +4,7 @@ import { MotionConfig } from 'framer-motion'
 import { HashRouter } from 'react-router-dom'
 import { registerSW } from 'virtual:pwa-register'
 import App from './App'
+import { ErrorBoundary } from './ui/ErrorBoundary'
 import './index.css'
 import { ensureSeed } from './lib/seed'
 import { REMOTE } from './lib/supabase'
@@ -16,9 +17,11 @@ void initRemote()
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <MotionConfig reducedMotion="user">
-      <HashRouter>
-        <App />
-      </HashRouter>
+      <ErrorBoundary>
+        <HashRouter>
+          <App />
+        </HashRouter>
+      </ErrorBoundary>
     </MotionConfig>
   </StrictMode>,
 )

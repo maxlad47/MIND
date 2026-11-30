@@ -11,7 +11,8 @@ import { ClientShell, CoachShell } from './pages/Shell'
 import SessionPage from './pages/SessionPage'
 import ClientDetail from './pages/ClientDetail'
 import { scheduleLocalReminder } from './lib/push'
-import { useBoot, useHydrations } from './lib/remote'
+import { useAuthFlow, useBoot, useHydrations } from './lib/remote'
+import ResetPassword from './pages/ResetPassword'
 const RecoveryPage = lazy(() => import('./pages/Recovery'))
 const WeightPage = lazy(() => import('./pages/Weight'))
 const NutritionPage = lazy(() => import('./pages/Nutrition'))
@@ -22,6 +23,7 @@ export default function App() {
   const loc = useLocation()
   useLook() // re-rend l'app quand le style change
   const boot = useBoot()
+  const { recovery } = useAuthFlow()
 
   useEffect(() => {
     const t = me?.theme
@@ -36,6 +38,8 @@ export default function App() {
   useEffect(() => { if (me?.notifications) scheduleLocalReminder(me.id, me.reminderTime) }, [me?.id, me?.notifications, me?.reminderTime])
 
   if (boot === 'booting') return (<><div className="min-h-[100dvh] bg-bg" /><Splash /></>)
+  // lien « Mot de passe oublié » ouvert : la session vient du lien, on choisit d'abord le nouveau mot de passe
+  if (recovery && me) return (<><ResetPassword /><Toaster /></>)
   if (!me) return (<><Routes><Route path="*" element={<Auth />} /></Routes><Toaster /><Splash /></>)
 
   const home = me.role === 'coach' ? '/coach' : me.onboarded ? '/app/today' : '/onboarding'

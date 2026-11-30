@@ -1,24 +1,36 @@
 import { motion } from 'framer-motion'
 import { useState } from 'react'
-import { signIn, signUp } from '@/lib/auth'
+import { resetPassword, signIn, signUp } from '@/lib/auth'
+import { clearLinkError, MIN_PASSWORD, useAuthFlow } from '@/lib/remote'
 import { REMOTE } from '@/lib/supabase'
 import { DEMO_ACCOUNTS, DEMO_PASSWORD } from '@/lib/seed'
 import { Button, Cover, Field, Icon, inputCls, Segmented, SportIcon, spring } from '@/ui/kit'
 import { Logo } from '@/ui/motion'
 
 export default function Auth() {
-  const [mode, setMode] = useState<'in' | 'up'>('in')
+  const [mode, setMode] = useState<'in' | 'up' | 'reset'>('in')
   const [email, setEmail] = useState('')
   const [pw, setPw] = useState('')
   const [name, setName] = useState('')
+  const [invite, setInvite] = useState('')
   const [err, setErr] = useState('')
+  const [info, setInfo] = useState('')
   const [busy, setBusy] = useState(false)
+  const { linkError } = useAuthFlow()
+  const go = (m: typeof mode) => { setMode(m); setErr(''); setInfo(''); clearLinkError() }
 
   const submit = async () => {
     if (busy) return
-    setBusy(true); setErr('')
+    setBusy(true); setErr(''); setInfo(''); clearLinkError()
     try {
-      const r = mode === 'in' ? await signIn(email, pw) : await signUp(email, pw, name)
+      if (mode === 'reset') {
+        const r = await resetPassword(email)
+        if (r.ok) setInfo('Si un compte existe avec cet email, un lien vient de partir. Ouvre-le sur ce téléphone pour choisir un nouveau mot de passe.')
+        else setErr(r.error ?? 'Une erreur est survenue.')
+        return
+      }
+      if (mode === 'up' && REMOTE && !invite.trim()) { setErr('Entre le code d\'invitation donné par ton coach.'); return }
+      const r = mode === 'in' ? await signIn(email, pw) : await signUp(email, pw, name, invite)
       if (!r.ok) setErr(r.error ?? 'Une erreur est survenue.')
     } finally { setBusy(false) }
   }
@@ -41,12 +53,21 @@ export default function Auth() {
         <motion.form initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ ...spring, delay: 0.08 }}
           onSubmit={(e) => { e.preventDefault(); submit() }}
           className="flex flex-col gap-2.5 glass-strong rounded-[26px] p-3.5 border border-sep" style={{ boxShadow: 'var(--shadow-float)' }}>
-          <Segmented value={mode} onChange={(v) => { setMode(v); setErr('') }} options={[{ value: 'in', label: 'Connexion' }, { value: 'up', label: 'Créer un compte' }]} />
+          {mode === 'reset' ? (
+            <div className="px-1 pt-1">
+              <div className="text-[17px] font-bold">Mot de passe oublié</div>
+              <p className="text-[13.5px] text-muted leading-snug mt-0.5">Entre ton email : tu reçois un lien pour choisir un nouveau mot de passe.</p>
+            </div>
+          ) : <Segmented value={mode} onChange={go} options={[{ value: 'in', label: 'Connexion' }, { value: 'up', label: 'Créer un compte' }]} />}
           {mode === 'up' && <Field><input className={`${inputCls} !bg-surface2`} placeholder="Prénom" value={name} onChange={(e) => setName(e.target.value)} autoComplete="given-name" /></Field>}
+          {mode === 'up' && REMOTE && <Field><input className={`${inputCls} !bg-surface2 ${invite ? 'tracking-wider' : ''}`} placeholder="Code d'invitation (donné par ton coach)" value={invite} onChange={(e) => setInvite(e.target.value.toUpperCase().replace(/\s/g, ''))} autoCapitalize="characters" autoCorrect="off" spellCheck={false} autoComplete="off" /></Field>}
           <Field><input className={`${inputCls} !bg-surface2`} placeholder="Email" type="email" inputMode="email" autoCapitalize="none" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" /></Field>
-          <Field><input className={`${inputCls} !bg-surface2`} placeholder="Mot de passe" type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete={mode === 'in' ? 'current-password' : 'new-password'} /></Field>
-          {err && <p className="text-bad text-[14px] px-1 flex items-center gap-1.5" role="alert"><Icon name="alert" size={16} /> {err}</p>}
-          <Button full type="submit" disabled={busy}>{busy ? 'Un instant…' : mode === 'in' ? 'Se connecter' : 'Créer mon compte'}</Button>
+          {mode !== 'reset' && <Field><input className={`${inputCls} !bg-surface2`} placeholder={mode === 'up' && REMOTE ? `Mot de passe (${MIN_PASSWORD} caractères minimum)` : 'Mot de passe'} type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete={mode === 'in' ? 'current-password' : 'new-password'} /></Field>}
+          {(err || linkError) && <p className="text-bad text-[14px] px-1 flex items-center gap-1.5" role="alert"><span className="shrink-0"><Icon name="alert" size={16} /></span> {err || linkError}</p>}
+          {info && <p className="text-[14px] px-1 leading-snug" role="status">{info}</p>}
+          <Button full type="submit" disabled={busy}>{busy ? 'Un instant…' : mode === 'in' ? 'Se connecter' : mode === 'up' ? 'Créer mon compte' : 'Recevoir le lien'}</Button>
+          {REMOTE && mode === 'in' && <button type="button" className="text-[14px] text-muted py-1.5 hit" onClick={() => go('reset')}>Mot de passe oublié ?</button>}
+          {mode === 'reset' && <button type="button" className="text-[14px] text-muted py-1.5 hit" onClick={() => go('in')}>Retour à la connexion</button>}
         </motion.form>
 
         {!REMOTE && <div>

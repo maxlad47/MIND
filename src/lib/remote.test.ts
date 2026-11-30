@@ -85,13 +85,13 @@ describe('synchronisation en ligne', () => {
 
   it('le programme d\'un client arrive chez le coach, et le commentaire du coach chez le client', async () => {
     const coach0 = await device(server)
-    expect((await coach0.r.remoteSignUp('coach@test.fr', 'secret1', 'Max')).ok).toBe(true)
+    expect((await coach0.r.remoteSignUp('coach@test.fr', 'secret12', 'Max')).ok).toBe(true)
     expect(coach0.s.currentUser()?.role).toBe('coach')
     await coach0.r.remoteSignOut()
 
     // client : crée son compte et son programme
     const cli = await device(server)
-    expect((await cli.r.remoteSignUp('frere@test.fr', 'secret1', 'Théo')).ok).toBe(true)
+    expect((await cli.r.remoteSignUp('frere@test.fr', 'secret12', 'Théo')).ok).toBe(true)
     const me = cli.s.currentUser()!
     expect(me.role).toBe('client')
     const prog = cli.s.submitQuestionnaire(me.id, { ...P_MIXTE, firstName: 'Théo' }, '2026-01-05')
@@ -103,7 +103,7 @@ describe('synchronisation en ligne', () => {
 
     // coach : sur son appareil, il voit le client et son programme
     const coach = await device(server)
-    expect((await coach.r.remoteSignIn('coach@test.fr', 'secret1')).ok).toBe(true)
+    expect((await coach.r.remoteSignIn('coach@test.fr', 'secret12')).ok).toBe(true)
     const db = coach.s.getDB()
     expect(db.profiles.some((p) => p.id === me.id)).toBe(true)
     expect(db.programs.find((p) => p.id === prog.id)?.weeks.length).toBe(prog.weeks.length)
@@ -117,7 +117,7 @@ describe('synchronisation en ligne', () => {
     expect([...server.tables.inbox.values()].some((r) => r.user_id === me.id)).toBe(true)
 
     const cli2 = await device(server)
-    expect((await cli2.r.remoteSignIn('frere@test.fr', 'secret1')).ok).toBe(true)
+    expect((await cli2.r.remoteSignIn('frere@test.fr', 'secret12')).ok).toBe(true)
     const db2 = cli2.s.getDB()
     expect(db2.comments.length).toBe(1)
     expect(db2.notifications.some((n) => n.userId === me.id && n.title.includes('a commenté'))).toBe(true)
@@ -126,11 +126,11 @@ describe('synchronisation en ligne', () => {
 
   it('mode libre : séances modèles et planning voyagent avec le programme (aucun nouveau « kind », aucune migration SQL)', async () => {
     const coach0 = await device(server)
-    await coach0.r.remoteSignUp('coach@test.fr', 'secret1', 'Max')
+    await coach0.r.remoteSignUp('coach@test.fr', 'secret12', 'Max')
     await coach0.r.remoteSignOut()
 
     const cli = await device(server)
-    await cli.r.remoteSignUp('nina@test.fr', 'secret1', 'Nina')
+    await cli.r.remoteSignUp('nina@test.fr', 'secret12', 'Nina')
     const me = cli.s.currentUser()!
     const today = todayISO()
     const prog = cli.s.submitQuestionnaire(me.id, { ...P_MIXTE, firstName: 'Nina', mode: 'libre' }, today)
@@ -150,7 +150,7 @@ describe('synchronisation en ligne', () => {
 
     // le coach voit le client en mode libre, avec ses modèles
     const coach = await device(server)
-    await coach.r.remoteSignIn('coach@test.fr', 'secret1')
+    await coach.r.remoteSignIn('coach@test.fr', 'secret12')
     const seen = coach.s.getDB().programs.find((p) => p.id === prog.id)!
     expect(seen.mode).toBe('libre')
     expect(seen.libre!.templates.map((t) => t.name)).toEqual(['Push'])
@@ -161,7 +161,7 @@ describe('synchronisation en ligne', () => {
     coach.s.saveTemplate(prog.id, { ...seen.libre!.templates[0], name: 'Push lourd' })
     await coach.r.pushNow()
     const cli2 = await device(server)
-    await cli2.r.remoteSignIn('nina@test.fr', 'secret1')
+    await cli2.r.remoteSignIn('nina@test.fr', 'secret12')
     const db2 = cli2.s.getDB()
     expect(db2.programs.find((p) => p.id === prog.id)!.libre!.templates[0].name).toBe('Push lourd')
     expect(db2.notifications.some((n) => n.userId === me.id && n.title === 'Max a modifié ta séance Push lourd')).toBe(true)
@@ -170,7 +170,7 @@ describe('synchronisation en ligne', () => {
   it('un appareil rouvert avec une vieille copie n\'efface pas les séances créées ailleurs (tâches du jour après le chargement)', async () => {
     // téléphone : crée le compte et le programme libre
     const phone = await device(server)
-    await phone.r.remoteSignUp('max@test.fr', 'secret1', 'Max')
+    await phone.r.remoteSignUp('max@test.fr', 'secret12', 'Max')
     const me = phone.s.currentUser()!
     const today = todayISO()
     const prog = phone.s.submitQuestionnaire(me.id, { ...P_MIXTE, firstName: 'Max', mode: 'libre' }, today)
@@ -179,7 +179,7 @@ describe('synchronisation en ligne', () => {
 
     // ordinateur : même compte, crée 3 séances
     const pc = await device(server)
-    await pc.r.remoteSignIn('max@test.fr', 'secret1')
+    await pc.r.remoteSignIn('max@test.fr', 'secret12')
     for (const name of ['Push', 'Pull', 'Jambes']) pc.s.saveTemplate(prog.id, newTemplate(name))
     await pc.r.pushNow()
     const names = () => ((server.tables.records.get(`p:${prog.id}`)!.data as any).libre.templates as { name: string }[]).map((t) => t.name)
@@ -200,14 +200,14 @@ describe('synchronisation en ligne', () => {
 
   it('cause du bug : les tâches du jour lancées sur le cache avant le chargement renvoyaient le programme périmé', async () => {
     const phone = await device(server)
-    await phone.r.remoteSignUp('max@test.fr', 'secret1', 'Max')
+    await phone.r.remoteSignUp('max@test.fr', 'secret12', 'Max')
     const me = phone.s.currentUser()!
     const today = todayISO()
     const prog = phone.s.submitQuestionnaire(me.id, { ...P_MIXTE, firstName: 'Max', mode: 'libre' }, today)
     phone.s.runDailyJobs(today)
     await phone.r.pushNow()
     const pc = await device(server)
-    await pc.r.remoteSignIn('max@test.fr', 'secret1')
+    await pc.r.remoteSignIn('max@test.fr', 'secret12')
     pc.s.saveTemplate(prog.id, newTemplate('Push'))
     await pc.r.pushNow()
 
@@ -220,7 +220,7 @@ describe('synchronisation en ligne', () => {
 
   it('une modification faite hors ligne n\'est pas perdue au rechargement', async () => {
     const d = await device(server)
-    await d.r.remoteSignUp('copine@test.fr', 'secret1', 'Léa')
+    await d.r.remoteSignUp('copine@test.fr', 'secret12', 'Léa')
     const me = d.s.currentUser()!
     const prog = d.s.submitQuestionnaire(me.id, { ...P_MIXTE, firstName: 'Léa' }, '2026-01-05')
     await d.r.pushNow()
@@ -236,5 +236,40 @@ describe('synchronisation en ligne', () => {
     await d.r.pushNow()
     const saved = server.tables.records.get(`p:${prog.id}`)!.data
     expect(JSON.stringify(saved)).toContain('77.5')
+  })
+
+  it("le statut de liaison Garmin (écrit par le serveur) n'est jamais renvoyé par l'app, et ne bloque pas le reste", async () => {
+    const d = await device(server)
+    await d.r.remoteSignUp('frere2@test.fr', 'secret12', 'Tom')
+    const me = d.s.currentUser()!
+    d.s.setLinkLocal(me.id, { allowed: true })
+    const prog = d.s.submitQuestionnaire(me.id, { ...P_MIXTE, firstName: 'Tom' }, '2026-01-05')
+    await d.r.pushNow()
+    expect(server.tables.records.has(`gl:${me.id}`)).toBe(false)
+    expect(server.tables.records.has(`p:${prog.id}`)).toBe(true)
+    expect(d.r.useSyncState).toBeDefined()
+  })
+
+  it("mot de passe trop court refusé à l'inscription", async () => {
+    const d = await device(server)
+    const r = await d.r.remoteSignUp('court@test.fr', 'abc123', 'Zoé')
+    expect(r.ok).toBe(false)
+    expect(r.error).toMatch(/8 caractères/)
+  })
+})
+
+describe('liens reçus par mail', () => {
+  it("lit un lien « mot de passe oublié », une erreur, et ignore les routes de l'app", async () => {
+    vi.resetModules()
+    vi.doMock('./supabase', () => ({ supabase: null, REMOTE: false }))
+    const { readAuthLink } = await import('./remote')
+    expect(readAuthLink('#access_token=aaa&expires_in=3600&refresh_token=rrr&token_type=bearer&type=recovery'))
+      .toEqual({ tokens: { access_token: 'aaa', refresh_token: 'rrr' }, type: 'recovery' })
+    expect(readAuthLink('#/access_token=aaa&refresh_token=rrr&type=signup')?.type).toBe('signup')
+    expect(readAuthLink('#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid')).toEqual({ error: 'otp_expired' })
+    expect(readAuthLink('#access_token=aaa')).toEqual({ error: 'lien incomplet' })
+    expect(readAuthLink('#/app/today')).toBeNull()
+    expect(readAuthLink('#/coach/client/123')).toBeNull()
+    expect(readAuthLink('')).toBeNull()
   })
 })

@@ -1,10 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { clientsOf, currentUser, summarizeClient, useDB, type ClientStatus, type ClientSummary } from '@/lib/store'
 import { isLibre } from '@/engine/libre'
 import { prettyDate, shortDate } from '@/engine/utils'
 import { motion } from 'framer-motion'
-import { Card, Chip, Cover, EmptyState, Icon, Page, spring } from '@/ui/kit'
+import { Button, Card, Chip, Cover, EmptyState, Icon, Page, spring, toast } from '@/ui/kit'
+import { getInviteCode, renewInviteCode } from '@/lib/remote'
+import { REMOTE } from '@/lib/supabase'
 import { BellButton, NotificationsSheet } from '@/ui/parts'
 
 export const STATUS: Record<ClientStatus, { label: string; color: string }> = {
@@ -39,6 +41,50 @@ function ClientCard({ c, onClick, i = 0 }: { c: ClientSummary; onClick: () => vo
   )
 }
 
+/** Code d'invitation à donner aux nouveaux clients : sans lui, personne ne peut créer de compte. */
+function InviteCard() {
+  const [code, setCode] = useState<string | null>(null)
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => { void getInviteCode().then((r) => { setCode(r.code); setErr(r.error ?? '') }) }, [])
+  const url = location.origin + location.pathname
+  const share = async () => {
+    if (!code) return
+    const text = `Rejoins-moi sur MIND : ${url}
+Touche « Créer un compte » et entre le code d'invitation ${code}.`
+    try {
+      if (navigator.share) await navigator.share({ text })
+      else { await navigator.clipboard.writeText(text); toast('Invitation copiée') }
+    } catch { /* partage annulé */ }
+  }
+  const renew = async () => {
+    if (busy || !confirm("Créer un nouveau code ? L'ancien ne permettra plus de s'inscrire (les comptes déjà créés ne changent pas).")) return
+    setBusy(true)
+    const r = await renewInviteCode()
+    setBusy(false)
+    if (r.code) { setCode(r.code); toast('Nouveau code créé') } else toast(r.error ?? 'Impossible de changer le code')
+  }
+  return (
+    <Card className="p-4 mb-5">
+      <div className="flex items-center gap-3">
+        <div className="w-11 h-11 rounded-[14px] flex items-center justify-center shrink-0" style={{ background: 'color-mix(in srgb, var(--accent) 18%, transparent)', color: 'var(--accent)' }}><Icon name="users" size={21} /></div>
+        <div className="flex-1 min-w-0">
+          <div className="text-[13px] text-muted font-semibold">Code d'invitation</div>
+          {code ? <div className="text-[24px] font-extrabold tracking-[0.12em] num select-all">{code}</div>
+            : <div className="text-[14px] text-muted leading-snug">{err || 'Chargement…'}</div>}
+        </div>
+      </div>
+      {code && <>
+        <p className="text-[13px] text-muted leading-snug mt-2">Sans ce code, personne ne peut créer de compte MIND. Donne-le seulement aux personnes que tu suis.</p>
+        <div className="flex gap-2 mt-3">
+          <Button small onClick={() => void share()}>Inviter quelqu'un</Button>
+          <Button small variant="secondary" disabled={busy} onClick={() => void renew()}>Nouveau code</Button>
+        </div>
+      </>}
+    </Card>
+  )
+}
+
 export function ClientsPage() {
   const db = useDB()
   const nav = useNavigate()
@@ -57,7 +103,8 @@ export function ClientsPage() {
           </Card>
         ))}
       </div>
-      {list.length === 0 ? <EmptyState icon="users" color="var(--muscu)" title="Aucun client pour l'instant" text="Dès qu'une personne crée un compte MIND, elle apparaît ici automatiquement, avec son programme et son suivi." /> : (
+      {REMOTE && <InviteCard />}
+      {list.length === 0 ? <EmptyState icon="users" color="var(--muscu)" title="Aucun client pour l'instant" text={REMOTE ? "Donne ton code d'invitation : dès qu'une personne crée son compte avec, elle apparaît ici, avec son programme et son suivi." : "Dès qu'une personne crée un compte MIND, elle apparaît ici automatiquement, avec son programme et son suivi."} /> : (
         <div className="flex flex-col gap-3">{list.map((c, i) => <ClientCard key={c.profile.id} i={i} c={c} onClick={() => nav(`/coach/client/${c.profile.id}`)} />)}</div>
       )}
       <NotificationsSheet open={bell} onClose={() => setBell(false)} userId={me.id} />

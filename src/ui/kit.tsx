@@ -249,7 +249,7 @@ export function Segmented<T extends string>({ value, onChange, options }: { valu
   return (
     <div className="flex p-[3px] rounded-[11px] bg-surface2 relative" role="tablist">
       {options.map((o) => (
-        <button key={o.value} role="tab" aria-selected={value === o.value} onClick={() => onChange(o.value)} className="hit relative flex-1 h-[38px] text-[13px] font-semibold z-10 px-1 truncate" style={{ color: value === o.value ? 'var(--text)' : 'var(--muted)' }}>
+        <button key={o.value} type="button" role="tab" aria-selected={value === o.value} onClick={() => onChange(o.value)} className="hit relative flex-1 h-[38px] text-[13px] font-semibold z-10 px-1 truncate" style={{ color: value === o.value ? 'var(--text)' : 'var(--muted)' }}>
           {value === o.value && <motion.div layoutId={`seg-${gid}`} className="absolute inset-0 rounded-[9px]" style={{ zIndex: -1, background: 'var(--surface3)', boxShadow: '0 2px 6px rgba(0,0,0,.2)' }} transition={spring} />}
           {o.label}
         </button>

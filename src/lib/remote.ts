@@ -104,6 +104,8 @@ const COLL: Record<Exclude<Kind, 'dr'>, Coll> = {
   profile: { list: (d) => d.profiles, owner: (x: Profile) => x.id },
 }
 const KINDS = Object.keys(COLL) as Exclude<Kind, 'dr'>[]
+/** Types écrits uniquement par le serveur (voir `records_guard` dans supabase/securite.sql). */
+const SERVER_KINDS = new Set<Kind>(['gl'])
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 function entsOf(d: DB): Ent[] {
@@ -288,6 +290,26 @@ function profileGone(id: string, uid: string): void {
   forgetClient(id)
 }
 
+// ------------------------------------------------------------------ code d'invitation (coach)
+
+const missingFn = (e: { code?: string; message: string }) => /could not find the function|does not exist|PGRST202/i.test(`${e.code} ${e.message}`)
+const NOT_ENABLED = 'Invitation pas encore activée sur le serveur (supabase/securite.sql).'
+
+/** Code à donner aux nouveaux clients. */
+export async function getInviteCode(): Promise<{ code: string | null; error?: string }> {
+  if (!supabase) return { code: null }
+  const { data, error } = await supabase.rpc('invite_code')
+  if (error) return { code: null, error: missingFn(error) ? NOT_ENABLED : 'Code indisponible pour le moment.' }
+  return { code: (data as string | null) ?? null }
+}
+/** Nouveau code aléatoire : l'ancien ne permet plus de s'inscrire (les comptes déjà créés ne changent pas). */
+export async function renewInviteCode(): Promise<{ code: string | null; error?: string }> {
+  if (!supabase) return { code: null }
+  const { data, error } = await supabase.rpc('set_invite_code', { code: null })
+  if (error) return { code: null, error: missingFn(error) ? NOT_ENABLED : 'Impossible de changer le code. Réessaie.' }
+  return { code: data as string }
+}
+
 /** Le coach supprime définitivement un client (compte et données). Nécessite `supabase/suppression.sql`. */
 export async function deleteClientRemote(clientId: string): Promise<{ ok: boolean; error?: string }> {
   if (!supabase) return { ok: false, error: 'Pas de serveur.' }
@@ -332,7 +354,9 @@ export async function pushNow(): Promise<void> {
     const changed = ents.filter((e) => synced.get(e.key) !== hashes.get(e.key) && (UUID.test(e.owner)))
     const gone = [...synced.keys()].filter((k) => !hashes.has(k) && !k.startsWith('profile:'))
 
-    const records = changed.filter((e) => e.kind !== 'n' && e.kind !== 'profile')
+    // le statut de liaison Garmin est écrit par le serveur seul (refusé par la base) : jamais renvoyé par l'app
+    for (const e of changed.filter((x) => SERVER_KINDS.has(x.kind))) synced.set(e.key, hashes.get(e.key)!)
+    const records = changed.filter((e) => e.kind !== 'n' && e.kind !== 'profile' && !SERVER_KINDS.has(e.kind))
     for (let i = 0; i < records.length; i += 30) {
       const chunk = records.slice(i, i + 30)
       const { error } = await supabase.from('records').upsert(
@@ -429,10 +453,14 @@ async function endSession(): Promise<void> {
   setSync('idle')
 }
 
+/** Longueur minimale d'un NOUVEAU mot de passe (les comptes existants se connectent comme avant). */
+export const MIN_PASSWORD = 8
 const FR_ERRORS: [RegExp, string][] = [
   [/invalid login credentials/i, 'Email ou mot de passe incorrect.'],
   [/already registered|already been registered/i, 'Un compte existe déjà avec cet email. Connecte-toi plutôt.'],
-  [/password should be at least/i, 'Le mot de passe doit contenir au moins 6 caractères.'],
+  [/password should be at least/i, `Le mot de passe doit contenir au moins ${MIN_PASSWORD} caractères.`],
+  [/database error saving new user/i, 'Code d\'invitation incorrect : demande-le à ton coach.'],
+  [/same.*password|different from the old/i, 'Choisis un mot de passe différent de l\'ancien.'],
   [/valid email|invalid email/i, 'Cette adresse email ne semble pas valide.'],
   [/email not confirmed/i, 'Email pas encore confirmé : ouvre le lien reçu par mail.'],
   [/rate limit|too many/i, 'Trop de tentatives : réessaie dans quelques minutes.'],
@@ -447,15 +475,61 @@ export async function remoteSignIn(email: string, password: string): Promise<{ o
   return { ok: true }
 }
 
-export async function remoteSignUp(email: string, password: string, firstName: string): Promise<{ ok: boolean; error?: string }> {
+const appUrl = (): string | undefined => (typeof location === 'undefined' ? undefined : location.origin + location.pathname)
+
+export async function remoteSignUp(email: string, password: string, firstName: string, inviteCode = ''): Promise<{ ok: boolean; error?: string }> {
   const e = email.trim().toLowerCase()
   if (!/^\S+@\S+\.\S+$/.test(e)) return { ok: false, error: 'Cette adresse email ne semble pas valide.' }
-  if (password.length < 6) return { ok: false, error: 'Le mot de passe doit contenir au moins 6 caractères.' }
-  const { data, error } = await supabase!.auth.signUp({ email: e, password, options: { data: { first_name: firstName.trim() } } })
+  if (password.length < MIN_PASSWORD) return { ok: false, error: `Le mot de passe doit contenir au moins ${MIN_PASSWORD} caractères.` }
+  const { data, error } = await supabase!.auth.signUp({
+    email: e, password,
+    options: { data: { first_name: firstName.trim(), invite_code: inviteCode.trim().toUpperCase() }, emailRedirectTo: appUrl() },
+  })
   if (error) return { ok: false, error: frError(error.message) }
   if (!data.session || !data.user) return { ok: false, error: 'Compte créé : confirme ton email grâce au lien reçu, puis connecte-toi.' }
   await startSession(data.user.id)
   return { ok: true }
+}
+
+/** Mot de passe oublié : envoie le lien de réinitialisation (même réponse que le compte existe ou non). */
+export async function remoteResetPassword(email: string): Promise<{ ok: boolean; error?: string }> {
+  const e = email.trim().toLowerCase()
+  if (!/^\S+@\S+\.\S+$/.test(e)) return { ok: false, error: 'Cette adresse email ne semble pas valide.' }
+  const { error } = await supabase!.auth.resetPasswordForEmail(e, { redirectTo: appUrl() })
+  if (error && !/user not found/i.test(error.message)) return { ok: false, error: frError(error.message) }
+  return { ok: true }
+}
+
+/** Nouveau mot de passe, après ouverture du lien reçu par mail (la session vient du lien). */
+export async function remoteUpdatePassword(password: string): Promise<{ ok: boolean; error?: string }> {
+  if (password.length < MIN_PASSWORD) return { ok: false, error: `Le mot de passe doit contenir au moins ${MIN_PASSWORD} caractères.` }
+  const { error } = await supabase!.auth.updateUser({ password })
+  if (error) return { ok: false, error: /session|jwt|token/i.test(error.message) ? 'Ce lien a expiré : redemande un lien depuis l\'écran de connexion.' : frError(error.message) }
+  return { ok: true }
+}
+
+// ------------------------------------------------------------------ liens reçus par mail (confirmation, mot de passe oublié)
+
+export interface AuthFlow { recovery: boolean; linkError?: string }
+let authFlow: AuthFlow = { recovery: false }
+const setAuthFlow = (f: AuthFlow) => { authFlow = f; emit() }
+export const useAuthFlow = (): AuthFlow => useSyncExternalStore(subscribe, () => authFlow)
+export const finishRecovery = (): void => setAuthFlow({ recovery: false })
+export const clearLinkError = (): void => { if (authFlow.linkError) setAuthFlow({ ...authFlow, linkError: undefined }) }
+const LINK_EXPIRED = 'Ce lien a expiré ou a déjà servi. Redemande-en un depuis l\'écran de connexion.'
+
+export type AuthLink = { tokens?: { access_token: string; refresh_token: string }; type?: string; error?: string }
+/**
+ * Le lien d'un mail Supabase revient avec `#access_token=…&type=recovery` (ou `#error=…`). L'app utilise des routes en `#/…` :
+ * on lit ces paramètres et on nettoie l'adresse avant que le routeur ne les prenne pour une page.
+ */
+export function readAuthLink(hash: string): AuthLink | null {
+  const h = hash.replace(/^#\/?/, '')
+  if (!/(^|&)(access_token|error|error_code)=/.test(h)) return null
+  const q = new URLSearchParams(h)
+  if (q.get('error') || q.get('error_code')) return { error: q.get('error_code') ?? q.get('error') ?? 'erreur' }
+  const access_token = q.get('access_token'), refresh_token = q.get('refresh_token')
+  return access_token && refresh_token ? { tokens: { access_token, refresh_token }, type: q.get('type') ?? undefined } : { error: 'lien incomplet' }
 }
 
 export async function remoteSignOut(): Promise<void> {
@@ -486,6 +560,9 @@ export async function refreshRemote(): Promise<void> {
 /** À appeler une fois au démarrage de l'app. */
 export async function initRemote(): Promise<void> {
   if (!supabase) { hydrations = 1; setBoot('ready'); return }
+  // avant tout `await` : l'adresse est nettoyée avant le premier rendu du routeur
+  const link = typeof location === 'undefined' ? null : readAuthLink(location.hash)
+  if (link) history.replaceState(null, '', location.pathname + location.search + '#/')
   loadSynced()
   setChangeHook(() => schedulePush())
   let hiddenAt = 0
@@ -496,6 +573,12 @@ export async function initRemote(): Promise<void> {
   window.addEventListener('pagehide', () => { void pushNow() })
   window.addEventListener('online', () => { void refreshRemote() })
   supabase.auth.onAuthStateChange((event) => { if (event === 'SIGNED_OUT' && started) void endSession() })
+  if (link?.error) setAuthFlow({ recovery: false, linkError: LINK_EXPIRED })
+  else if (link?.tokens) {
+    const { error } = await supabase.auth.setSession(link.tokens).catch((e: Error) => ({ error: e }))
+    if (error) setAuthFlow({ recovery: false, linkError: LINK_EXPIRED })
+    else if (link.type === 'recovery') setAuthFlow({ recovery: true })
+  }
   try {
     const { data } = await supabase.auth.getSession()
     if (data.session) {

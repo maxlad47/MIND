@@ -28,11 +28,14 @@ describe('OAuth Starter (simulé)', () => {
     const deleted: string[] = []
     const deps = { secret: SECRET, deleteIntegration: async (id: string) => { deleted.push(id) }, saveStarter: async (userId: string, enc: string, pid?: string) => Object.assign(saved, { userId, enc, pid }) } as unknown as Deps & { saveStarter(u: string, t: string, p?: string): Promise<void> }
     const state = await signState('u1', cfg.stateSecret)
-    const post = async () => ({ ok: true, status: 200, json: async () => ({ access_token: 'AT', refresh_token: 'RT', user_id: 'garmin-u' }) })
+    // jetons longs et reconnaissables : un texte chiffré aléatoire peut contenir « AT » par hasard, jamais ces valeurs entières
+    const AT = 'access-token-en-clair-7f3a', RT = 'refresh-token-en-clair-9c1e'
+    const post = async () => ({ ok: true, status: 200, json: async () => ({ access_token: AT, refresh_token: RT, user_id: 'garmin-u' }) })
     expect(await handleCallback(deps, cfg, post, { state, code: 'abc' })).toEqual({ status: 200, userId: 'u1' })
     expect(deleted).toEqual(['u1'])
-    expect(saved.enc).not.toContain('AT')
-    expect(JSON.parse(await decryptSecret(saved.enc!, SECRET))).toMatchObject({ access_token: 'AT' })
+    expect(saved.enc).not.toContain(AT)
+    expect(saved.enc).not.toContain(RT)
+    expect(JSON.parse(await decryptSecret(saved.enc!, SECRET))).toMatchObject({ access_token: AT, refresh_token: RT })
     expect((await handleCallback(deps, cfg, post, { state: 'x.y.z', code: 'abc' })).status).toBe(400)
     expect((await handleCallback(deps, cfg, async () => ({ ok: false, status: 400, json: async () => ({}) }), { state, code: 'abc' })).status).toBe(502)
   })
