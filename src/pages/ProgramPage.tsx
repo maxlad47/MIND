@@ -4,11 +4,11 @@ import {
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { allSessions, currentWeek } from '@/engine/adapt'
-import { isLibre } from '@/engine/libre'
+import { isLibre, type ExtraSource } from '@/engine/libre'
 import { bestDayFor, conflictsOfWeek, daysFor } from '@/engine/combine'
 import type { Session } from '@/engine/types'
 import { addDays, DAY_NAMES, shortDate, todayISO, weekday } from '@/engine/utils'
-import { deleteSession, moveSession, programOf, restoreSession, sessionHasData, undoAdaptationById, useDB } from '@/lib/store'
+import { addExtraSession, deleteSession, moveSession, programOf, restoreSession, sessionHasData, undoAdaptationById, useDB } from '@/lib/store'
 import { tick } from '@/lib/haptics'
 import { motion } from 'framer-motion'
 import { Button, Card, Chip, Cover, EmptyState, Icon, Sheet, SectionTitle, SportIcon, spring, toast } from '@/ui/kit'
@@ -146,7 +146,7 @@ function SwipeToDelete({ id, openId, setOpenId, onDelete, children }: { id: stri
   )
 }
 
-function DayColumn({ date, children, today, past }: { date: string; children: React.ReactNode; today: boolean; past: boolean }) {
+function DayColumn({ date, children, today, past, onAdd }: { date: string; children: React.ReactNode; today: boolean; past: boolean; onAdd?: () => void }) {
   const { setNodeRef, isOver } = useDroppable({ id: date })
   const d = weekday(date)
   const num = Number(date.slice(8, 10))
@@ -157,6 +157,11 @@ function DayColumn({ date, children, today, past }: { date: string; children: Re
         <span className="text-[16px] font-bold capitalize" style={{ color: today ? 'var(--accent)' : undefined }}>{DAY_NAMES[d]}</span>
         <span className="text-[13px] text-muted">{shortDate(date)}</span>
         {today && <span className="text-[10.5px] font-extrabold tracking-wide rounded-full px-2 py-0.5" style={{ background: 'var(--accent)', color: 'var(--on-accent)' }}>AUJOURD'HUI</span>}
+        {onAdd && (
+          <button onClick={onAdd} aria-label={`Ajouter une séance le ${DAY_NAMES[d]}`} className="tap ml-auto w-9 h-9 -my-1 rounded-full flex items-center justify-center" style={{ color: 'var(--accent)' }}>
+            <Icon name="plus" size={20} strokeWidth={2.6} />
+          </button>
+        )}
       </div>
       <div className="flex flex-col gap-2 min-h-[28px]">{children}</div>
     </div>
@@ -184,6 +189,7 @@ export function ProgramView({ clientId, canEdit = true }: { clientId: string; ca
   const [menu, setMenu] = useState<Session | null>(null)
   const [openSwipe, setOpenSwipe] = useState<string | null>(null)
   const [confirmDel, setConfirmDel] = useState<Session | null>(null)
+  const [addDay, setAddDay] = useState<string | null>(null)
 
   if (!program) return <EmptyState icon="program" title="Pas encore de programme" text="Le programme apparaîtra ici dès que le formulaire d'entrée sera rempli." />
 
@@ -220,6 +226,18 @@ export function ProgramView({ clientId, canEdit = true }: { clientId: string; ca
     const s = week.sessions.find((x) => x.id === e.active.id)
     if (s && e.over) attemptMove(s, String(e.over.id))
   }
+  /** Ajout depuis l'agenda : la séance reste dans l'agenda (on ne l'ouvre que si c'est pour aujourd'hui). */
+  const doAdd = (src: ExtraSource) => {
+    const date = addDay
+    setAddDay(null)
+    if (!date) return
+    const id = addExtraSession(program.id, src, today, date)
+    if (!id) { toast('Impossible d\'ajouter une séance ce jour-là'); return }
+    if (date === today) nav(`/session/${id}`)
+    else toast(`Séance ajoutée le ${DAY_NAMES[weekday(date)]} ${shortDate(date)}`)
+  }
+  // séances de la semaine qu'on peut refaire un autre jour (une par titre)
+  const copyable = [...new Map(week.sessions.filter((s) => !(s.extra && s.sport === 'course' && !s.run?.blocks.length)).map((s) => [s.title, s])).values()]
   const doDelete = (s: Session) => {
     const undo = deleteSession(program.id, s.id)
     toast(`« ${s.title} » supprimée`, { label: 'Annuler', run: () => { undo(); toast('Séance remise dans l\'agenda') } })
@@ -267,9 +285,16 @@ export function ProgramView({ clientId, canEdit = true }: { clientId: string; ca
           {days.map((date) => {
             const list = week.sessions.filter((s) => s.date === date && s.status !== 'sautee').sort((a, b) => (a.slot === 'am' ? -1 : 1) - (b.slot === 'am' ? -1 : 1))
             return (
-              <DayColumn key={date} date={date} today={date === today} past={date < today}>
+              <DayColumn key={date} date={date} today={date === today} past={date < today} onAdd={canEdit && date >= today ? () => setAddDay(date) : undefined}>
                 {list.length === 0 ? (
-                  <div className="text-[13px] text-faint font-medium rounded-[14px] border border-dashed border-sep px-3 h-10 flex items-center">{available.length && !available.includes(weekday(date)) ? 'Repos' : 'Libre'}</div>
+                  canEdit && date >= today ? (
+                    <button onClick={() => setAddDay(date)} className="tap text-[13px] text-faint font-medium rounded-[14px] border border-dashed border-sep px-3 h-10 flex items-center justify-between text-left">
+                      <span>{available.length && !available.includes(weekday(date)) ? 'Repos' : 'Libre'}</span>
+                      <span className="flex items-center gap-1 font-semibold" style={{ color: 'var(--accent)' }}><Icon name="plus" size={15} strokeWidth={2.6} />Ajouter</span>
+                    </button>
+                  ) : (
+                    <div className="text-[13px] text-faint font-medium rounded-[14px] border border-dashed border-sep px-3 h-10 flex items-center">{available.length && !available.includes(weekday(date)) ? 'Repos' : 'Libre'}</div>
+                  )
                 ) : list.map((s) => {
                   const row = <SessionRow key={s.id} s={s} canEdit={canEdit} onOpen={() => nav(`/session/${s.id}`)} onMenu={() => setMenu(s)} />
                   return canEdit ? <SwipeToDelete key={s.id} id={s.id} openId={openSwipe} setOpenId={setOpenSwipe} onDelete={() => askDelete(s)}>{row}</SwipeToDelete> : row
@@ -324,6 +349,33 @@ export function ProgramView({ clientId, canEdit = true }: { clientId: string; ca
             })}
             <button onClick={() => { const m = menu; setMenu(null); askDelete(m) }} className="tap flex items-center justify-center gap-2 rounded-[16px] h-14 mt-1 font-semibold" style={{ color: '#FF453A', background: 'color-mix(in srgb, #FF453A 12%, transparent)' }}>
               <Icon name="trash" size={19} /> Supprimer la séance
+            </button>
+          </div>
+        )}
+      </Sheet>
+
+      <Sheet open={!!addDay} onClose={() => setAddDay(null)} title={addDay ? `Ajouter le ${DAY_NAMES[weekday(addDay)]} ${shortDate(addDay)}` : ''}>
+        {addDay && (
+          <div className="flex flex-col gap-2">
+            <p className="text-[14px] text-muted mb-1 leading-snug">Une séance en plus ce jour-là. Elle compte dans tes stats, mais ne décale pas le reste du programme.</p>
+            {libre && program.libre ? program.libre.templates.map((t) => (
+              <button key={t.id} className="tap flex items-center gap-3 bg-surface2 rounded-[18px] px-4 text-left min-h-[56px]" onClick={() => doAdd({ templateId: t.id })}>
+                <SportIcon sport="muscu" size={20} />
+                <span className="min-w-0 flex-1"><span className="font-bold block truncate">{t.name || 'Séance'}</span><span className="text-[13px] text-muted">{t.exercises.length} exercice{t.exercises.length > 1 ? 's' : ''}</span></span>
+              </button>
+            )) : copyable.map((s) => (
+              <button key={s.id} className="tap flex items-center gap-3 bg-surface2 rounded-[18px] px-4 text-left min-h-[56px]" onClick={() => doAdd({ copyOf: s.id })}>
+                <SportIcon sport={s.sport} size={20} />
+                <span className="min-w-0 flex-1"><span className="font-bold block truncate">{s.title}</span><span className="text-[13px] text-muted">{sessionMeta(s)}</span></span>
+              </button>
+            ))}
+            {libre && (
+              <button className="tap flex items-center gap-3 bg-surface2 rounded-[18px] px-4 text-left min-h-[56px]" onClick={() => doAdd('vide')}>
+                <span style={{ color: 'var(--accent)' }}><Icon name="plus" size={20} strokeWidth={2.4} /></span><span className="font-bold">Séance vide</span><span className="text-[13px] text-muted">J'ajoute mes exercices</span>
+              </button>
+            )}
+            <button className="tap flex items-center gap-3 bg-surface2 rounded-[18px] px-4 text-left min-h-[56px]" onClick={() => doAdd('course')}>
+              <SportIcon sport="course" size={20} /><span className="font-bold">Sortie de course</span><span className="text-[13px] text-muted">km, temps, ressenti</span>
             </button>
           </div>
         )}

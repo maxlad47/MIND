@@ -397,6 +397,53 @@ describe('muscu libre + course MIND (store)', () => {
   })
 })
 
+describe('agenda : ajouter une séance un jour choisi', () => {
+  let c: Ctx
+  beforeEach(async () => { c = await fresh() })
+
+  it('programme MIND : une séance de la semaine se refait le samedi, vierge, sans rien décaler ; elle se supprime', () => {
+    c.s.signUp('sam@test.fr', 'secret1', 'Sam')
+    const me = c.s.currentUser()!
+    const g = c.s.submitQuestionnaire(me.id, { ...P_DEBUTANT, firstName: 'Sam', startDate: MON }, MON)
+    const planned = () => JSON.stringify(c.adapt.allSessions(c.s.programOf(c.s.getDB(), me.id)!).filter((s) => !s.extra).map((s) => [s.date, s.title, s.status]))
+    const before = planned()
+    const src = g.weeks[0].sessions.find((s) => s.sport === 'muscu')!
+    const SAT = addDays(MON, 5)
+    const id = c.s.addExtraSession(g.id, { copyOf: src.id }, MON, SAT)
+    expect(id).not.toBe('')
+    const p = c.s.programOf(c.s.getDB(), me.id)!
+    const added = c.adapt.allSessions(p).find((s) => s.id === id)!
+    expect(added.date).toBe(SAT)
+    expect(added.extra).toBe(true)
+    expect(added.title).toBe(src.title)
+    expect(added.exercises!.length).toBe(src.exercises!.length)
+    expect(added.exercises!.every((e) => e.logs.length === 0)).toBe(true)
+    expect(added.exercises!.some((e) => src.exercises!.some((x) => x.id === e.id))).toBe(false)
+    expect(planned()).toBe(before)
+    // une séance future reste en place après les tâches du jour
+    c.s.runDailyJobs(addDays(MON, 1))
+    expect(c.adapt.allSessions(c.s.programOf(c.s.getDB(), me.id)!).some((s) => s.id === id)).toBe(true)
+    c.s.deleteSession(p.id, id, MON)
+    expect(c.adapt.allSessions(c.s.programOf(c.s.getDB(), me.id)!).some((s) => s.id === id)).toBe(false)
+  })
+
+  it('carnet libre : un modèle ou une séance vide se placent au jour choisi, le planning ne bouge pas', () => {
+    c.s.signUp('lea@test.fr', 'secret1', 'Léa')
+    const me = c.s.currentUser()!
+    c.s.submitQuestionnaire(me.id, { ...P_DEBUTANT, firstName: 'Léa', startDate: MON }, MON)
+    const libre = c.s.switchToLibre(me.id, true, MON)!
+    const plan = () => JSON.stringify(c.adapt.allSessions(c.s.programOf(c.s.getDB(), me.id)!).filter((x) => !x.extra).map((x) => [x.date, x.templateId]))
+    const before = plan()
+    const SAT = addDays(MON, 5)
+    const a = c.s.addExtraSession(libre.id, { templateId: libre.libre!.templates[0].id }, MON, SAT)
+    const b = c.s.addExtraSession(libre.id, 'vide', MON, SAT)
+    const all = c.adapt.allSessions(c.s.programOf(c.s.getDB(), me.id)!)
+    expect(all.find((s) => s.id === a)!.date).toBe(SAT)
+    expect(all.find((s) => s.id === b)!.date).toBe(SAT)
+    expect(plan()).toBe(before)
+  })
+})
+
 describe('agenda : supprimer une séance (balayage)', () => {
   let c: Ctx
   beforeEach(async () => { c = await fresh() })

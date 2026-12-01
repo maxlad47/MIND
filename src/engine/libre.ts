@@ -314,7 +314,26 @@ function applySuggestions(p: Program, today: string, history: Session[] = []): v
 
 // ------------------------------------------------------------------ séance en plus
 
-export type ExtraSource = { templateId: string } | 'vide' | 'course'
+/** `copyOf` : une séance du programme refaite un autre jour (exercices et allures repris, rien de saisi). */
+export type ExtraSource = { templateId: string } | { copyOf: string } | 'vide' | 'course'
+
+/** Copie vierge d'une séance (nouveaux identifiants, aucune série ni sortie enregistrée). */
+function blankCopy(src: Session, date: string, weekN: number): Session {
+  const id = uid('s')
+  const ids = new Map<string, string>()
+  const exercises = src.exercises?.map((e) => {
+    const nid = uid('se')
+    ids.set(e.id, nid)
+    return { ...structuredClone(e), id: nid, logs: [] }
+  })
+  const groups = src.groups?.map((g) => ({ ...structuredClone(g), exerciseIds: g.exerciseIds.map((x) => ids.get(x) ?? x), startedAt: undefined, tally: undefined, result: undefined }))
+  return {
+    id, weekN, date, sport: src.sport, kind: src.kind, title: src.title, status: 'prevue', estMinutes: src.estMinutes,
+    ...(exercises ? { exercises } : {}), ...(groups ? { groups } : {}), ...(src.warmup ? { warmup: src.warmup } : {}),
+    ...(src.run ? { run: structuredClone(src.run) } : {}), ...(src.legLoad ? { legLoad: src.legLoad } : {}), ...(src.templateId ? { templateId: src.templateId } : {}),
+    extra: true,
+  }
+}
 
 /** « Séance en plus » : datée d'aujourd'hui, hors planning (elle ne décale rien et ne fait pas avancer la rotation). */
 /** `opts.date` : jour de la sortie (par défaut aujourd'hui) ; `opts.id` : identifiant imposé (rattachement déterministe d'une activité importée). */
@@ -331,10 +350,14 @@ export function withExtraSession(program: Program, today: string, src: ExtraSour
       run: { warmup: '', blocks: [], cooldown: '', totalKm: 0, estMinutes: 0 },
     }
   } else if (src === 'vide') {
-    s = { id: uid('s'), weekN: w.n, date: today, sport: 'muscu', kind: 'fullbody', title: 'Séance libre', status: 'prevue', estMinutes: 8, exercises: [], extra: true }
+    s = { id: uid('s'), weekN: w.n, date, sport: 'muscu', kind: 'fullbody', title: 'Séance libre', status: 'prevue', estMinutes: 8, exercises: [], extra: true }
+  } else if ('copyOf' in src) {
+    const from = p.weeks.flatMap((x) => x.sessions).find((x) => x.id === src.copyOf)
+    if (!from) return { program, sessionId: '' }
+    s = blankCopy(from, date, w.n)
   } else {
     const t = p.libre?.templates.find((x) => x.id === src.templateId)
-    s = t ? sessionFromTemplate(t, today, w.n, true) : { id: uid('s'), weekN: w.n, date: today, sport: 'muscu', kind: 'fullbody', title: 'Séance libre', status: 'prevue', estMinutes: 8, exercises: [], extra: true }
+    s = t ? sessionFromTemplate(t, date, w.n, true) : { id: uid('s'), weekN: w.n, date, sport: 'muscu', kind: 'fullbody', title: 'Séance libre', status: 'prevue', estMinutes: 8, exercises: [], extra: true }
   }
   w.sessions.push(s)
   w.sessions.sort((a, b) => a.date.localeCompare(b.date))

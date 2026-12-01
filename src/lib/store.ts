@@ -962,16 +962,25 @@ export function addCustomExercise(programId: string, name: string, muscle: Muscl
   return id
 }
 
-/** « Séance en plus » : un de ses modèles, une séance vide ou une sortie de course libre, datée d'aujourd'hui. */
-export function addExtraSession(programId: string, src: ExtraSource, today = todayISO()): string {
+/**
+ * « Séance en plus » : un de ses modèles, une séance vide, une sortie de course libre ou la copie d'une séance du programme.
+ * Datée d'aujourd'hui, ou du jour `date` choisi dans l'agenda.
+ */
+export function addExtraSession(programId: string, src: ExtraSource, today = todayISO(), date?: string): string {
   let sessionId = ''
   mutate((d) => {
-    // programme MIND : seule la « sortie libre » (course) est possible
-    const p = src === 'course' ? d.programs.find((x) => x.id === programId) : libreOf(d, programId)
+    // programme MIND : sortie libre (course) ou copie d'une de ses séances ; modèles et séance vide = mode libre
+    const p = src === 'course' || (typeof src === 'object' && 'copyOf' in src) ? d.programs.find((x) => x.id === programId) : libreOf(d, programId)
     if (!p) return
-    const res = withExtraSession(p, today, src, historyOf(d, p))
+    const res = withExtraSession(p, today, src, historyOf(d, p), date ? { date } : {})
+    if (!res.sessionId) return
     Object.assign(p, res.program)
     sessionId = res.sessionId
+    const s = findSession(p, sessionId)
+    if (s) {
+      refreshSlots(p, [s.date])
+      if (date) logEdit(d, p, `« ${s.title} » ajoutée le ${s.date}.`)
+    }
   })
   return sessionId
 }
