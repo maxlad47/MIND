@@ -10,7 +10,8 @@ Deno.serve(async (req) => {
   try {
     const out = await handleLink(makeGoogleDeps(), bearer(req), (await req.json()) as LinkRequest)
     return Response.json(out.body, { status: out.status, headers: cors })
-  } catch {
+  } catch (e) {
+    console.error('google-health-link', e instanceof Error ? e.message : String(e))
     return Response.json({ error: 'server', message: 'Une erreur est survenue. Réessaie dans un instant.' }, { status: 500, headers: cors })
   }
 })

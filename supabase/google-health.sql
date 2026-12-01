@@ -27,6 +27,11 @@ create table if not exists public.google_health_access (
 alter table public.google_health_access enable row level security;
 revoke all on public.google_health_access from anon, authenticated;
 
+-- Le serveur (Edge Functions, rôle service_role) doit pouvoir lire et écrire ces tables : sur ce projet,
+-- les nouvelles tables ne lui sont pas accordées d'office (sinon : « permission denied for table … »).
+grant select, insert, update, delete on public.google_health_integrations to service_role;
+grant select, insert, update, delete on public.google_health_access to service_role;
+
 -- Le statut de liaison Google (`gh`) est écrit par le serveur seul, comme celui de Garmin (`gl`).
 create or replace function public.records_guard() returns trigger language plpgsql set search_path = public as $$
 begin

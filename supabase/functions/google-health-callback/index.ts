@@ -8,7 +8,8 @@ Deno.serve(async (req) => {
   try {
     const out = await handleCallback(makeGoogleDeps(), params)
     return new Response(null, { status: 302, headers: { location: out.redirect } })
-  } catch {
+  } catch (e) {
+    console.error('google-health-callback', e instanceof Error ? e.message : String(e)) // jamais de jeton dans ce message
     return new Response('La liaison a échoué. Retourne dans MIND et réessaie.', { status: 500 })
   }
 })

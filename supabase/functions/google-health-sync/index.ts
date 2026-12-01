@@ -13,7 +13,8 @@ Deno.serve(async (req) => {
     const body = await req.json().catch(() => ({})) as { reason?: 'open' | 'manual' }
     const out = await handleSync(deps, token, body.reason === 'open' ? 'open' : 'manual')
     return Response.json(out.body, { status: out.status, headers: cors })
-  } catch {
+  } catch (e) {
+    console.error('google-health-sync', e instanceof Error ? e.message : String(e))
     return Response.json({ error: 'server', message: 'Synchronisation impossible pour le moment.' }, { status: 500, headers: cors })
   }
 })
