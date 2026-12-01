@@ -68,7 +68,7 @@ Une commande à la fois, dans le Terminal, depuis le dossier du projet.
 4. **Créer les tables** : dans Supabase → **SQL Editor → New query**, colle le **BLOC 1** de `supabase/garmin.sql` (de « BLOC 1 » jusqu'à « BLOC 2 » exclu) → **Run** → *« Success. No rows returned »*.
 5. **Déployer les deux fonctions** : `npx supabase functions deploy garmin-personal-link garmin-personal-sync` → *« Deployed Functions … garmin-personal-link, garmin-personal-sync »*.
 6. **Activer la synchro toutes les 30 minutes** : dans le SQL Editor, colle le **BLOC 2** de `supabase/garmin.sql` après avoir remplacé `<PROJECT_REF>` par `awlpnsqphnmtzhbkadiy` et `<SERVICE_ROLE_KEY>` par la clé **service_role** (Project Settings → API → *service_role*, bouton « Reveal »). **Run** → une ligne avec un numéro de tâche. Cette clé reste dans la base : ne la colle nulle part ailleurs.
-7. **Autoriser ton frère et ta compagne** : dans MIND, fiche du client → onglet **Profil** → interrupteur **« Autoriser la liaison Garmin par clé personnelle »**. Toi, tu y as toujours droit.
+7. **Rien à autoriser** : chaque compte peut lier sa montre directement (l'autorisation du coach a été retirée le 1er décembre 2026). La fiche du client affiche seulement l'état de sa montre.
 8. **Chacun se lie** : Profil → **Montre** → *Lier avec ma clé Garmin personnelle*, puis suit l'aide pas à pas (Safari → connect.garmin.com → Réglages → Personal API → créer une clé, durée **1 an** → copier → coller dans MIND).
 
 > **Ne colle jamais ta clé Garmin dans une conversation** : seulement dans MIND.
@@ -92,7 +92,7 @@ Cette commande lance l'app **en local** mais branchée sur le **vrai Supabase** 
 
 ## Google Health (Fitbit, Pixel Watch) : liaison en un clic
 
-Même fonctionnement que Garmin : le coach active la liaison dans la fiche du client, le client la lie une fois dans **Profil → Montre**, et ses **pas, sa nuit et ses courses** arrivent tout seuls, dans les mêmes écrans et avec les mêmes analyses. Différences :
+Même fonctionnement que Garmin : le client la lie une fois dans **Profil → Montre** (aucune autorisation du coach), et ses **pas, sa nuit et ses courses** arrivent tout seuls, dans les mêmes écrans et avec les mêmes analyses. Différences :
 - **pas de clé à copier** : le client touche « Lier mon compte Google Health », se connecte à Google et accepte. C'est tout ;
 - **plus rapide** : Google prévient MIND dès qu'il y a du nouveau (une course, une nuit). La synchro toutes les 30 minutes, à l'ouverture et au bouton « Synchroniser » sert de filet de sécurité ;
 - **pas de score de sommeil** : Google ne le fournit pas. Durée et phases s'affichent, le score n'apparaît simplement pas.
@@ -140,7 +140,7 @@ Réponse attendue : `"state": "ACTIVE"`. (Google vérifie l'adresse en l'appelan
 
 ### 4. Afficher la liaison dans l'app
 Ajoute `VITE_GOOGLE_HEALTH=true` dans `.env.production`, pousse sur GitHub (le site se reconstruit), puis :
-- **toi** : fiche du client → onglet **Profil** → rubrique **Montre** → interrupteur **« Autoriser la liaison Google Health »** ;
+- **toi** : rien à faire, chaque compte peut lier sa montre ; la fiche du client affiche l'état de la liaison (rubrique **Montre**) ;
 - **le client** : Profil → **Montre** → **Lier mon compte Google Health** → compte Google → accepter. Il doit avoir ouvert l'app Google Health (ou Fitbit) au moins une fois avec ce compte.
 
 ### Problèmes

@@ -84,7 +84,8 @@ export async function handleLink(deps: Deps, jwt: string | undefined, req: LinkR
     return reply(200)
   }
 
-  const allowed = user.role === 'coach' || (await deps.isAllowed(user.id))
+  // pas d'autorisation du coach : tout compte connecté peut lier sa montre
+  const allowed = true
 
   if (req.action === 'unlink') {
     await deps.deleteIntegration(user.id) // la clé disparaît du serveur
@@ -92,7 +93,6 @@ export async function handleLink(deps: Deps, jwt: string | undefined, req: LinkR
     return reply(200)
   }
 
-  if (!allowed) return reply(403, 'not_allowed', 'Ton coach n\'a pas encore activé la liaison Garmin pour ton compte.')
   const apiKey = typeof req.apiKey === 'string' ? req.apiKey.trim() : ''
   if (apiKey.length < 8 || apiKey.length > 512 || /\s/.test(apiKey)) return reply(400, 'invalid_key', 'Cette clé ne ressemble pas à une clé Garmin. Copie-la en entier, sans espace.')
   const days = VALID_DURATIONS.includes(Number(req.durationDays)) ? Number(req.durationDays) : 365
@@ -123,7 +123,7 @@ export interface SyncResult { state: 'liee' | 'a_renouveler' | 'reessai' | 'igno
 async function renew(deps: Deps, i: Integration, why: string): Promise<SyncResult> {
   const next: Integration = { ...i, status: 'a_renouveler', tokenEnc: undefined, tokenExp: undefined }
   await deps.saveIntegration(next)
-  const allowed = await deps.isAllowed(i.userId)
+  const allowed = true
   await deps.writeLink(linkOf(i.userId, allowed, 'a_renouveler', next, why))
   const name = await deps.firstName(i.userId)
   await deps.notify(i.userId, { id: `n-garmin-renew-${i.userId}-${i.expiresAt}`, title: 'Ta clé Garmin est à renouveler', body: `${why} Crée-en une nouvelle dans Garmin Connect et colle-la dans MIND (Profil → Montre).`, link: '/app/profile' })
@@ -195,7 +195,7 @@ export async function syncUser(deps: Deps, integration: Integration): Promise<Sy
   const fromLast = i.lastSync ? addDays(i.lastSync.slice(0, 10), -1) : addDays(today, -FIRST_SYNC_DAYS)
   const range = { startDate: fromLast < minStart ? fromLast : minStart, endDate: addDays(today, 1) }
   let imported = 0, health = 0, waiting = 0
-  const allowed = await deps.isAllowed(i.userId)
+  const allowed = true
 
   const list = await guard((tk) => listActivities(tk, deps.fetch, range))
   if (!list.ok) return list.res

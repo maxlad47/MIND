@@ -6,12 +6,11 @@ import { DIST_LABEL, referencesOf } from '@/engine/running'
 import { SPLIT_LABEL } from '@/engine/strength'
 import { MUSCLE_LABEL, ZONES } from '@/engine/types'
 import { addDays, ageFrom, fmtTime, prettyDate, shortDate, todayISO } from '@/engine/utils'
-import { acceptAdaptation, deleteClientLocal, usesWeight, usesNutrition, nutritionDayOf, googleLinkOf, linkOf, programOf, questionnaireOf, refuseAdaptation, setLinkLocal, setMaxHr, summarizeClient, switchToLibre, useDB } from '@/lib/store'
-import { fmtAgo, GARMIN_PERSONAL, GOOGLE_HEALTH, setGarminAllowed, setGoogleHealthAllowed } from '@/lib/garmin'
+import { acceptAdaptation, deleteClientLocal, usesWeight, usesNutrition, nutritionDayOf, googleLinkOf, linkOf, programOf, questionnaireOf, refuseAdaptation, setMaxHr, summarizeClient, switchToLibre, useDB } from '@/lib/store'
+import { fmtAgo, GARMIN_PERSONAL, GOOGLE_HEALTH } from '@/lib/garmin'
 import { REMOTE } from '@/lib/supabase'
 import { deleteClientRemote } from '@/lib/remote'
 import { maxHrOf, ReviewLine } from '@/ui/runs'
-import { Toggle } from '@/ui/kit'
 import { Button, Card, Chip, Cover, Group, Icon, Page, Row, Segmented, SectionTitle, Sheet, toast } from '@/ui/kit'
 import { FreeSessionsView } from '@/ui/free'
 import { statusLabel } from '@/ui/parts'
@@ -55,15 +54,6 @@ export default function ClientDetail() {
   // effort perçu des dernières semaines + 7 derniers jours de santé
   const rpePoints = program ? allSessions(program).filter((s) => s.runLog?.rpe && s.date >= addDays(todayISO(), -56)).sort((a, b) => a.date.localeCompare(b.date)).map((s) => ({ date: s.date, rpe: s.runLog!.rpe! })) : []
   const week = db.health.filter((h) => h.clientId === id && h.date > addDays(todayISO(), -7) && h.date <= todayISO()).sort((a, b) => a.date.localeCompare(b.date))
-  const toggleAllowed = async (on: boolean) => {
-    if (REMOTE) { const r = await setGarminAllowed(id, on); toast(r.ok ? (on ? 'Liaison Garmin autorisée' : 'Liaison Garmin retirée') : r.message ?? 'Impossible de modifier') }
-    else { setLinkLocal(id, { allowed: on }); toast(on ? 'Liaison Garmin autorisée' : 'Liaison Garmin retirée') }
-  }
-  const toggleGoogle = async (on: boolean) => {
-    const msg = on ? 'Liaison Google Health autorisée' : 'Liaison Google Health retirée'
-    if (REMOTE) { const r = await setGoogleHealthAllowed(id, on); toast(r.ok ? msg : r.message ?? 'Impossible de modifier') }
-    else { setLinkLocal(id, { allowed: on }, 'google'); toast(msg) }
-  }
 
   return (
     <Page title={profile.firstName} back="/coach" tabbed={false} heroHeight={230}
@@ -181,10 +171,8 @@ export default function ClientDetail() {
         )}
         {(GARMIN_PERSONAL || GOOGLE_HEALTH || mh) && (
           <Group header="Montre" footer={`FC max utilisée pour les zones : ${mh.value} bpm${mh.estimated ? ' (estimation)' : ''}.`}>
-            {GARMIN_PERSONAL && <Row><div className="flex-1"><div className="font-semibold">Autoriser la liaison Garmin par clé personnelle</div><div className="text-[13px] text-muted">{link?.state === 'liee' ? `Liée · expire le ${link.expiresAt ? link.expiresAt.split('-').reverse().join('/') : '—'} · synchro ${fmtAgo(link.lastSyncAt)}` : link?.state === 'a_renouveler' ? 'Clé à renouveler : la synchro est arrêtée' : link?.allowed ? 'Autorisée, pas encore liée' : 'Désactivée'}</div></div>
-              <Toggle checked={!!link?.allowed} label="Autoriser la liaison Garmin par clé personnelle" onChange={() => void toggleAllowed(!link?.allowed)} /></Row>}
-            {GOOGLE_HEALTH && <Row><div className="flex-1"><div className="font-semibold">Autoriser la liaison Google Health</div><div className="text-[13px] text-muted">{gLink?.state === 'liee' ? `Fitbit liée · synchro ${fmtAgo(gLink.lastSyncAt)}` : gLink?.state === 'a_renouveler' ? 'À reconnecter : la synchro est arrêtée' : gLink?.allowed ? 'Autorisée, pas encore liée' : 'Désactivée'}</div></div>
-              <Toggle checked={!!gLink?.allowed} label="Autoriser la liaison Google Health" onChange={() => void toggleGoogle(!gLink?.allowed)} /></Row>}
+            {GARMIN_PERSONAL && <Row><div className="flex-1"><div className="font-semibold">Garmin</div><div className="text-[13px] text-muted">{link?.state === 'liee' ? `Liée · expire le ${link.expiresAt ? link.expiresAt.split('-').reverse().join('/') : '—'} · synchro ${fmtAgo(link.lastSyncAt)}` : link?.state === 'a_renouveler' ? 'Clé à renouveler : la synchro est arrêtée' : 'Pas liée'}</div></div></Row>}
+            {GOOGLE_HEALTH && <Row><div className="flex-1"><div className="font-semibold">Google Health</div><div className="text-[13px] text-muted">{gLink?.state === 'liee' ? `Fitbit liée · synchro ${fmtAgo(gLink.lastSyncAt)}` : gLink?.state === 'a_renouveler' ? 'À reconnecter : la synchro est arrêtée' : 'Pas liée'}</div></div></Row>}
             <Row><span className="flex-1 font-semibold">FC max</span>
               <input inputMode="numeric" aria-label="FC max en battements par minute" placeholder={String(mh.value)} value={hr} onChange={(e) => setHr(e.target.value.replace(/\D/g, '').slice(0, 3))}
                 onBlur={() => { if (!hr) return; const n = Number(hr); if (n >= 120 && n <= 230) { setMaxHr(id, n); toast('FC max enregistrée') } setHr('') }} className="bg-surface2 rounded-[10px] h-11 w-[72px] text-center outline-none font-semibold num" /></Row>

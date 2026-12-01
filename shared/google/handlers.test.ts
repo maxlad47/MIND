@@ -149,10 +149,11 @@ describe('lecture des réponses Google Health', () => {
 // ---------------------------------------------------------------- liaison
 
 describe('liaison Google Health', () => {
-  it('refusée tant que le coach ne l\'a pas activée', async () => {
+  it('aucune autorisation du coach nécessaire : le client lie son compte directement', async () => {
     const s = setup({ allowed: false })
     const r = await handleLink(s.deps, 'jwt-client', { action: 'connect' })
-    expect(r.status).toBe(403)
+    expect(r.status).toBe(200)
+    expect((await connect(s)).result).toBe('ok')
   })
   it('seul le coach peut autoriser, et le statut est écrit pour l\'app', async () => {
     const s = setup({ allowed: false })

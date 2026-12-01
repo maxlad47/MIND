@@ -1,5 +1,5 @@
 // Liaison et synchronisation Google Health (Fitbit, Pixel Watch). Même fonctionnement que la clé Garmin (shared/garmin/handlers.ts) :
-// autorisation donnée par le coach, jetons chiffrés côté serveur, mêmes enregistrements `ir` (sorties) et `hd` (santé du jour),
+// jetons chiffrés côté serveur, mêmes enregistrements `ir` (sorties) et `hd` (santé du jour),
 // donc mêmes analyses dans l'app. Différences : liaison en un clic (OAuth Google) au lieu d'une clé à coller, et Google PRÉVIENT
 // MIND dès qu'il y a du nouveau (webhook) en plus de la synchro toutes les 30 minutes et à l'ouverture de l'app.
 import { runIdOf } from '../garmin/analysis.ts'
@@ -116,7 +116,8 @@ export async function handleLink(deps: GoogleDeps, jwt: string | undefined, req:
     return reply(200)
   }
 
-  const allowed = user.role === 'coach' || (await deps.isAllowed(user.id))
+  // pas d'autorisation du coach : tout compte connecté peut lier sa montre
+  const allowed = true
 
   if (req.action === 'unlink') {
     const i = await deps.getIntegration(user.id)
@@ -127,7 +128,6 @@ export async function handleLink(deps: GoogleDeps, jwt: string | undefined, req:
   }
 
   if (req.action !== 'connect') return reply(400, 'invalid', 'Action inconnue.')
-  if (!allowed) return reply(403, 'not_allowed', 'Ton coach n\'a pas encore activé la liaison Google Health pour ton compte.')
   const state = await signState(user.id, req.returnPath ?? '/', deps.secret, deps.now())
   return reply(200, undefined, undefined, { redirectUrl: authorizeUrl(deps.oauth, state, await challengeOf(await verifierOf(state, deps.secret))) })
 }
@@ -140,7 +140,6 @@ export async function handleCallback(deps: GoogleDeps, params: Record<string, st
   if (!st) return back('erreur', '/')
   if (params.error) return back('refus') // l'utilisateur a annulé sur l'écran Google
   if (!params.code) return back('erreur')
-  if (!(await deps.isAllowed(st.userId)) && !(await deps.coachIds()).includes(st.userId)) return back('erreur')
 
   let tokens
   try { tokens = await exchangeCode(deps.oauth, deps.fetch, params.code, await verifierOf(params.state, deps.secret), deps.now()) } catch { return back('erreur') }
@@ -160,8 +159,7 @@ export async function handleCallback(deps: GoogleDeps, params: Record<string, st
     accessEnc: await encryptSecret(tokens.accessToken, deps.secret), accessExp: tokens.expiresAt,
   }
   await deps.saveIntegration(integration)
-  const allowed = await deps.isAllowed(st.userId)
-  await deps.writeLink(linkOf(st.userId, allowed, 'liee', integration))
+  await deps.writeLink(linkOf(st.userId, true, 'liee', integration))
   try { await syncUser(deps, integration) } catch { /* la synchro planifiée prendra le relais */ }
   return back('ok')
 }
@@ -173,7 +171,7 @@ export interface SyncResult { state: 'liee' | 'a_renouveler' | 'reessai'; import
 async function renew(deps: GoogleDeps, i: GoogleIntegration): Promise<SyncResult> {
   const next: GoogleIntegration = { ...i, status: 'a_renouveler', accessEnc: undefined, accessExp: undefined }
   await deps.saveIntegration(next)
-  const allowed = await deps.isAllowed(i.userId)
+  const allowed = true
   await deps.writeLink(linkOf(i.userId, allowed, 'a_renouveler', next, 'Google a retiré l\'accès de MIND.'))
   const name = await deps.firstName(i.userId)
   const tag = new Date(deps.now()).toISOString().slice(0, 10)
@@ -267,7 +265,7 @@ export async function syncUser(deps: GoogleDeps, integration: GoogleIntegration)
 
   i = { ...i, lastSync: new Date(now).toISOString(), status: 'liee' }
   await deps.saveIntegration(i)
-  await deps.writeLink(linkOf(i.userId, await deps.isAllowed(i.userId), 'liee', i, notes.join(' ') || undefined))
+  await deps.writeLink(linkOf(i.userId, true, 'liee', i, notes.join(' ') || undefined))
   return { state: 'liee', imported, health }
 }
 

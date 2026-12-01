@@ -127,14 +127,12 @@ describe('liaison', () => {
     expect((await link(deps, 'court')).status).toBe(400)
   })
 
-  it('client non autorisé par le coach : refusé, Garmin n\'est même pas appelé', async () => {
+  it('aucune autorisation du coach nécessaire : le client lie sa clé directement', async () => {
     const g = fakeGarmin()
     const { deps, mem } = fakeDeps(g)
     const r = await link(deps)
-    expect(r.status).toBe(403)
-    expect(r.body.error).toBe('not_allowed')
-    expect(g.calls).toHaveLength(0)
-    expect(mem.integrations.size).toBe(0)
+    expect(r.status).toBe(200)
+    expect(mem.integrations.size).toBe(1)
   })
 
   it('non connecté : 401', async () => {

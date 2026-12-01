@@ -63,19 +63,17 @@ export function WatchGroup({ userId, canEditMaxHr = true }: { userId: string; ca
   const [fit, setFit] = useState(false)
   const [busy, setBusy] = useState(false)
   const [hr, setHr] = useState('')
-  const allowed = me.role === 'coach' || !!link?.allowed
   const personal = REMOTE && GARMIN_PERSONAL
   const state = link?.state ?? 'non_liee'
   const gLink = googleLinkOf(db, userId)
-  const gAllowed = me.role === 'coach' || !!gLink?.allowed
   const google = REMOTE && GOOGLE_HEALTH
   const gState = gLink?.state ?? 'non_liee'
   // une seule montre à la fois à l'écran : quand l'une est liée, on ne propose plus l'autre
   const free = (s: string) => s !== 'liee' && s !== 'a_renouveler'
   const none = free(state) && free(gState)
-  const showGarminInvite = personal && none && allowed
-  const showGoogleInvite = google && none && gAllowed
-  const notAllowed = none && ((personal && !allowed) || (google && !gAllowed)) && !showGarminInvite && !showGoogleInvite
+  // pas d'autorisation du coach : chacun peut lier sa montre
+  const showGarminInvite = personal && none
+  const showGoogleInvite = google && none
 
   const sync = async (which: 'garmin' | 'google') => {
     setBusy(true)
@@ -121,7 +119,6 @@ export function WatchGroup({ userId, canEditMaxHr = true }: { userId: string; ca
           <Row onClick={() => void connectGoogle()}><RowIcon name="alert" color="#FF9F0A" /><div className="flex-1"><div className="font-semibold" style={{ color: '#FF9F0A' }}>Reconnecter Google Health</div><div className="text-[13px] text-muted">{gLink?.message ?? 'La synchro est arrêtée.'} Un clic suffit.</div></div><Icon name="chevron" size={18} color="var(--faint)" /></Row>
         )}
         {showGoogleInvite && <Row onClick={() => void connectGoogle()}><RowIcon name="refresh" color="var(--course)" /><div className="flex-1"><div className="font-semibold">{busy ? 'Ouverture de Google…' : 'Lier mon compte Google Health'}</div><div className="text-[13px] text-muted">Fitbit ou Pixel Watch · un clic, pas, sommeil et sorties arrivent tout seuls</div></div><Icon name="chevron" size={18} color="var(--faint)" /></Row>}
-        {notAllowed && <Row><RowIcon name="info" color="#8E8E93" /><div className="flex-1 text-[14px] text-muted">La liaison automatique de ta montre n'est pas activée pour ton compte : demande à ton coach.</div></Row>}
         {GARMIN_STARTER && <Row onClick={async () => { const r = await startGarminOAuth(); if (!r.ok) toast(r.message ?? 'Liaison impossible') }}><RowIcon name="refresh" color="#0A84FF" /><div className="flex-1 font-semibold">Lier ma montre Garmin</div><Icon name="chevron" size={18} color="var(--faint)" /></Row>}
         <Row onClick={() => setFit(true)}><RowIcon name="share" color="var(--course)" /><div className="flex-1"><div className="font-semibold">Importer une sortie (.FIT)</div><div className="text-[13px] text-muted">Depuis Garmin Connect, sans liaison</div></div><Icon name="chevron" size={18} color="var(--faint)" /></Row>
       </Group>
