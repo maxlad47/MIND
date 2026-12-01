@@ -16,7 +16,7 @@ import {
 import { supabase } from './supabase'
 import type { CustomFood, NutritionDay, NutritionSettings, Recipe } from '@/engine/nutrition'
 
-type Kind = 'q' | 'p' | 'ck' | 'ad' | 'ed' | 'c' | 'pr' | 'an' | 'dr' | 'n' | 'profile' | 'ir' | 'hd' | 'gs' | 'gl' | 'wt' | 'ms' | 'nu' | 'nd' | 'rc' | 'nf'
+type Kind = 'q' | 'p' | 'ck' | 'ad' | 'ed' | 'c' | 'pr' | 'an' | 'dr' | 'n' | 'profile' | 'ir' | 'hd' | 'gs' | 'gl' | 'gh' | 'wt' | 'ms' | 'nu' | 'nd' | 'rc' | 'nf'
 
 interface Ent { key: string; kind: Kind; id: string; owner: string; data: unknown }
 
@@ -92,6 +92,7 @@ const COLL: Record<Exclude<Kind, 'dr'>, Coll> = {
   hd: { list: (d) => d.health, owner: (x: HealthDay) => x.clientId, sort: asc('date') },
   gs: { list: (d) => d.garminSettings, owner: (x: GarminSettings) => x.clientId },
   gl: { list: (d) => d.garminLinks, owner: (x: GarminLink) => x.clientId },
+  gh: { list: (d) => d.googleLinks, owner: (x: GarminLink) => x.clientId },
   // pesées (écrites par le raccourci iPhone via le serveur, ou saisies dans l'app) et modules activés
   wt: { list: (d) => d.weights, owner: (x: WeightEntry) => x.clientId, sort: asc('date') },
   ms: { list: (d) => d.modules, owner: (x: ModuleSettings) => x.clientId },
@@ -105,7 +106,7 @@ const COLL: Record<Exclude<Kind, 'dr'>, Coll> = {
 }
 const KINDS = Object.keys(COLL) as Exclude<Kind, 'dr'>[]
 /** Types écrits uniquement par le serveur (voir `records_guard` dans supabase/securite.sql). */
-const SERVER_KINDS = new Set<Kind>(['gl'])
+const SERVER_KINDS = new Set<Kind>(['gl', 'gh'])
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 function entsOf(d: DB): Ent[] {

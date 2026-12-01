@@ -1,14 +1,14 @@
-// « Pas d'IA » : les activités Garmin / FIT et la santé du jour ne partent JAMAIS vers Claude.
+// « Pas d'IA » : les activités Garmin / Google Health / FIT et la santé du jour ne partent JAMAIS vers Claude.
 // Ce filtre est le seul endroit : `handleAI` (shared/ai-core.ts) l'applique à toute entrée avant de construire un prompt.
 
 /** Clés qui portent des données de montre. */
 const BLOCKED_KEYS = new Set([
   'importedRuns', 'importedRun', 'health', 'healthDays', 'hrSeries', 'splits', 'laps', 'steps', 'sleepMinutes', 'sleepScore', 'sleepPhases',
-  'avgHr', 'maxHr', 'garmin', 'garminLink', 'garminSettings',
+  'avgHr', 'maxHr', 'garmin', 'garminLink', 'garminSettings', 'google', 'googleLink', 'googleLinks',
 ])
 
 /** Un objet venu de la montre (activité importée, course rattachée via Garmin ou fichier FIT). */
-const isWatchObject = (o: Record<string, unknown>): boolean => o.source === 'garmin' || o.source === 'fit'
+const isWatchObject = (o: Record<string, unknown>): boolean => o.source === 'garmin' || o.source === 'google' || o.source === 'fit'
 
 /** Copie profonde sans aucune donnée de montre. */
 export function stripWatchData<T>(value: T): T {

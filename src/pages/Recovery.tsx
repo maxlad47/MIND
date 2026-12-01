@@ -1,4 +1,4 @@
-// Page « Récupération » : sommeil et pas venus de Garmin. Ouverte depuis l'accueil (carte), le profil (ligne) ou la fiche client du coach.
+// Page « Récupération » : sommeil et pas venus de la montre (Garmin ou Google Health). Ouverte depuis l'accueil (carte), le profil (ligne) ou la fiche client du coach.
 import { useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Bar, BarChart, CartesianGrid, Cell, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
@@ -69,7 +69,7 @@ export function RecoveryView({ clientId, canEdit }: { clientId: string; canEdit:
   const week = useMemo(() => weekdayProfile(quarter, today), [quarter, today])
 
   if (!mine.length) {
-    return <EmptyState icon="moon" color={SLEEP} title="Pas encore de données" text="Lie ta montre Garmin dans Profil, rubrique Montre : ton sommeil et tes pas arriveront ici tout seuls."
+    return <EmptyState icon="moon" color={SLEEP} title="Pas encore de données" text="Lie ta montre (Garmin ou Fitbit) dans Profil, rubrique Montre : ton sommeil et tes pas arriveront ici tout seuls."
       action={canEdit ? <Button onClick={() => nav(-1)}>Retour</Button> : undefined} />
   }
 
@@ -211,7 +211,7 @@ export function RecoveryView({ clientId, canEdit }: { clientId: string; canEdit:
         )}
       </>)}
 
-      <p className="text-center text-[12px] text-faint mt-6 px-4 leading-snug">Données de la montre Garmin, synchronisées toutes les 30 minutes. Une nuit porte la date du réveil.</p>
+      <p className="text-center text-[12px] text-faint mt-6 px-4 leading-snug">Données de ta montre (Garmin ou Google Health), synchronisées automatiquement. Une nuit porte la date du réveil.</p>
       {canEdit && <StepGoalSheet open={goalSheet} onClose={() => setGoalSheet(false)} clientId={clientId} />}
     </div>
   )

@@ -79,8 +79,8 @@ begin
   if split_part(new.id, ':', 1) <> new.kind then
     raise exception 'records : identifiant % incohérent avec le type %', new.id, new.kind using errcode = '22023';
   end if;
-  if new.kind = 'gl' then
-    raise exception 'records : le statut de liaison Garmin est écrit par le serveur' using errcode = '42501';
+  if new.kind in ('gl', 'gh') then -- statut de liaison Garmin / Google Health
+    raise exception 'records : le statut de liaison de la montre est écrit par le serveur' using errcode = '42501';
   end if;
   if octet_length(new.data::text) > 1048576 then
     raise exception 'records : enregistrement trop volumineux (% octets)', octet_length(new.data::text) using errcode = '54000';

@@ -1,4 +1,4 @@
-// Récupération : sommeil et pas venus de Garmin (un HealthDay par jour). Calculs purs pour la page « Récupération ».
+// Récupération : sommeil et pas venus de la montre, Garmin ou Google Health (un HealthDay par jour, même format). Calculs purs pour la page « Récupération ».
 // Convention Garmin : la nuit porte la date du RÉVEIL (la nuit du lundi au mardi est rangée au mardi).
 import type { HealthDay, Session } from './types'
 import { addDays, weekday } from './utils'

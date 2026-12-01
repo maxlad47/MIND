@@ -89,3 +89,61 @@ Cette commande lance l'app **en local** mais branchée sur le **vrai Supabase** 
 - Les données de montre (courses, FC, pas, sommeil) **ne sont jamais envoyées à l'IA** (un seul filtre, testé). L'analyse par règles reste active.
 - Les noms de champs des réponses Garmin pour les activités, les pas et le sommeil ne sont pas publiés : le détail des courses vient du fichier .FIT (fiable), pas du JSON. Si les pas ou le sommeil n'apparaissent pas, la liaison et les courses fonctionnent quand même (message « Pas et sommeil momentanément indisponibles »). Voir `TODO(garmin)` dans `shared/garmin/personal.ts`.
 - **Accès officiel « Starter »** (liaison en un clic) : écrit et testé avec des réponses simulées, mais **non déployé et masqué** (`VITE_GARMIN_ENABLED` absent). À activer seulement quand Garmin répond, après relecture des `TODO(garmin)` de `shared/garmin/starter.ts`.
+
+## Google Health (Fitbit, Pixel Watch) : liaison en un clic
+
+Même fonctionnement que Garmin : le coach active la liaison dans la fiche du client, le client la lie une fois dans **Profil → Montre**, et ses **pas, sa nuit et ses courses** arrivent tout seuls, dans les mêmes écrans et avec les mêmes analyses. Différences :
+- **pas de clé à copier** : le client touche « Lier mon compte Google Health », se connecte à Google et accepte. C'est tout ;
+- **plus rapide** : Google prévient MIND dès qu'il y a du nouveau (une course, une nuit). La synchro toutes les 30 minutes, à l'ouverture et au bouton « Synchroniser » sert de filet de sécurité ;
+- **pas de score de sommeil** : Google ne le fournit pas. Durée et phases s'affichent, le score n'apparaît simplement pas.
+
+> **Limite Google** : tant que l'app n'a pas passé l'audit de sécurité de Google, **100 comptes maximum**, et un écran « application non validée » au moment de la liaison (le client touche *Paramètres avancés → Accéder à MIND*). Largement suffisant pour MIND.
+
+### 1. Côté Google (une seule fois, ~15 min) — sur https://console.cloud.google.com
+1. **Nouveau projet** : nom `MIND`. Note son **numéro de projet** (tableau de bord du projet, « Project number » : des chiffres).
+2. **API et services → Bibliothèque** : cherche **Google Health API** → **Activer**.
+3. **Google Auth Platform → Branding** : nom de l'app `MIND`, ton e-mail, page de confidentialité `https://maxlad47.github.io/MIND/confidentialite.html`.
+4. **Audience** : type **Externe**, puis **Publier l'application** (statut « En production »). ⚠️ Important : en mode « Test », Google coupe l'accès **tous les 7 jours** et chacun devrait se relier chaque semaine.
+5. **Accès aux données → Ajouter des champs d'application** : coche les trois en **lecture seule** :
+   `googlehealth.activity_and_fitness.readonly`, `googlehealth.sleep.readonly`, `googlehealth.health_metrics_and_measurements.readonly`.
+6. **Clients → Créer un client** : type **Application Web**, *URI de redirection autorisés* :
+   `https://awlpnsqphnmtzhbkadiy.supabase.co/functions/v1/google-health-callback`
+   → Google affiche un **ID client** et un **code secret** : garde la fenêtre ouverte pour l'étape suivante.
+
+### 2. Côté Supabase — dans le Terminal, depuis le dossier du projet
+1. **Créer un fichier `.env.google.local`** (il est ignoré par Git, comme `.env.garmin.local`) avec ces 4 lignes :
+   ```
+   GOOGLE_HEALTH_CLIENT_ID=<ID client de l'étape 1.6>
+   GOOGLE_HEALTH_CLIENT_SECRET=<code secret de l'étape 1.6>
+   GOOGLE_HEALTH_WEBHOOK_SECRET=Bearer <résultat de : openssl rand -hex 32>
+   APP_URL=https://maxlad47.github.io/MIND/
+   ```
+   puis `npx supabase secrets set --env-file .env.google.local` → *« Finished supabase secrets set. »* (le secret de chiffrement `GARMIN_KEY_SECRET` déjà envoyé sert aussi à Google).
+2. **Créer les tables** : SQL Editor → colle le **BLOC 1** de `supabase/google-health.sql` → **Run**.
+3. **Déployer les fonctions** (les deux dernières sans contrôle de session : c'est Google qui les appelle, elles sont protégées autrement) :
+   `npx supabase functions deploy google-health-link google-health-sync --import-map supabase/functions/deno.json`
+   `npx supabase functions deploy google-health-callback google-health-webhook --no-verify-jwt --import-map supabase/functions/deno.json`
+   (avec le CLI Supabase 3.x, `--import-map` est obligatoire, sinon : « Relative import path "@supabase/supabase-js" not prefixed… »)
+4. **Synchro de secours** : SQL Editor → **BLOC 2** de `supabase/google-health.sql` (mêmes remplacements que pour Garmin) → **Run**.
+
+### 3. Notifications en direct (recommandé)
+Sans cette étape, tout marche quand même (ouverture de l'app, toutes les 30 min, bouton). Avec, une course arrive dans MIND quelques instants après la synchro de la montre.
+Dans la console Google, ouvre **Cloud Shell** (icône `>_` en haut à droite) et colle, en remplaçant `<NUMERO_PROJET>` et `<SECRET>` (la valeur **complète** de `GOOGLE_HEALTH_WEBHOOK_SECRET`, « Bearer » compris) :
+```bash
+curl -X POST "https://health.googleapis.com/v4/projects/<NUMERO_PROJET>/subscribers?subscriberId=mind" \
+  -H "Authorization: Bearer $(gcloud auth print-access-token)" -H "Content-Type: application/json" \
+  -d '{"endpointUri":"https://awlpnsqphnmtzhbkadiy.supabase.co/functions/v1/google-health-webhook",
+       "subscriberConfigs":[{"dataTypes":["steps","sleep","exercise"],"subscriptionCreatePolicy":"AUTOMATIC"}],
+       "endpointAuthorization":{"secret":"<SECRET>"}}'
+```
+Réponse attendue : `"state": "ACTIVE"`. (Google vérifie l'adresse en l'appelant deux fois, avec et sans le secret : la fonction répond comme il faut.)
+
+### 4. Afficher la liaison dans l'app
+Ajoute `VITE_GOOGLE_HEALTH=true` dans `.env.production`, pousse sur GitHub (le site se reconstruit), puis :
+- **toi** : fiche du client → onglet **Profil** → rubrique **Montre** → interrupteur **« Autoriser la liaison Google Health »** ;
+- **le client** : Profil → **Montre** → **Lier mon compte Google Health** → compte Google → accepter. Il doit avoir ouvert l'app Google Health (ou Fitbit) au moins une fois avec ce compte.
+
+### Problèmes
+- Le client a retiré l'accès dans son compte Google (ou l'app Google est restée en mode Test) : statut **« à reconnecter »**, le client et toi êtes prévenus ; un clic sur la ligne orange suffit.
+- Le client a décoché « activité » ou « sommeil » sur l'écran Google : MIND refuse la liaison et lui dit quoi cocher. S'il décoche seulement « mesures », ses courses arrivent quand même, sans courbe de fréquence cardiaque.
+- Points à confirmer avec une vraie Fitbit (non publiés en exemple par Google) : le détail **km par km** des sorties. Voir `TODO(google)` dans `shared/google/api.ts`.

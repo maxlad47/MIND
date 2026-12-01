@@ -157,7 +157,7 @@ export function CheckinSheet({ open, onClose, clientId, sessionId, onDone }: { o
         <Scale label="Énergie" value={energy} onChange={setEnergy} low="vide" high="en forme" />
         <div>
           <Scale label="Sommeil" value={sleep} onChange={setSleep} low="mauvais" high="excellent" />
-          {garminNight ? <div className="text-[12.5px] text-muted mt-1.5">Pré-rempli d'après ta nuit Garmin : {fmtSleep(garminNight)}. Corrige si besoin.</div> : null}
+          {garminNight ? <div className="text-[12.5px] text-muted mt-1.5">Pré-rempli d'après ta nuit enregistrée par ta montre : {fmtSleep(garminNight)}. Corrige si besoin.</div> : null}
         </div>
         <Scale label="Courbatures" value={sore} onChange={setSore} low="aucune" high="fortes" />
         <div>

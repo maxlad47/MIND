@@ -12,7 +12,8 @@ export interface ImportedSplit { km: number; seconds: number; avgPaceSec: number
 /** `t` = secondes depuis le départ. */
 export interface HrPoint { t: number; hr: number }
 
-export type ImportSource = 'garmin' | 'fit' | 'manuel'
+/** `google` : Google Health (Fitbit, Pixel Watch), mêmes données et mêmes analyses que `garmin`. */
+export type ImportSource = 'garmin' | 'google' | 'fit' | 'manuel'
 export type ImportStatus = 'a_rattacher' | 'rattachee' | 'ignoree'
 
 export interface ImportedRun {

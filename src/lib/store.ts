@@ -67,6 +67,8 @@ export interface DB {
   garminSettings: GarminSettings[]
   /** Statut de la liaison Garmin (écrit par le serveur, sans secret). */
   garminLinks: GarminLink[]
+  /** Statut de la liaison Google Health (même forme, écrit par le serveur). */
+  googleLinks: GarminLink[]
   /** Pesées (raccourci iPhone ou saisie). */
   weights: WeightEntry[]
   /** Modules optionnels (poids, nutrition) activés par chaque personne. */
@@ -85,7 +87,7 @@ export interface DB {
 const KEY = REMOTE ? 'mind.db.remote.v1' : 'mind.db.v2'
 const empty = (): DB => ({
   v: 1, users: [], profiles: [], questionnaires: [], drafts: {}, programs: [], checkins: [], adaptations: [],
-  edits: [], comments: [], records: [], notifications: [], analyses: [], importedRuns: [], health: [], garminSettings: [], garminLinks: [], weights: [], modules: [], nutritionSettings: [], nutritionDays: [], recipes: [], customFoods: [], sessionUserId: null, seeded: false, lastJobs: {},
+  edits: [], comments: [], records: [], notifications: [], analyses: [], importedRuns: [], health: [], garminSettings: [], garminLinks: [], googleLinks: [], weights: [], modules: [], nutritionSettings: [], nutritionDays: [], recipes: [], customFoods: [], sessionUserId: null, seeded: false, lastJobs: {},
 })
 
 function load(): DB {
@@ -213,6 +215,7 @@ export function purgeClient(d: DB, clientId: string): void {
   d.health = mine(d.health)
   d.garminSettings = mine(d.garminSettings)
   d.garminLinks = mine(d.garminLinks)
+  d.googleLinks = mine(d.googleLinks)
   d.weights = mine(d.weights)
   d.modules = mine(d.modules)
   d.nutritionSettings = mine(d.nutritionSettings)
@@ -1051,7 +1054,7 @@ function attachInDb(d: DB, run: ImportedRun, today: string, o: { forceSessionId?
     d.adaptations.unshift({ id: `ad-${run.id}`, clientId: p.clientId, programId: p.id, date: today, kind: 'deplacee', status: 'applique', text: `« ${s.title} » rattachée à ta sortie du ${run.startAt.slice(0, 10)} (prévue le ${res.movedFrom}).` })
   }
   // sorties arrivées toutes seules de la montre : le client a un bilan à remplir
-  if (run.source === 'garmin' && s) notifyOnce(d, `n-${run.id}`, run.clientId, 'À compléter', `Ta sortie de ${fmtKm(run.km)} km : respectée ? effort ?`, `/session/${s.id}`)
+  if ((run.source === 'garmin' || run.source === 'google') && s) notifyOnce(d, `n-${run.id}`, run.clientId, 'À compléter', `Ta sortie de ${fmtKm(run.km)} km : respectée ? effort ?`, `/session/${s.id}`)
 }
 
 /**
@@ -1298,17 +1301,19 @@ export function decideSuggestion(clientId: string, s: { week: string; delta: num
 }
 
 /** Mode démo (sans serveur) : statut de liaison écrit localement. En ligne, c'est le serveur qui l'écrit. */
-export function setLinkLocal(clientId: string, patch: Partial<GarminLink>): void {
+export function setLinkLocal(clientId: string, patch: Partial<GarminLink>, provider: 'garmin' | 'google' = 'garmin'): void {
   mutate((d) => {
-    const cur = d.garminLinks.find((g) => g.clientId === clientId)
+    const list = provider === 'google' ? d.googleLinks : d.garminLinks
+    const cur = list.find((g) => g.clientId === clientId)
     if (cur) Object.assign(cur, patch)
-    else d.garminLinks.push({ id: clientId, clientId, allowed: false, state: 'non_liee', ...patch })
+    else list.push({ id: clientId, clientId, allowed: false, state: 'non_liee', ...patch })
   })
 }
 
 // sélecteurs
 export const runsOf = (d: DB, clientId: string): ImportedRun[] => d.importedRuns.filter((r) => r.clientId === clientId)
 export const linkOf = (d: DB, clientId: string): GarminLink | undefined => d.garminLinks.find((g) => g.clientId === clientId)
+export const googleLinkOf = (d: DB, clientId: string): GarminLink | undefined => d.googleLinks.find((g) => g.clientId === clientId)
 export const stepGoalOf = (d: DB, clientId: string): number | undefined => d.garminSettings.find((g) => g.clientId === clientId)?.stepGoal
 export const maxHrSettingOf = (d: DB, clientId: string): number | undefined => d.garminSettings.find((g) => g.clientId === clientId)?.maxHr
 

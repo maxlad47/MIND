@@ -266,7 +266,7 @@ export interface RunLog {
   /** Ressenti 1-10. 0 = pas encore donné (course importée dont le bilan n'est pas rempli). */
   feeling: number
   comment: string
-  source: 'manuel' | 'strava' | 'apple_sante' | 'garmin' | 'fit'
+  source: 'manuel' | 'strava' | 'apple_sante' | 'garmin' | 'google' | 'fit'
   at: string
   /** Activité importée d'où vient cette course (absent : ancienne saisie manuelle). */
   importedRunId?: string

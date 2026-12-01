@@ -1,16 +1,18 @@
-// Liaison Garmin côté app : appels aux Edge Functions et tâches de fond. La clé personnelle n'est JAMAIS gardée ici :
+// Liaison montre côté app (Garmin par clé personnelle, Google Health par compte Google) : appels aux Edge Functions et tâches de fond. La clé personnelle n'est JAMAIS gardée ici :
 // elle part une seule fois en HTTPS vers `garmin-personal-link`, puis le champ est vidé. Rien dans localStorage.
 import { useEffect } from 'react'
 import { addDays, todayISO } from '@/engine/utils'
 import { useHydrations } from './remote'
 import { allSessions } from '@/engine/adapt'
-import { attachPendingRuns, linkOf, programOf, useDB, type DB } from './store'
+import { attachPendingRuns, googleLinkOf, linkOf, programOf, useDB, type DB } from './store'
 import { REMOTE, supabase } from './supabase'
 
 /** Liaison par clé personnelle : active dans l'app en ligne quand VITE_GARMIN_PERSONAL=true. */
 export const GARMIN_PERSONAL = import.meta.env.VITE_GARMIN_PERSONAL === 'true'
 /** Accès officiel Starter (OAuth) : préparé, masqué tant que VITE_GARMIN_ENABLED n'est pas « true ». */
 export const GARMIN_STARTER = import.meta.env.VITE_GARMIN_ENABLED === 'true'
+/** Google Health (Fitbit, Pixel Watch) : liaison en un clic, active quand VITE_GOOGLE_HEALTH=true. */
+export const GOOGLE_HEALTH = import.meta.env.VITE_GOOGLE_HEALTH === 'true'
 
 const base = import.meta.env.VITE_SUPABASE_URL as string | undefined
 const anon = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
@@ -43,16 +45,37 @@ export const unlinkGarmin = () => callFunction('garmin-personal-link', { action:
 export const setGarminAllowed = (clientId: string, allowed: boolean) => callFunction('garmin-personal-link', { action: 'allow', clientId, allowed })
 export const syncGarmin = (reason: 'open' | 'manual' = 'manual') => callFunction('garmin-personal-sync', { reason })
 
+// ------------------------------------------------------------------ Google Health
+/** Ouvre l'écran de consentement Google ; Google renvoie ensuite sur la même page avec `?google=ok|refus|erreur|compte|portees`. */
+export async function connectGoogleHealth(): Promise<CallResult> {
+  const r = await callFunction('google-health-link', { action: 'connect', returnPath: window.location.hash.replace(/^#/, '').split('?')[0] || '/' })
+  if (r.ok && typeof r.data.redirectUrl === 'string') window.location.href = r.data.redirectUrl
+  return r
+}
+export const unlinkGoogleHealth = () => callFunction('google-health-link', { action: 'unlink' })
+/** Coach : autorise (ou non) la liaison Google Health pour un client. */
+export const setGoogleHealthAllowed = (clientId: string, allowed: boolean) => callFunction('google-health-link', { action: 'allow', clientId, allowed })
+export const syncGoogleHealth = (reason: 'open' | 'manual' = 'manual') => callFunction('google-health-sync', { reason })
+
+/** Message affiché au retour de l'écran Google. */
+export const GOOGLE_RETURN: Record<string, string> = {
+  ok: 'Google Health lié. Tes pas, ton sommeil et tes sorties arrivent tout seuls.',
+  refus: 'Liaison annulée sur l\'écran Google.',
+  portees: 'Coche au moins « activité » et « sommeil » sur l\'écran Google, puis réessaie.',
+  compte: 'Ce compte Google n\'a pas de profil Google Health : ouvre l\'app Google Health (ou Fitbit) une fois, puis réessaie.',
+  erreur: 'La liaison Google Health a échoué. Réessaie dans un instant.',
+}
+
 const OPEN_KEY = 'mind.garmin.openSync'
 const OPEN_GAP_MS = 60 * 1000
 /** À l'ouverture de l'app (ou au retour dedans) : au plus une synchro par minute (le serveur applique la même limite). */
-export async function syncOnOpen(now = Date.now()): Promise<void> {
+export async function syncOnOpen(now = Date.now(), which: { garmin: boolean; google: boolean } = { garmin: true, google: false }): Promise<void> {
   try {
     const last = Number(localStorage.getItem(OPEN_KEY) ?? 0)
     if (now - last < OPEN_GAP_MS) return
     localStorage.setItem(OPEN_KEY, String(now))
   } catch { /* stockage indisponible : le serveur limite quand même */ }
-  await syncGarmin('open')
+  await Promise.all([which.garmin ? syncGarmin('open') : null, which.google ? syncGoogleHealth('open') : null])
 }
 
 /** « il y a 12 min » */
@@ -91,25 +114,36 @@ export function useGarminAuto(userId: string): void {
   const hydrations = useHydrations()
   // après chaque chargement serveur : rattache les nouvelles sorties et répare celles dont la séance a perdu les données
   useEffect(() => { if (hydrations > 0 && hasProgram) attachPendingRuns() }, [pending, hasProgram, hydrations])
-  const linked = linkOf(db, userId)?.state === 'liee'
+  const garmin = REMOTE && GARMIN_PERSONAL && linkOf(db, userId)?.state === 'liee'
+  const google = REMOTE && GOOGLE_HEALTH && googleLinkOf(db, userId)?.state === 'liee'
   const chase = shouldChase(db, userId)
-  const active = REMOTE && GARMIN_PERSONAL && linked
+  const active = garmin || google
+  const which = { garmin, google }
+  // retour de l'écran Google : message, puis l'adresse redevient propre
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search)
+    const r = q.get('google')
+    if (!r) return
+    q.delete('google')
+    window.history.replaceState(null, '', window.location.pathname + (q.toString() ? `?${q}` : '') + window.location.hash)
+    void import('@/ui/kit').then(({ toast }) => toast(GOOGLE_RETURN[r] ?? GOOGLE_RETURN.erreur))
+  }, [])
   // ouverture, puis chaque retour dans l'app (iPhone : l'app est suspendue en arrière-plan, rien ne tourne pendant ce temps)
   useEffect(() => {
     if (!active) return
-    void syncOnOpen()
-    const vis = () => { if (document.visibilityState === 'visible') { visibleSince = Date.now(); void syncOnOpen() } }
+    void syncOnOpen(Date.now(), which)
+    const vis = () => { if (document.visibilityState === 'visible') { visibleSince = Date.now(); void syncOnOpen(Date.now(), which) } }
     document.addEventListener('visibilitychange', vis)
     return () => document.removeEventListener('visibilitychange', vis)
-  }, [userId, active])
+  }, [userId, garmin, google])
   // sortie attendue : on relance chaque minute pendant 20 minutes, tant que l'app est à l'écran ; s'arrête dès que la sortie est rattachée
   useEffect(() => {
     if (!active || !chase) return
     const id = setInterval(() => {
-      if (document.visibilityState === 'visible' && Date.now() - visibleSince < CHASE_FOR_MS) void syncOnOpen()
+      if (document.visibilityState === 'visible' && Date.now() - visibleSince < CHASE_FOR_MS) void syncOnOpen(Date.now(), which)
     }, CHASE_EVERY_MS)
     return () => clearInterval(id)
-  }, [userId, active, chase])
+  }, [userId, garmin, google, chase])
 }
 /** Moment où l'app est revenue à l'écran (ou a été ouverte). */
 let visibleSince = Date.now()

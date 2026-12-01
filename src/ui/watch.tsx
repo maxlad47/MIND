@@ -1,8 +1,9 @@
-// Profil → « Montre » : FC max, liaison Garmin par clé personnelle (aide pas à pas, expiration, synchro, délier), import .FIT.
+// Profil → « Montre » : FC max, liaison Garmin par clé personnelle (aide pas à pas, expiration, synchro, délier),
+// liaison Google Health en un clic (Fitbit, Pixel Watch), import .FIT.
 import { useState } from 'react'
 import { fmtKm } from '@/engine/utils'
-import { DURATIONS, expiryFrom, fmtAgo, GARMIN_PERSONAL, GARMIN_STARTER, linkGarmin, startGarminOAuth, syncGarmin, unlinkGarmin } from '@/lib/garmin'
-import { linkOf, setMaxHr, useDB } from '@/lib/store'
+import { connectGoogleHealth, DURATIONS, expiryFrom, fmtAgo, GARMIN_PERSONAL, GARMIN_STARTER, GOOGLE_HEALTH, linkGarmin, startGarminOAuth, syncGarmin, syncGoogleHealth, unlinkGarmin, unlinkGoogleHealth, type CallResult } from '@/lib/garmin'
+import { googleLinkOf, linkOf, setMaxHr, useDB } from '@/lib/store'
 import { REMOTE } from '@/lib/supabase'
 import { Button, Chip, Group, Icon, Row, RowIcon, Sheet, toast } from './kit'
 import { FitImportSheet, maxHrOf } from './runs'
@@ -58,23 +59,39 @@ export function WatchGroup({ userId, canEditMaxHr = true }: { userId: string; ca
   const link = linkOf(db, userId)
   const mh = maxHrOf(db, userId)
   const [linking, setLinking] = useState(false)
-  const [unlinking, setUnlinking] = useState(false)
+  const [unlinking, setUnlinking] = useState<'garmin' | 'google' | null>(null)
   const [fit, setFit] = useState(false)
   const [busy, setBusy] = useState(false)
   const [hr, setHr] = useState('')
   const allowed = me.role === 'coach' || !!link?.allowed
   const personal = REMOTE && GARMIN_PERSONAL
   const state = link?.state ?? 'non_liee'
+  const gLink = googleLinkOf(db, userId)
+  const gAllowed = me.role === 'coach' || !!gLink?.allowed
+  const google = REMOTE && GOOGLE_HEALTH
+  const gState = gLink?.state ?? 'non_liee'
+  // une seule montre à la fois à l'écran : quand l'une est liée, on ne propose plus l'autre
+  const free = (s: string) => s !== 'liee' && s !== 'a_renouveler'
+  const none = free(state) && free(gState)
+  const showGarminInvite = personal && none && allowed
+  const showGoogleInvite = google && none && gAllowed
+  const notAllowed = none && ((personal && !allowed) || (google && !gAllowed)) && !showGarminInvite && !showGoogleInvite
 
-  const sync = async () => {
+  const sync = async (which: 'garmin' | 'google') => {
     setBusy(true)
-    const r = await syncGarmin('manual')
+    const r = which === 'garmin' ? await syncGarmin('manual') : await syncGoogleHealth('manual')
     setBusy(false)
+    const who = which === 'garmin' ? 'Garmin' : 'Google'
     toast(r.ok
-      ? r.data.state === 'reessai' ? 'Garmin est lent : nouvel essai automatique dans une minute.'
+      ? r.data.state === 'reessai' ? `${who} est lent : nouvel essai automatique dans une minute.`
         : Number(r.data.waiting) > 0 ? 'Sortie vue chez Garmin, détails en préparation : nouvel essai automatique.'
-          : Number(r.data.imported) > 0 ? 'Sortie reçue' : 'Synchronisation faite : rien de nouveau chez Garmin pour l\'instant.'
+          : Number(r.data.imported) > 0 ? 'Sortie reçue' : `Synchronisation faite : rien de nouveau chez ${who} pour l'instant.`
       : r.message ?? 'Synchronisation impossible')
+  }
+  const connectGoogle = async () => {
+    setBusy(true)
+    const r: CallResult = await connectGoogleHealth() // en cas de succès, la page part vers Google
+    if (!r.ok) { setBusy(false); toast(r.message ?? 'Liaison impossible') }
   }
 
   return (
@@ -89,24 +106,34 @@ export function WatchGroup({ userId, canEditMaxHr = true }: { userId: string; ca
         {personal && state === 'liee' && (<>
           <Row><RowIcon name="check" color="#30D158" /><div className="flex-1 min-w-0"><div className="font-semibold"><span style={{ color: '#30D158' }}>●</span> Garmin liée</div>
             <div className="text-[13px] text-muted">expire le {link?.expiresAt ? frDate(link.expiresAt) : '—'} · dernière synchro {fmtAgo(link?.lastSyncAt)}</div>{link?.message && <div className="text-[12.5px] mt-0.5" style={{ color: '#FF9F0A' }}>{link.message}</div>}</div></Row>
-          <Row><Button small variant="tinted" color="var(--course)" disabled={busy} onClick={() => void sync()}><Icon name="refresh" size={16} /> {busy ? 'Synchro…' : 'Synchroniser'}</Button><Button small variant="danger" onClick={() => setUnlinking(true)}>Délier</Button></Row>
+          <Row><Button small variant="tinted" color="var(--course)" disabled={busy} onClick={() => void sync('garmin')}><Icon name="refresh" size={16} /> {busy ? 'Synchro…' : 'Synchroniser'}</Button><Button small variant="danger" onClick={() => setUnlinking('garmin')}>Délier</Button></Row>
         </>)}
         {personal && state === 'a_renouveler' && (
           <Row onClick={() => setLinking(true)}><RowIcon name="alert" color="#FF9F0A" /><div className="flex-1"><div className="font-semibold" style={{ color: '#FF9F0A' }}>Clé Garmin à renouveler</div><div className="text-[13px] text-muted">{link?.message ?? 'La synchro est arrêtée.'} Crée une nouvelle clé et colle-la ici.</div></div><Icon name="chevron" size={18} color="var(--faint)" /></Row>
         )}
-        {personal && state !== 'liee' && state !== 'a_renouveler' && (allowed
-          ? <Row onClick={() => setLinking(true)}><RowIcon name="refresh" color="var(--course)" /><div className="flex-1"><div className="font-semibold">Lier avec ma clé Garmin personnelle</div><div className="text-[13px] text-muted">Tes sorties arrivent toutes seules</div></div><Icon name="chevron" size={18} color="var(--faint)" /></Row>
-          : <Row><RowIcon name="info" color="#8E8E93" /><div className="flex-1 text-[14px] text-muted">La liaison Garmin automatique n'est pas activée pour ton compte : demande à ton coach.</div></Row>)}
+        {showGarminInvite && <Row onClick={() => setLinking(true)}><RowIcon name="refresh" color="var(--course)" /><div className="flex-1"><div className="font-semibold">Lier avec ma clé Garmin personnelle</div><div className="text-[13px] text-muted">Tes sorties arrivent toutes seules</div></div><Icon name="chevron" size={18} color="var(--faint)" /></Row>}
+        {google && gState === 'liee' && (<>
+          <Row><RowIcon name="check" color="#30D158" /><div className="flex-1 min-w-0"><div className="font-semibold"><span style={{ color: '#30D158' }}>●</span> Google Health lié</div>
+            <div className="text-[13px] text-muted">Fitbit · dernière synchro {fmtAgo(gLink?.lastSyncAt)}</div>{gLink?.message && <div className="text-[12.5px] mt-0.5" style={{ color: '#FF9F0A' }}>{gLink.message}</div>}</div></Row>
+          <Row><Button small variant="tinted" color="var(--course)" disabled={busy} onClick={() => void sync('google')}><Icon name="refresh" size={16} /> {busy ? 'Synchro…' : 'Synchroniser'}</Button><Button small variant="danger" onClick={() => setUnlinking('google')}>Délier</Button></Row>
+        </>)}
+        {google && gState === 'a_renouveler' && (
+          <Row onClick={() => void connectGoogle()}><RowIcon name="alert" color="#FF9F0A" /><div className="flex-1"><div className="font-semibold" style={{ color: '#FF9F0A' }}>Reconnecter Google Health</div><div className="text-[13px] text-muted">{gLink?.message ?? 'La synchro est arrêtée.'} Un clic suffit.</div></div><Icon name="chevron" size={18} color="var(--faint)" /></Row>
+        )}
+        {showGoogleInvite && <Row onClick={() => void connectGoogle()}><RowIcon name="refresh" color="var(--course)" /><div className="flex-1"><div className="font-semibold">{busy ? 'Ouverture de Google…' : 'Lier mon compte Google Health'}</div><div className="text-[13px] text-muted">Fitbit ou Pixel Watch · un clic, pas, sommeil et sorties arrivent tout seuls</div></div><Icon name="chevron" size={18} color="var(--faint)" /></Row>}
+        {notAllowed && <Row><RowIcon name="info" color="#8E8E93" /><div className="flex-1 text-[14px] text-muted">La liaison automatique de ta montre n'est pas activée pour ton compte : demande à ton coach.</div></Row>}
         {GARMIN_STARTER && <Row onClick={async () => { const r = await startGarminOAuth(); if (!r.ok) toast(r.message ?? 'Liaison impossible') }}><RowIcon name="refresh" color="#0A84FF" /><div className="flex-1 font-semibold">Lier ma montre Garmin</div><Icon name="chevron" size={18} color="var(--faint)" /></Row>}
         <Row onClick={() => setFit(true)}><RowIcon name="share" color="var(--course)" /><div className="flex-1"><div className="font-semibold">Importer une sortie (.FIT)</div><div className="text-[13px] text-muted">Depuis Garmin Connect, sans liaison</div></div><Icon name="chevron" size={18} color="var(--faint)" /></Row>
       </Group>
       <LinkSheet open={linking} onClose={() => setLinking(false)} />
       <FitImportSheet open={fit} onClose={() => setFit(false)} clientId={userId} onDone={() => toast('Sortie importée')} />
-      <Sheet open={unlinking} onClose={() => setUnlinking(false)} title="Délier ma montre">
+      <Sheet open={!!unlinking} onClose={() => setUnlinking(null)} title="Délier ma montre">
         <div className="flex flex-col gap-3">
-          <p className="text-[14.5px] text-muted leading-snug">MIND supprime ta clé de son serveur et ne synchronise plus. Tes sorties déjà importées restent. Pense à supprimer aussi la clé dans Garmin Connect (Réglages → Personal API).</p>
-          <Button full variant="danger" onClick={async () => { const r = await unlinkGarmin(); setUnlinking(false); toast(r.ok ? 'Montre déliée' : r.message ?? 'Impossible de délier') }}>Délier</Button>
-          <Button full variant="secondary" onClick={() => setUnlinking(false)}>Annuler</Button>
+          <p className="text-[14.5px] text-muted leading-snug">{unlinking === 'google'
+            ? 'MIND retire son accès à ton compte Google Health et ne synchronise plus. Tes sorties, pas et nuits déjà importés restent.'
+            : 'MIND supprime ta clé de son serveur et ne synchronise plus. Tes sorties déjà importées restent. Pense à supprimer aussi la clé dans Garmin Connect (Réglages → Personal API).'}</p>
+          <Button full variant="danger" onClick={async () => { const r = unlinking === 'google' ? await unlinkGoogleHealth() : await unlinkGarmin(); setUnlinking(null); toast(r.ok ? 'Montre déliée' : r.message ?? 'Impossible de délier') }}>Délier</Button>
+          <Button full variant="secondary" onClick={() => setUnlinking(null)}>Annuler</Button>
         </div>
       </Sheet>
     </>
