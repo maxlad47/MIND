@@ -18,7 +18,16 @@ export const fmtG = (n: number) => `${Math.round(n)} g`
 export const fr = (n: number) => String(n).replace('.', ',')
 export const fmtKcal = (n: number) => `${Math.round(n).toLocaleString('fr-FR')} kcal`
 
-export interface PickedFood { key: string; name: string; per100: Macros; portionG?: number; portionLabel?: string }
+/** `dish` : plat entier, `per100` = valeurs du plat entier. */
+export interface PickedFood { key: string; name: string; per100: Macros; portionG?: number; portionLabel?: string; dish?: boolean }
+
+/** Repas probable d'après l'heure. */
+const mealNow = (): Meal => { const h = new Date().getHours(); return h < 10 ? 'petitdej' : h < 15 ? 'dejeuner' : h < 18 ? 'collation' : 'diner' }
+
+/** Pastille « ESTIMÉ » : plat entier noté avec ses totaux, pas pesé. */
+export function DishBadge() {
+  return <span className="inline-block align-[1px] text-[10.5px] font-extrabold tracking-wide uppercase rounded-[6px] px-1.5 py-[1px] mr-1.5" style={{ color: DIET, background: `color-mix(in srgb, ${DIET} 16%, transparent)` }}>estimé</span>
+}
 
 const COOK_COLOR: Record<CookState, string> = { cru: '#5AC8FA', cuit: '#FF9F0A' }
 /** Pastille « CRU » / « CUIT » : 100 g de pâtes cuites n'ont rien à voir avec 100 g de pâtes crues. */
@@ -84,8 +93,7 @@ export function QuantitySheet({ food, open, onClose, onConfirm, onDelete, initia
   /** Ajout depuis un repas précis. */
   defaultMeal?: Meal
 }) {
-  const hour = new Date().getHours()
-  const guessMeal: Meal = hour < 10 ? 'petitdej' : hour < 15 ? 'dejeuner' : hour < 18 ? 'collation' : 'diner'
+  const guessMeal = mealNow()
   const [meal, setMeal] = useState<Meal>(initial?.meal ?? defaultMeal ?? guessMeal)
   const [unit, setUnit] = useState<'g' | 'portion'>(initial?.portions || (food?.portionG && !initial) ? 'portion' : 'g')
   const [qty, setQty] = useState('')
@@ -136,6 +144,59 @@ export function QuantitySheet({ food, open, onClose, onConfirm, onDelete, initia
   )
 }
 
+// ------------------------------------------------------------------ plat entier
+
+export interface DishValues { name: string; total: Macros; meal: Meal; save: boolean }
+
+/** Plat entier (restaurant, estimation ChatGPT…) : nom, kcal et macros du plat, sans aliments ni poids. */
+export function DishSheet({ open, onClose, onConfirm, onDelete, initial, defaultMeal, canSave = true, editing = false }: {
+  open: boolean; onClose: () => void
+  onConfirm: (v: DishValues) => void
+  onDelete?: () => void
+  initial?: { name: string; total: Macros; meal?: Meal }
+  defaultMeal?: Meal
+  /** Proposer « garder dans mes aliments » (pas pour un plat déjà gardé). */
+  canSave?: boolean
+  editing?: boolean
+}) {
+  const empty = { name: '', kcal: '', p: '', c: '', f: '', fib: '' }
+  const [v, setV] = useState(empty)
+  const [meal, setMeal] = useState<Meal>(defaultMeal ?? mealNow())
+  const [save, setSave] = useState(false)
+  useEffect(() => {
+    if (!open) return
+    const t = initial?.total
+    const s = (n: number | undefined) => (n ? fr(n) : '')
+    setV(initial ? { name: initial.name, kcal: s(t?.kcal), p: s(t?.p), c: s(t?.c), f: s(t?.f), fib: s(t?.fib) } : empty)
+    setMeal(initial?.meal ?? defaultMeal ?? mealNow())
+    setSave(false)
+  }, [open])
+  const set = (k: keyof typeof v) => (e: { target: { value: string } }) => setV({ ...v, [k]: k === 'name' ? e.target.value.replace(/\n/g, '').slice(0, 80) : e.target.value.replace(/[^\d,.]/g, '').slice(0, 6) })
+  const num = (s: string) => { const n = toNum(s); return Number.isFinite(n) && n >= 0 ? n : 0 }
+  const ok = !!v.name.trim() && v.kcal.trim() !== '' && Number.isFinite(toNum(v.kcal))
+  const field = (k: Exclude<keyof typeof v, 'name'>, label: string, color: string, placeholder?: string) => (
+    <label className="text-[12.5px] font-semibold min-w-0" style={{ color }}>{label}
+      <input className={input + ' mt-1 h-11 num'} inputMode="decimal" placeholder={placeholder} value={v[k]} onChange={set(k)} /></label>
+  )
+  return (
+    <Sheet open={open} onClose={onClose} title={editing ? 'Modifier le plat' : 'Plat entier'}>
+      <div className="flex flex-col gap-3">
+        {!editing && <p className="text-[13.5px] text-muted leading-snug">Pour un plat au restaurant ou déjà estimé (ChatGPT, carte du resto…) : entre directement les valeurs du plat entier.</p>}
+        <label className="text-[12.5px] text-muted font-medium">Nom du plat<input className={input + ' mt-1 h-11'} placeholder="Burger frites, resto" value={v.name} onChange={set('name')} /></label>
+        <div className="flex flex-wrap gap-2">{MEALS.map((x) => <Chip key={x.id} active={meal === x.id} color={DIET} onClick={() => setMeal(x.id)}>{x.label}</Chip>)}</div>
+        <div className="grid grid-cols-2 gap-2">{field('kcal', 'kcal', DIET)}{field('p', 'Protéines (g)', MACRO_COLORS.p)}</div>
+        <div className="grid grid-cols-3 gap-2">{field('c', 'Glucides (g)', MACRO_COLORS.c)}{field('f', 'Lipides (g)', MACRO_COLORS.f)}{field('fib', 'Fibres (g)', MACRO_COLORS.fib, 'facultatif')}</div>
+        {canSave && <div className="flex items-center gap-3 bg-surface2 rounded-[14px] px-3.5 py-3">
+          <div className="flex-1"><div className="font-semibold text-[15px]">Garder dans mes aliments</div><div className="text-[12.5px] text-muted">Pour le retrouver dans la recherche la prochaine fois.</div></div>
+          <Toggle checked={save} onChange={() => setSave(!save)} label="Garder dans mes aliments" />
+        </div>}
+        <Button full color={DIET} disabled={!ok} onClick={() => onConfirm({ name: v.name.trim(), meal, save: canSave && save, total: roundM({ kcal: num(v.kcal), p: num(v.p), c: num(v.c), f: num(v.f), fib: num(v.fib) }) })}>{editing ? 'Enregistrer' : 'Ajouter'}</Button>
+        {onDelete && <Button full variant="danger" onClick={onDelete}>Retirer</Button>}
+      </div>
+    </Sheet>
+  )
+}
+
 // ------------------------------------------------------------------ produit inconnu
 
 function NewProductForm({ clientId, barcode, onDone }: { clientId: string; barcode?: string; onDone: (f: PickedFood) => void }) {
@@ -166,8 +227,10 @@ function NewProductForm({ clientId, barcode, onDone }: { clientId: string; barco
 
 type Tab = 'chercher' | 'scanner' | 'recettes'
 
-export function FoodPicker({ open, onClose, clientId, onPick, title = 'Ajouter un aliment', allowRecipes = true }: {
+export function FoodPicker({ open, onClose, clientId, onPick, onDish, title = 'Ajouter un aliment', allowRecipes = true }: {
   open: boolean; onClose: () => void; clientId: string; onPick: (f: PickedFood) => void; title?: string; allowRecipes?: boolean
+  /** Bouton « Plat entier » (journal seulement : pas pour un ingrédient de recette). Sans lui, les plats gardés sont masqués. */
+  onDish?: () => void
 }) {
   const db = useDB()
   const [tab, setTab] = useState<Tab>('chercher')
@@ -183,13 +246,15 @@ export function FoodPicker({ open, onClose, clientId, onPick, title = 'Ajouter u
   useEffect(() => { setProducts(null); body.current?.scrollTo({ top: 0 }) }, [q, tab])
 
   const recipes = useMemo(() => db.recipes.filter((r) => r.clientId === clientId).map((r) => { const f = recipeFood(r); return { key: `r:${r.id}`, name: r.name, per100: f.per100, portionG: f.portionG, recipe: true } }), [db.recipes, clientId])
-  const custom = useMemo(() => db.customFoods.filter((f) => f.clientId === clientId).map((f) => ({ key: `p:${f.id}`, name: f.brand ? `${f.name} · ${f.brand}` : f.name, per100: f.per100, portionG: f.portionG })), [db.customFoods, clientId])
+  const dishes = !!onDish
+  const custom = useMemo(() => db.customFoods.filter((f) => f.clientId === clientId && (dishes || !f.dish)).map((f) => ({ key: `p:${f.id}`, name: f.brand ? `${f.name} · ${f.brand}` : f.name, per100: f.per100, portionG: f.portionG, dish: f.dish })), [db.customFoods, clientId, dishes])
   const recents = useMemo(() => {
     const seen = new Map<string, PickedFood>()
     const days = db.nutritionDays.filter((d) => d.clientId === clientId).slice(-30).reverse()
-    for (const d of days) for (const e of [...d.entries].reverse()) if (!seen.has(e.key)) seen.set(e.key, { key: e.key, name: e.name, per100: e.per100, portionG: e.portionG })
+    // Les plats entiers non gardés ne reviennent pas dans les récents ; les plats gardés, seulement depuis le journal.
+    for (const d of days) for (const e of [...d.entries].reverse()) if (!seen.has(e.key) && !e.key.startsWith('plat:') && (dishes || !e.dish)) seen.set(e.key, { key: e.key, name: e.name, per100: e.per100, portionG: e.portionG, dish: e.dish })
     return [...seen.values()]
-  }, [db.nutritionDays, clientId])
+  }, [db.nutritionDays, clientId, dishes])
 
   const mine = [...(allowRecipes ? recipes : []), ...custom]
   const results = q.trim().length >= 2 ? [...searchFoods(mine, q, 10), ...searchFoods(recents.filter((r) => !mine.some((m) => m.key === r.key)), q, 10), ...searchFoods(ciqual, q, 40)] : []
@@ -216,8 +281,10 @@ export function FoodPicker({ open, onClose, clientId, onPick, title = 'Ajouter u
 
   const item = (f: PickedFood & { recipe?: boolean }) => (
     <button key={f.key} className="w-full text-left flex items-center gap-3 px-3.5 py-3 active:bg-surface2" onClick={() => onPick(f)}>
-      <div className="flex-1 min-w-0"><div className="font-semibold leading-snug">{f.recipe ? '🍲 ' : f.key.startsWith('off:') ? '🛒 ' : ''}<CookBadge name={f.name} />{f.name}</div>
-        <div className="text-[12.5px] text-muted num">{fr(f.per100.kcal)} kcal · P {fr(f.per100.p)} · G {fr(f.per100.c)} · L {fr(f.per100.f)} <span className="opacity-70">/100 g</span>{f.portionG ? ` · portion ${f.portionG} g` : ''}</div></div>
+      <div className="flex-1 min-w-0"><div className="font-semibold leading-snug">{f.dish ? '🍽️ ' : f.recipe ? '🍲 ' : f.key.startsWith('off:') ? '🛒 ' : ''}{!f.dish && <CookBadge name={f.name} />}{f.name}</div>
+        {f.dish
+          ? <div className="text-[12.5px] text-muted num">{fr(f.per100.kcal)} kcal · P {fr(f.per100.p)} · G {fr(f.per100.c)} · L {fr(f.per100.f)} <span className="opacity-70">le plat</span></div>
+          : <div className="text-[12.5px] text-muted num">{fr(f.per100.kcal)} kcal · P {fr(f.per100.p)} · G {fr(f.per100.c)} · L {fr(f.per100.f)} <span className="opacity-70">/100 g</span>{f.portionG ? ` · portion ${f.portionG} g` : ''}</div>}</div>
       <Icon name="plus" size={18} color={DIET} />
     </button>
   )
@@ -230,6 +297,13 @@ export function FoodPicker({ open, onClose, clientId, onPick, title = 'Ajouter u
       </div>}>
       <div className="flex flex-col gap-3">
         {tab === 'chercher' && (<>
+          {onDish && (
+            <Card className="overflow-hidden"><button className="w-full text-left flex items-center gap-3 px-3.5 py-3 active:bg-surface2" onClick={onDish}>
+              <div className="text-[22px] leading-none">🍽️</div>
+              <div className="flex-1 min-w-0"><div className="font-semibold" style={{ color: DIET }}>Plat entier</div><div className="text-[12.5px] text-muted leading-snug">Resto, plat estimé : entre directement ses kcal et macros</div></div>
+              <Icon name="chevron" size={16} color="var(--faint)" />
+            </button></Card>
+          )}
           {q.trim().length < 2 ? (
             recents.length ? (<><div className="t-over text-muted px-1">Récents</div><Card className="divide-y divide-sep overflow-hidden">{recents.slice(0, 12).map(item)}</Card></>)
               : <p className="text-[14px] text-muted px-1">Tape au moins 2 lettres. Plus de 2 000 aliments (table Ciqual de l'ANSES), tes recettes et tes produits scannés.</p>

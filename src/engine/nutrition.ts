@@ -258,10 +258,13 @@ export interface FoodEntry {
   /** Saisie en portions (recette, produit) : nombre et poids d'une portion. */
   portions?: number
   portionG?: number
+  /** Plat entier (restaurant, estimation) : `per100` contient les valeurs du plat entier et `grams` vaut 100. Clé 'plat:<id>' ou 'p:<aliment perso>'. */
+  dish?: boolean
 }
 export interface NutritionDay { id: string; clientId: string; date: string; entries: FoodEntry[] }
 export interface Recipe { id: string; clientId: string; name: string; portions: number; /** Poids cuit total (sinon somme des ingrédients). */ cookedG?: number; ingredients: { key: string; name: string; grams: number; per100: Macros }[]; at: string }
-export interface CustomFood { id: string; clientId: string; name: string; brand?: string; barcode?: string; per100: Macros; portionG?: number; at: string }
+/** `dish` : plat entier gardé pour plus tard, `per100` = valeurs du plat entier. */
+export interface CustomFood { id: string; clientId: string; name: string; brand?: string; barcode?: string; per100: Macros; portionG?: number; dish?: boolean; at: string }
 
 const r1 = (n: number) => Math.round(n * 10) / 10
 export const scale = (m: Macros, grams: number): Macros => ({ kcal: (m.kcal * grams) / 100, p: (m.p * grams) / 100, c: (m.c * grams) / 100, f: (m.f * grams) / 100, fib: (m.fib * grams) / 100 })

@@ -9,10 +9,10 @@ import {
 import { addDays, prettyDate, todayISO, uid } from '@/engine/utils'
 import { targetFor } from '@/lib/nutrition'
 import {
-  addFoodEntries, copyMeal, currentUser, questionnaireOf, deleteRecipe, nutritionDayOf, removeFoodEntry, saveRecipe, setNutritionSettings, updateFoodEntry, useDB,
+  addFoodEntries, copyMeal, currentUser, questionnaireOf, deleteRecipe, nutritionDayOf, removeFoodEntry, saveCustomFood, saveRecipe, setNutritionSettings, updateFoodEntry, useDB,
 } from '@/lib/store'
 import { Button, Card, Chip, Icon, Page, Segmented, Sheet, Toggle, toast } from '@/ui/kit'
-import { CookBadge, DIET, FoodPicker, MACRO_COLORS, MacroSummary, QuantitySheet, SuggestionCard, fmtKcal, type PickedFood } from '@/ui/nutrition'
+import { CookBadge, DIET, DishBadge, DishSheet, FoodPicker, MACRO_COLORS, MacroSummary, QuantitySheet, SuggestionCard, fmtKcal, type PickedFood } from '@/ui/nutrition'
 
 type Tab = 'journal' | 'objectifs' | 'recettes'
 const input = 'w-full h-11 rounded-[12px] bg-surface2 px-3 outline-none focus:ring-2 focus:ring-inset focus:ring-accent/60 text-[16px] num'
@@ -46,7 +46,9 @@ function Journal({ clientId, canEdit, autoAdd }: { clientId: string; canEdit: bo
   const [picker, setPicker] = useState<{ meal?: Meal } | null>(autoAdd && canEdit ? {} : null)
   const [picked, setPicked] = useState<{ food: PickedFood; meal?: Meal } | null>(null)
   const [editing, setEditing] = useState<FoodEntry | null>(null)
-  const day = nutritionDayOf(db, clientId, date)
+  /** Plat entier : nouveau (`meal`), repris d'un plat gardé (`food`) ou déjà noté (`entry`). */
+  const [dish, setDish] = useState<{ meal?: Meal; food?: PickedFood; entry?: FoodEntry } | null>(null)
+  const day =nutritionDayOf(db, clientId, date)
   const entries = day?.entries ?? []
   const t = targetFor(db, clientId, date, today)
   const eaten = totalOf(entries)
@@ -78,9 +80,9 @@ function Journal({ clientId, canEdit, autoAdd }: { clientId: string; canEdit: bo
             </div>
             <Card className="divide-y divide-sep overflow-hidden">
               {list.map((e) => (
-                <button key={e.id} className="w-full text-left flex items-center gap-3 px-3.5 py-3 active:bg-surface2 disabled:active:bg-transparent" disabled={!canEdit} onClick={() => setEditing(e)}>
-                  <div className="flex-1 min-w-0"><div className="font-semibold leading-snug truncate"><CookBadge name={e.name} />{e.name}</div>
-                    <div className="text-[12.5px] text-muted num">{e.portions ? `${String(e.portions).replace('.', ',')} portion${e.portions > 1 ? 's' : ''} · ` : ''}{Math.round(e.grams)} g · P {Math.round(scale(e.per100, e.grams).p)} · G {Math.round(scale(e.per100, e.grams).c)} · L {Math.round(scale(e.per100, e.grams).f)}</div></div>
+                <button key={e.id} className="w-full text-left flex items-center gap-3 px-3.5 py-3 active:bg-surface2 disabled:active:bg-transparent" disabled={!canEdit} onClick={() => (e.dish ? setDish({ entry: e }) : setEditing(e))}>
+                  <div className="flex-1 min-w-0"><div className="font-semibold leading-snug truncate">{e.dish ? <DishBadge /> : <CookBadge name={e.name} />}{e.name}</div>
+                    <div className="text-[12.5px] text-muted num">{e.dish ? `Plat entier · P ${Math.round(e.per100.p)} · G ${Math.round(e.per100.c)} · L ${Math.round(e.per100.f)}` : <>{e.portions ?`${String(e.portions).replace('.', ',')} portion${e.portions > 1 ? 's' : ''} · ` : ''}{Math.round(e.grams)} g · P {Math.round(scale(e.per100, e.grams).p)} · G {Math.round(scale(e.per100, e.grams).c)} · L {Math.round(scale(e.per100, e.grams).f)}</>}</div></div>
                   <div className="font-bold num shrink-0">{Math.round(scale(e.per100, e.grams).kcal)}</div>
                 </button>
               ))}
@@ -97,7 +99,22 @@ function Journal({ clientId, canEdit, autoAdd }: { clientId: string; canEdit: bo
       })}
 
       {canEdit && <>
-        <FoodPicker open={!!picker} onClose={() => setPicker(null)} clientId={clientId} onPick={(food) => { setPicked({ food, meal: picker?.meal }); setPicker(null) }} />
+        <FoodPicker open={!!picker} onClose={() => setPicker(null)} clientId={clientId}
+          onPick={(food) => { if (food.dish) setDish({ food, meal: picker?.meal }); else setPicked({ food, meal: picker?.meal }); setPicker(null) }}
+          onDish={() => { setDish({ meal: picker?.meal }); setPicker(null) }} />
+        <DishSheet open={!!dish} onClose={() => setDish(null)} defaultMeal={dish?.meal} editing={!!dish?.entry}
+          initial={dish?.entry ? { name: dish.entry.name, total: dish.entry.per100, meal: dish.entry.meal } : dish?.food ? { name: dish.food.name, total: dish.food.per100 } : undefined}
+          canSave={!(dish?.food || dish?.entry?.key.startsWith('p:'))}
+          onConfirm={({ name, total, meal, save }) => {
+            let key = dish?.entry?.key ?? dish?.food?.key ?? `plat:${uid('pl')}`
+            if (save) { const fid = uid('nf'); saveCustomFood({ id: fid, clientId, name, per100: total, dish: true, at: new Date().toISOString() }); key = `p:${fid}` }
+            const fields = { meal, key, name, grams: 100, per100: total, dish: true }
+            if (dish?.entry) updateFoodEntry(clientId, date, dish.entry.id, fields)
+            else addFoodEntries(clientId, date, [fields])
+            toast(dish?.entry ? 'Plat modifié' : save ? 'Ajouté et gardé dans tes aliments' : 'Ajouté')
+            setDish(null)
+          }}
+          onDelete={dish?.entry ? () => { removeFoodEntry(clientId, date, dish.entry!.id); setDish(null); toast('Retiré') } : undefined} />
         <QuantitySheet open={!!picked} food={picked?.food} onClose={() => setPicked(null)}
           defaultMeal={picked?.meal}
           onConfirm={({ grams, meal, portions, food: f }) => {

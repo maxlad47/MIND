@@ -125,6 +125,15 @@ describe('recettes, journal, recherche, produits', () => {
     expect(Math.round(t.kcal)).toBe(292)
     expect(t.c).toBeCloseTo(63.4)
   })
+  it('un plat entier compte ses totaux tels quels', () => {
+    const plat = { kcal: 850, p: 45, c: 80, f: 35, fib: 0 }
+    const t = totalOf([
+      { id: 'a', meal: 'dejeuner', key: 'plat:1', name: 'Burger frites', grams: 100, per100: plat, dish: true },
+      { id: 'b', meal: 'dejeuner', key: 'c:1', name: 'Riz', grams: 200, per100: { kcal: 146, p: 3, c: 31.7, f: 0.6, fib: 1.1 } },
+    ])
+    expect(Math.round(t.kcal)).toBe(850 + 292)
+    expect(t.p).toBeCloseTo(45 + 6)
+  })
   it('recherche sans accents, mots dans le désordre, « commence par » d\'abord', () => {
     const list = [{ name: 'Poulet, filet, sans peau, cru' }, { name: 'Pâtes alimentaires, cuites' }, { name: 'Filet de poulet rôti' }, { name: 'Œuf, cru' }]
     expect(searchFoods(list, 'filet poulet').map((x) => x.name)).toEqual(['Filet de poulet rôti', 'Poulet, filet, sans peau, cru'])
