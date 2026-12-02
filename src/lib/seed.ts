@@ -191,10 +191,10 @@ const toRun = (o: Synth): ImportedRun => ({
 function addLeaRuns(db: DB, prog: Program, clientId: string, today: string): void {
   const past = allSessions(prog).filter((s) => s.sport === 'course' && s.kind !== 'renfo' && s.date < today && s.date >= addDays(today, -30)).sort((a, b) => b.date.localeCompare(a.date))
   const pick = (f: (s: Session) => boolean) => past.find(f)
-  const attach = (run: ImportedRun, sid?: string) => {
+  const attach = (run: ImportedRun, sid?: string, asExtra = false) => {
     const s = sid ? allSessions(prog).find((x) => x.id === sid) : undefined
     if (s) { s.status = 'prevue'; s.runLog = undefined; s.feeling = undefined; s.doneAt = undefined }
-    const res = attachRun(prog, run, { forceSessionId: sid, today })
+    const res = attachRun(prog, run, { forceSessionId: sid, asExtra, today })
     Object.assign(prog, res.program)
     db.importedRuns.push({ ...run, status: 'rattachee', matchedSessionId: res.sessionId })
     return res.sessionId ? allSessions(prog).find((x) => x.id === res.sessionId) : undefined
@@ -230,12 +230,13 @@ function addLeaRuns(db: DB, prog: Program, clientId: string, today: string): voi
     const syn = intervals('seed-fractionne', clientId, clock(quality, '18:15:00'), quality)
     if (syn) attach(toRun(syn), quality.id)
   }
-  // 4. Sortie en plus : un jour sans séance de course
+  // 4. Sortie en plus : un jour sans séance de course. Forcée « en plus » : sinon, selon le jour, elle peut être rattachée
+  // à une séance voisine déplacée (ex. l'EF du lendemain), et la démo n'a plus de sortie en plus.
   const busy = new Set(allSessions(prog).filter((s) => s.sport === 'course').map((s) => s.date))
   for (let n = 1; n < 20; n++) {
     const d = addDays(today, -n)
     if (busy.has(d) || !prog.weeks.some((w) => w.startDate === mondayOf(d))) continue
-    const extra = attach(toRun(steady('seed-en-plus', clientId, `${d}T12:30:00`, [345, 340, 342, 338, 341, 336], [135, 141, 143, 145, 146, 149])))
+    const extra = attach(toRun(steady('seed-en-plus', clientId, `${d}T12:30:00`, [345, 340, 342, 338, 341, 336], [135, 141, 143, 145, 146, 149])), undefined, true)
     review(extra, { respected: 'oui', rpe: 4 })
     void extraIdOf
     break
