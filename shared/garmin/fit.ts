@@ -3,7 +3,10 @@
 import FitParser from 'fit-file-parser'
 import { unzipSync } from 'fflate'
 import { buildSplits, paceOf, reduceHrSeries, type RecordPoint } from './analysis.ts'
-import type { ActivityType, ImportedLap, RunData } from './types.ts'
+import type { ActivityType, ImportedLap, LapRole, RunData } from './types.ts'
+
+/** Champ `intensity` d'un tour FIT (renseigné par un entraînement programmé) → rôle du tour. */
+const LAP_ROLES: Record<string, LapRole> = { warmup: 'echauffement', active: 'effort', interval: 'effort', rest: 'recup', recovery: 'recup', cooldown: 'retour' }
 
 const isZip = (b: Uint8Array) => b.length > 4 && b[0] === 0x50 && b[1] === 0x4b // « PK »
 
@@ -58,11 +61,13 @@ export async function parseFit(bytes: Uint8Array, opts: { localStartAt?: string 
     .map((r) => ({ t: Math.round((new Date(r.timestamp!).getTime() - startMs) / 1000), d: r.distance!, hr: r.heart_rate || undefined }))
   const hr = records.filter((r) => r.timestamp && r.heart_rate).map((r) => ({ t: Math.round((new Date(r.timestamp!).getTime() - startMs) / 1000), hr: r.heart_rate! }))
 
+  // Un tour sans distance compte s'il dure (récup sur place) ; les tours parasites de quelques secondes sont écartés.
   const laps: ImportedLap[] = (fit.laps ?? [])
-    .filter((l) => (l.total_distance ?? 0) > 0 && (l.total_timer_time ?? l.total_elapsed_time ?? 0) > 0)
-    .map((l) => {
-      const sec = Math.round(Number(l.total_timer_time ?? l.total_elapsed_time))
-      return { meters: Math.round(Number(l.total_distance)), seconds: sec, avgPaceSec: Math.round(paceOf(sec, Number(l.total_distance) / 1000)), avgHr: l.avg_heart_rate || undefined }
+    .map((l) => ({ l, sec: Math.round(Number(l.total_timer_time ?? l.total_elapsed_time ?? 0)), m: Math.round(Number(l.total_distance ?? 0)) }))
+    .filter(({ sec, m }) => m > 0 ? sec > 0 : sec >= 5)
+    .map(({ l, sec, m }) => {
+      const role = typeof l.intensity === 'string' ? LAP_ROLES[l.intensity] : undefined
+      return { meters: m, seconds: sec, avgPaceSec: m > 0 ? Math.round(paceOf(sec, m / 1000)) : 0, avgHr: l.avg_heart_rate || undefined, ...(role ? { role } : {}) }
     })
 
   return {

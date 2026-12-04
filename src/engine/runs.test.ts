@@ -1,8 +1,8 @@
-// Courses importées : rattachement, tours de travail, allure par km, FC par zones, pré-réponse, règles du bilan.
+// Courses importées : rattachement, fractionné, allure par km, FC par zones, pré-réponse, règles du bilan.
 import { describe, expect, it } from 'vitest'
 import { allSessions, findSession, runReviewRules } from './adapt'
 import { BASE_Q, P_MARATHON, P_MIXTE } from './fixtures'
-import { attachRun, detachRun, enduranceTooIntense, extraIdOf, intervalBlocks, manualRun, matchImportedRun, needsReview, parseDuration, plannedMeasures, preAnswer, resolveMaxHr, sleepScoreFromMinutes, splitsSummary, targetPaceOf, timeInZones, workLaps, zoneOf } from './runs'
+import { attachRun, detachRun, enduranceTooIntense, extraIdOf, manualRun, matchImportedRun, needsReview, parseDuration, plannedMeasures, preAnswer, resolveMaxHr, sleepScoreFromMinutes, splitsSummary, targetPaceOf, timeInZones, zoneOf } from './runs'
 import { generateProgram } from './program'
 import { newLibreProgram } from './libre'
 import type { ImportedRun, Program, Session } from './types'
@@ -189,30 +189,13 @@ const intervalSession = (): Session => ({
 const lap = (meters: number, pace: number) => ({ meters, seconds: Math.round((meters / 1000) * pace), avgPaceSec: pace })
 const lapsFor = (workPaces: number[]) => [lap(2000, 360), ...workPaces.flatMap((w) => [lap(400, w), lap(200, 420)]), lap(1500, 370)]
 
-describe('tours de travail', () => {
+describe('fractionné : pré-réponse du bilan', () => {
   const s = intervalSession()
-  it('détecte les tours rapides, pas la récup ni l\'échauffement', () => {
-    expect(intervalBlocks(s)).toHaveLength(1)
-    const wl = workLaps(lapsFor(Array(10).fill(238)), s)
-    expect(wl).toHaveLength(10)
-    expect(wl.every((w) => !w.slow)).toBe(true)
-    expect(wl[0].lap.meters).toBe(400)
-  })
-  it('marque les tours trop lents (> 5 % de la cible)', () => {
-    const wl = workLaps(lapsFor([238, 240, 262, 239, 241, 255, 240, 238, 239, 240]), s)
-    expect(wl.filter((w) => w.slow).map((w) => w.index)).toEqual([4, 10].map((_, i) => wl[[2, 5][i]].index))
-    expect(wl.filter((w) => w.slow)).toHaveLength(2)
-  })
-  it('pas d\'intervalles prévus ou pas de tours : rien', () => {
-    expect(workLaps(lapsFor([240]), { ...s, run: { ...s.run!, blocks: [{ label: 'EF', meters: 9000, paceSec: 330 }] } })).toEqual([])
-    expect(workLaps(undefined, s)).toEqual([])
-    expect(workLaps([lap(1000, 300)], s)).toEqual([])
-  })
-  it('pré-réponse « en partie respectée (2 tours sur 10 trop lents) »', () => {
+  it('« respectée à x % » avec le détail', () => {
     const r = run({ startAt: '2026-01-20T18:00:00', km: 9, laps: lapsFor([238, 240, 262, 239, 241, 255, 240, 238, 239, 240]) })
     const pre = preAnswer(r, s)!
     expect(pre.respected).toBe('partiel')
-    expect(pre.text).toBe("D'après ta montre : en partie respectée (2 tours sur 10 trop lents)")
+    expect(pre.text).toMatch(/^D'après ta montre : respectée à \d+ % \(10\/10 fractions, 8 dans l'allure/)
     expect(preAnswer(run({ startAt: '2026-01-20T18:00:00', km: 9, laps: lapsFor(Array(10).fill(239)) }), s)!.respected).toBe('oui')
     expect(preAnswer(run({ startAt: '2026-01-20T18:00:00', km: 5, laps: lapsFor([240, 240, 240, 240]) }), s)!.respected).toBe('non')
   })

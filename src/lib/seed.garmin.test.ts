@@ -27,7 +27,7 @@ describe('démo Garmin de Léa', () => {
     expect(db.health.filter((h) => h.clientId === lea.id).length).toBeGreaterThan(80)
     expect(db.health.filter((h) => h.clientId === lea.id).every((h) => !h.sleepPhases || h.sleepPhases.lightMin! > 0)).toBe(true)
   })
-  it('l\'EF déclenche « endurance trop intense » ; la longue « départ trop rapide » ; le fractionné a des tours de travail', async () => {
+  it('l\'EF déclenche « endurance trop intense » ; la longue « départ trop rapide » ; le fractionné est reconnu et comparé au plan', async () => {
     const { db, runs, adapt } = await seeded()
     const lea = db.profiles.find((p) => p.email === 'lea@demo.mind')!
     const prog = db.programs.find((p) => p.clientId === lea.id)!
@@ -38,9 +38,11 @@ describe('démo Garmin de Léa', () => {
     const longue = sess('ir-garmin-seed-longue')
     expect(runs.splitsSummary(byId('ir-garmin-seed-longue').splits, runs.targetPaceOf(longue))).toMatch(/^Départ trop rapide/)
     const frac = sess('ir-garmin-seed-fractionne')
-    const wl = runs.workLaps(byId('ir-garmin-seed-fractionne').laps, frac)
-    expect(wl.length).toBeGreaterThanOrEqual(4)
-    expect(wl.some((w) => w.slow)).toBe(true)
+    const ia = runs.analyzeIntervals(byId('ir-garmin-seed-fractionne').laps, frac)!
+    expect(ia.reps.length).toBeGreaterThanOrEqual(4)
+    expect(ia.warmup).toBeDefined()
+    expect(ia.cooldown).toBeDefined()
+    expect(ia.plan!.reps.some((r) => r.inPace === false)).toBe(true)
     expect(runs.preAnswer(byId('ir-garmin-seed-fractionne'), frac)!.respected).toBe('partiel')
   })
 })

@@ -4,12 +4,13 @@
 import { allSessions, findSession } from './adapt'
 import { withExtraSession } from './libre'
 import { isQuality } from './running'
-import type { HealthDay, HrPoint, ImportedLap, ImportedRun, ImportedSplit, Program, RunBlock, RunReason, RunRespect, Session } from './types'
+import { analyzeIntervals, intervalBlocks, respectOfScore } from './intervals'
+import type { HealthDay, HrPoint, ImportedRun, ImportedSplit, Program, RunBlock, RunReason, RunRespect, Session } from './types'
 import { addDays, ageFrom, diffDays, fmtPace, mondayOf } from './utils'
 import { isRunType } from '../../shared/garmin/types.ts'
 import { runIdOf } from '../../shared/garmin/analysis.ts'
 
-export { isRunType, runIdOf }
+export { analyzeIntervals, intervalBlocks, isRunType, runIdOf }
 
 // ------------------------------------------------------------------ bilan : réponses
 
@@ -177,23 +178,7 @@ export function parseDuration(str: string): number | undefined {
   return s > 0 ? Math.round(s) : undefined
 }
 
-// ------------------------------------------------------------------ tours de travail
-
-export interface WorkLap { index: number; lap: ImportedLap; targetPaceSec: number; slow: boolean }
-
-/** Séance à intervalles : un bloc répété (ex. 10 × 400 m). */
-export const intervalBlocks = (s: Session): RunBlock[] => (s.run?.blocks ?? []).filter((b) => (b.reps ?? 1) > 1 && b.paceSec)
-
-/** Tours de travail : plus rapides que la récupération, face à l'allure cible. `slow` = plus de 5 % plus lent que la cible. */
-export function workLaps(laps: ImportedLap[] | undefined, s: Session): WorkLap[] {
-  const blocks = intervalBlocks(s)
-  if (!laps || laps.length < 3 || !blocks.length) return []
-  const target = Math.min(...blocks.map((b) => b.paceSec!))
-  const slowest = Math.max(...laps.map((l) => l.avgPaceSec)), fastest = Math.min(...laps.map((l) => l.avgPaceSec))
-  const threshold = Math.min(target * 1.15, (slowest + fastest) / 2) // en dessous = effort, au-dessus = récupération / échauffement
-  return laps.map((lap, index) => ({ lap, index, targetPaceSec: target, slow: lap.avgPaceSec > target * 1.05 }))
-    .filter((w) => w.lap.avgPaceSec <= threshold)
-}
+// ------------------------------------------------------------------ fractionné : voir ./intervals
 
 // ------------------------------------------------------------------ allure par km
 
@@ -272,33 +257,23 @@ export interface PreAnswer { respected: RunRespect; text: string }
 
 /** Ce que MIND déduit de la montre, en suggestion : le client garde toujours le dernier mot. */
 export function preAnswer(run: ImportedRun, s: Session, maxHr?: number): PreAnswer | undefined {
-  const plan = plannedKm(s)
+  const planKm = plannedKm(s)
   const target = targetPaceOf(s)
-  const wl = workLaps(run.laps, s)
-  const planned = intervalBlocks(s).reduce((a, b) => a + (b.reps ?? 1), 0)
-  if (wl.length && planned) {
-    const slow = wl.filter((w) => w.slow).length
-    const missing = Math.max(0, planned - wl.length)
-    if (wl.length < planned * 0.7) return { respected: 'non', text: `D'après ta montre : pas respectée (${wl.length} tours de travail sur ${planned})` }
-    if (slow || missing) {
-      const bits = [slow ? `${slow} tour${slow > 1 ? 's' : ''} sur ${wl.length} trop lent${slow > 1 ? 's' : ''}` : '', missing ? `${missing} tour${missing > 1 ? 's' : ''} en moins` : ''].filter(Boolean)
-      return { respected: 'partiel', text: `D'après ta montre : en partie respectée (${bits.join(', ')})` }
-    }
-    return { respected: 'oui', text: 'D\'après ta montre : respectée (tous les tours dans l\'allure)' }
-  }
+  const plan = analyzeIntervals(run.laps, s)?.plan
+  if (plan) return { respected: respectOfScore(plan.score), text: `D'après ta montre : respectée à ${plan.score} % (${plan.details.join(', ')})` }
   const intense = maxHr ? enduranceTooIntense(run, s, maxHr) : undefined
-  if (plan > 0) {
-    const ratio = run.km / plan
-    if (ratio < 0.6) return { respected: 'non', text: `D'après ta montre : pas respectée (${run.km.toFixed(1).replace('.', ',')} km sur ${plan.toFixed(1).replace('.', ',')} prévus)` }
-    if (ratio < 0.9) return { respected: 'partiel', text: `D'après ta montre : en partie respectée (${run.km.toFixed(1).replace('.', ',')} km sur ${plan.toFixed(1).replace('.', ',')} prévus)` }
+  if (planKm > 0) {
+    const ratio = run.km / planKm
+    if (ratio < 0.6) return { respected: 'non', text: `D'après ta montre : pas respectée (${run.km.toFixed(1).replace('.', ',')} km sur ${planKm.toFixed(1).replace('.', ',')} prévus)` }
+    if (ratio < 0.9) return { respected: 'partiel', text: `D'après ta montre : en partie respectée (${run.km.toFixed(1).replace('.', ',')} km sur ${planKm.toFixed(1).replace('.', ',')} prévus)` }
   }
   if (intense) return { respected: 'partiel', text: `D'après ta montre : en partie respectée (endurance trop intense : ${intense.pct} % du temps au-dessus de Z2)` }
-  if (target && plan > 0 && run.avgPaceSec > target * 1.08) return { respected: 'partiel', text: `D'après ta montre : en partie respectée (allure ${Math.round(run.avgPaceSec - target)} s/km plus lente que prévu)` }
+  if (target && planKm > 0 && run.avgPaceSec > target * 1.08) return { respected: 'partiel', text: `D'après ta montre : en partie respectée (allure ${Math.round(run.avgPaceSec - target)} s/km plus lente que prévu)` }
   if (target && s.kind === 'longue') {
     const sum = splitsSummary(run.splits, target)
     if (sum && /^(Départ|Fin)/.test(sum)) return { respected: 'partiel', text: `D'après ta montre : en partie respectée (${sum.charAt(0).toLowerCase()}${sum.slice(1)})` }
   }
-  return plan > 0 || target ? { respected: 'oui', text: 'D\'après ta montre : respectée' } : undefined
+  return planKm > 0 || target ? { respected: 'oui', text: 'D\'après ta montre : respectée' } : undefined
 }
 
 // ------------------------------------------------------------------ santé du jour

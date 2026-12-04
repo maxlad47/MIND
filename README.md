@@ -105,7 +105,7 @@ Une course peut arriver de trois façons, et suit toujours **le même chemin** :
 
 ```
 shared/garmin/   types, lecture .fit/.zip (fit-file-parser + fflate), chiffrement AES-GCM, adaptateur Garmin, handlers (liaison, synchro, rappels), Starter, filtre « pas d'IA »
-src/engine/runs.ts   rattachement (même jour → veille/lendemain ±30 % → sortie en plus), tours de travail, allure par km, zones de FC, pré-réponse
+src/engine/runs.ts   rattachement (même jour → veille/lendemain ±30 % → sortie en plus), fractionné (src/engine/intervals.ts), allure par km, zones de FC, pré-réponse
 src/engine/adapt.ts  règles du bilan (toujours proposées) : « trop difficile » ×2 en 14 j, motivation ×3 en 21 j, RPE ≤ 3 ×2
 src/ui/runs.tsx, runcharts.tsx, watch.tsx   rapport de séance, bilan, import .FIT, Profil → Montre
 supabase/functions/garmin-*   fonctions ; supabase/garmin.sql   tables `integrations` (chiffrée, sans accès API) et `garmin_access`, tâche planifiée

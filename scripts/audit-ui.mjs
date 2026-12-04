@@ -128,7 +128,7 @@ await goto('/app/today'); await check('Garmin : Aujourd\'hui (À compléter, pas
 await goto('/session/' + byRun('ir-garmin-seed-fractionne').id + '?bilan=1'); await check('Garmin : bilan après séance (pré-réponse)')
 await page.getByRole('radio', { name: 'En partie' }).click(); await page.getByRole('button', { name: 'Douleur ou gêne' }).click(); await check('Garmin : bilan avec raisons et zone de douleur')
 await page.keyboard.press('Escape'); await page.waitForTimeout(400)
-await goto('/session/' + byRun('ir-garmin-seed-fractionne').id); await check('Garmin : fractionné (tours de travail)')
+await goto('/session/' + byRun('ir-garmin-seed-fractionne').id); await check('Garmin : fractionné reconnu')
 await goto('/session/' + byRun('ir-garmin-seed-ef').id); await check('Garmin : EF (allure par km, FC, zones, alerte)')
 await goto('/session/' + byRun('ir-garmin-seed-longue').id); await check('Garmin : sortie longue (départ trop rapide)')
 await page.getByText('Ce n\'est pas cette séance ?').click(); await check('Garmin : correction du rattachement')

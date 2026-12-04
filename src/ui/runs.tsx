@@ -4,8 +4,9 @@ import { useNavigate } from 'react-router-dom'
 import { allSessions } from '@/engine/adapt'
 import {
   enduranceTooIntense, needsReview, plannedKm, preAnswer, reasonLabel, resolveMaxHr, RESPECT_LABEL, RPE_ANCHORS, RUN_REASONS, splitsSummary,
-  targetPaceOf, timeInZones, workLaps, ZONE_LABELS, type MaxHr, type ZoneTime,
+  targetPaceOf, timeInZones, ZONE_LABELS, type MaxHr, type ZoneTime,
 } from '@/engine/runs'
+import { analyzeIntervals, fmtDistance, fmtRec, respectOfScore, roundDistance, type IntervalAnalysis, type Phase } from '@/engine/intervals'
 import { ZONES, type ImportedRun, type Program, type RunReason, type RunRespect, type Session, type Zone } from '@/engine/types'
 import { addDays, fmtKm, fmtPace, fmtTime, mondayOf, todayISO } from '@/engine/utils'
 import {
@@ -57,13 +58,77 @@ function Block({ title, children, right }: { title: string; children: ReactNode;
   return <Card className="p-4"><div className="flex items-center justify-between mb-2.5"><div className="font-bold text-[17px]">{title}</div>{right}</div>{children}</Card>
 }
 
-/** Prévu / réalisé, tours de travail, allure par km, fréquence cardiaque. Jamais de graphique vide : sans données détaillées, seulement les moyennes. */
+const RESPECT_COLOR = { oui: '#30D158', partiel: '#FF9F0A', non: '#FF453A' } as const
+const paceText = (p: Phase) => (p.paceSec > 0 ? `${fmtPace(p.paceSec)} /km` : 'sur place')
+
+/** Échauffement ou retour au calme : une ligne. */
+const PhaseLine = ({ title, p }: { title: string; p: Phase }) => (
+  <div className="flex items-center gap-3 py-2 border-t border-sep first:border-t-0 text-[14.5px]">
+    <span className="flex-1 font-semibold">{title}</span>
+    <span className="num">{fmtKm(p.meters / 1000)} km</span>
+    <span className="num text-muted w-[52px] text-right">{fmtTime(p.seconds)}</span>
+    <span className="num font-semibold w-[78px] text-right">{paceText(p)}</span>
+  </div>
+)
+
+/** Fractionné reconnu : nom, score face au plan, échauffement, chaque fraction et sa récup, retour au calme, synthèse. */
+export function IntervalCard({ a }: { a: IntervalAnalysis }) {
+  const plan = a.plan
+  const hasHr = a.reps.some((r) => r.avgHr)
+  // une seule allure cible pour toutes les fractions : rappelée sous la moyenne ; sinon chaque fraction a son repère
+  const targets = [...new Set((plan?.reps ?? []).map((r) => r.planned.paceSec).filter((x): x is number => !!x))]
+  const target = targets.length === 1 ? targets[0] : undefined
+  return (
+    <Block title="Fractionné" right={plan
+      ? <Chip color={RESPECT_COLOR[respectOfScore(plan.score)]}>Respectée à {plan.score}&nbsp;%</Chip>
+      : <span className="text-[12px] text-muted">{a.source === 'montre' ? 'd\'après ton entraînement' : 'détecté par MIND'}</span>}>
+      <div className="font-extrabold text-[18px] leading-tight">{a.label}{a.recLabel ? <span className="text-muted font-semibold text-[15px]"> · {a.recLabel}</span> : null}</div>
+      {plan && <div className="text-[13.5px] text-muted mt-1 leading-snug">{plan.details.join(' · ')}</div>}
+      <div className="flex flex-col mt-3">
+        {a.warmup && <PhaseLine title="Échauffement" p={a.warmup} />}
+        {a.reps.map((r, i) => {
+          const c = plan?.byRep[i]
+          const off = c?.inPace === false
+          const rec = a.recoveries[i]
+          return (
+            <div key={i} className="border-t border-sep first:border-t-0">
+              <div className="flex items-center gap-3 py-2">
+                <span className="w-6 text-[13px] text-muted num font-semibold">{i + 1}</span>
+                <span className="flex-1 text-[15px] num">{fmtDistance(roundDistance(r.meters))}</span>
+                {hasHr && <span className="text-[12.5px] text-muted num">{r.avgHr ? `${r.avgHr} bpm` : ''}</span>}
+                <span className="text-[13px] text-muted num w-[44px] text-right">{fmtTime(r.seconds)}</span>
+                <span className="text-[15px] font-bold num w-[44px] text-right" style={{ color: off ? '#FF9F0A' : 'var(--text)' }}>{r.paceSec > 0 ? fmtPace(r.paceSec) : '—'}</span>
+                {c?.planned.paceSec !== undefined && c.inPace !== undefined
+                  ? <span title={`cible ${fmtPace(c.planned.paceSec)}`} style={{ color: off ? '#FF9F0A' : '#30D158' }}><Icon name={off ? 'alert' : 'check'} size={17} strokeWidth={2.6} /></span>
+                  : null}
+              </div>
+              {(rec || (!target && c?.planned.paceSec)) && (
+                <div className="text-[12.5px] text-muted pl-9 -mt-1 pb-1.5 num">
+                  {!target && c?.planned.paceSec ? <>cible {fmtPace(c.planned.paceSec)}{rec ? ' · ' : ''}</> : null}
+                  {rec && <>récup {fmtRec(rec.seconds)}{rec.meters >= 50 ? ` · ${fmtDistance(Math.round(rec.meters / 10) * 10)}` : ' sur place'}{plan?.recPlanned[i] ? ` (prévu ${fmtRec(plan.recPlanned[i]!)})` : ''}</>}
+                </div>
+              )}
+            </div>
+          )
+        })}
+        {a.cooldown && <PhaseLine title="Retour au calme" p={a.cooldown} />}
+      </div>
+      <div className="mt-2.5 text-[14.5px] leading-snug">
+        <b>Moyenne des fractions : {fmtPace(a.avgPaceSec)} /km</b>
+        {target ? <span className="text-muted"> · cible {fmtPace(target)}&nbsp;±3&nbsp;%</span> : null}
+        <div className="font-semibold mt-0.5">{a.summary}</div>
+      </div>
+    </Block>
+  )
+}
+
+/** Prévu / réalisé, fractionné, allure par km, fréquence cardiaque. Jamais de graphique vide : sans données détaillées, seulement les moyennes. */
 export function RunReport({ run, session, maxHr }: { run: ImportedRun; session: Session; maxHr: MaxHr }) {
   const plan = plannedKm(session)
   const planSec = session.run?.estMinutes ? session.run.estMinutes * 60 : 0
   const planPace = plan && planSec ? planSec / plan : targetPaceOf(session)
   const target = targetPaceOf(session)
-  const wl = workLaps(run.laps, session)
+  const ia = analyzeIntervals(run.laps, session)
   const hasSplits = (run.splits?.length ?? 0) >= 2
   const summary = hasSplits ? splitsSummary(run.splits, target) : undefined
   const z = run.hrSeries && run.hrSeries.length >= 6 ? timeInZones(run.hrSeries, maxHr.value) : undefined
@@ -84,21 +149,7 @@ export function RunReport({ run, session, maxHr }: { run: ImportedRun; session: 
         )}
       </Block>
 
-      {wl.length > 0 && (
-        <Block title="Tours de travail" right={<span className="text-[13px] text-muted num">{wl.filter((w) => !w.slow).length}/{wl.length} dans l'allure</span>}>
-          <div className="flex flex-col">
-            {wl.map((w, i) => (
-              <div key={w.index} className="flex items-center gap-3 py-2 border-t border-sep first:border-t-0">
-                <span className="w-6 text-[13px] text-muted num font-semibold">{i + 1}</span>
-                <span className="flex-1 text-[15px] num">{w.lap.meters} m</span>
-                <span className="text-[15px] font-bold num" style={{ color: w.slow ? '#FF9F0A' : 'var(--text)' }}>{fmtPace(w.lap.avgPaceSec)}</span>
-                <span className="text-[12px] text-muted num w-[64px] text-right">cible {fmtPace(w.targetPaceSec)}</span>
-                <span style={{ color: w.slow ? '#FF9F0A' : '#30D158' }}><Icon name={w.slow ? 'alert' : 'check'} size={17} strokeWidth={2.6} /></span>
-              </div>
-            ))}
-          </div>
-        </Block>
-      )}
+      {ia && <IntervalCard a={ia} />}
 
       {hasSplits && (
         <Block title="Allure par km">

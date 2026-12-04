@@ -6,7 +6,10 @@ export type ActivityType = RunActivityType | 'velo' | 'marche' | 'muscu' | 'autr
 export const RUN_TYPES: RunActivityType[] = ['route', 'tapis', 'trail', 'piste']
 export const isRunType = (t: ActivityType | undefined): t is RunActivityType => !!t && (RUN_TYPES as string[]).includes(t)
 
-export interface ImportedLap { meters: number; seconds: number; avgPaceSec: number; avgHr?: number }
+/** Rôle d'un tour écrit par la montre quand la séance a été programmée dans Garmin (échauffement, effort, récup, retour au calme). */
+export type LapRole = 'echauffement' | 'effort' | 'recup' | 'retour'
+/** `meters` peut être 0 (récup sur place) : `avgPaceSec` vaut alors 0. */
+export interface ImportedLap { meters: number; seconds: number; avgPaceSec: number; avgHr?: number; role?: LapRole }
 /** `km` = longueur du tronçon (1 pour un km entier, moins pour le dernier km partiel). */
 export interface ImportedSplit { km: number; seconds: number; avgPaceSec: number; avgHr?: number }
 /** `t` = secondes depuis le départ. */

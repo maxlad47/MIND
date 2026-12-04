@@ -1,7 +1,7 @@
 // Types du moteur MIND — TypeScript pur, aucune dépendance UI.
 
 export type {
-  ActivityType, GarminLink, GarminSettings, HealthDay, HrPoint, ImportedLap, ImportedRun, ImportedSplit, ImportSource, ImportStatus, RunActivityType, RunData,
+  ActivityType, GarminLink, GarminSettings, HealthDay, HrPoint, ImportedLap, ImportedRun, LapRole, ImportedSplit, ImportSource, ImportStatus, RunActivityType, RunData,
 } from '../../shared/garmin/types.ts'
 export type { ModuleSettings, WeightEntry } from '../../shared/poids.ts'
 
