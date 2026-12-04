@@ -48,11 +48,21 @@ Le bouton « Réinitialiser les données de démo » (Profil) remet tout à zér
 ## 3. Les tests du moteur
 
 ```bash
-npm test           # moteur (bibliothèque, allures, 5 profils types, adaptations), mode libre, formats, renfo, minuteur, store, synchronisation
+npm test           # moteur (bibliothèque, allures, 5 profils types, adaptations), mode libre (dont course libre), formats, renfo, minuteur, store, synchronisation
 npm run typecheck  # vérification TypeScript
 ```
 
-Profils testés : débutant hypertrophie 3×/sem · intermédiaire force 4×/sem avec douleur à l'épaule · marathon dans 16 semaines (4 sorties, 3:45) · 10 km dans 5 semaines (préparation trop courte) · mixte 3 muscu + 2 course, priorité course.
+Profils testés : débutant hypertrophie 3×/sem · intermédiaire force 4×/sem avec douleur à l'épaule · marathon dans 16 semaines (4 sorties, 3:45) · 10 km dans 5 semaines (préparation trop courte) · mixte 3 muscu + 2 course, priorité course · 5 km daté · 10 km sans date (course test) · garder la forme.
+
+### Objectif de course
+
+« Qu'est-ce que tu prépares ? » : **5 km, 10 km, semi, marathon** ou **Garder la forme**. La date de course est facultative (« As-tu déjà une date ? ») :
+
+- **avec une date** : le plan se cale dessus (phases Base → Affûtage, jour de course) ;
+- **distance sans date** : plan de la durée idéale (`PREP[distance].idealMax`, ex. 10 semaines pour un 10 km), terminé par une **course test en solo** le jour de la sortie longue ; `Program.raceDate` reste vide ;
+- **Garder la forme** (`run.forme`) : cycle de 8 semaines sans course ni affûtage, phase `Base`, volume stable autour du volume actuel, une semaine allégée toutes les 4, **une seule séance rythmée** qui alterne fartlek, côtes et seuil. Les étapes « objectif chrono » et « volume au pic » sont sautées.
+
+Un plan sans course datée repart pour un nouveau cycle : bouton « Générer le cycle suivant » (programme MIND), automatiquement en mode libre avec plan de course MIND (`syncFree`).
 
 ## 4. Comment ça marche
 
@@ -77,9 +87,12 @@ Au premier écran du formulaire, le client choisit entre « MIND me crée mon pr
 - **Séances modèles** (Push, Pull, Legs…) : exercices ordonnés par glisser-déposer, séries, reps min–max, repos, poids de départ et note facultatifs. Exercices perso possibles (ids `custom:…`, suivis comme les autres, sans alternatives automatiques).
 - **Planning** : *jours fixes* (un modèle par jour) ou *à la suite* (jours cochés + ordre des modèles, MIND enchaîne A → B → C → A…). En rotation, une séance manquée ne consomme pas son tour.
 - Les séances sont de vraies `Session` dans `Program.weeks` (phase `Musculation`), sur une **fenêtre glissante** de 4 semaines prolongée à chaque ouverture (`runDailyJobs`). Modifier un modèle ou le planning ne met à jour que les séances futures prévues sans aucune série saisie.
-- **Fin de séance** : si la séance diffère de son modèle, MIND propose de garder les changements. **Séance en plus** (bouton sur Aujourd'hui) : n'avance pas la rotation. Sortie de course libre : km, temps, ressenti.
+- **Course libre** (« Mes séances » → partie Course) : séances de course modèles (`SessionTemplate` avec `sport: 'course'` et `run`) de type EF, sortie longue, fractionné / VMA, seuil, tempo, fartlek, côtes ou récup. Le type préremplit la séance (ex. 10 × 400 m récup 60 s), tout reste modifiable : échauffement, **blocs** (répétitions, distance ou durée, allure de référence ou perso, récup et type de récup), retour au calme, note. Ex. « 10 × 400 m », « 10 km tous les samedis ».
+- **Planning de course** (`libre.runPlanning`) : indépendant de celui de la muscu, *jours fixes* ou *à la suite* (« 2 fois par semaine : fractionné → EF »). Les deux plannings s'affichent dans **le même agenda** (muscu et course possibles le même jour). Supprimer une sortie de l'agenda ne bloque que la course ce jour-là (`runRemoved`).
+- **Allures de la course libre** (carte « Mes allures ») : **celles de la montre en priorité** (`vmaFromWatch` : meilleure sortie d'au moins 3 km des 120 derniers jours, ramenée au 10 km par Riegel puis à la VMA), sinon la VMA saisie (`manualVma`), sinon une valeur par défaut. Les séances futures sont recalculées à chaque synchronisation. Les fractionnés perso sont comparés aux tours de la montre comme ceux du plan MIND.
+- **Fin de séance** : si la séance diffère de son modèle, MIND propose de garder les changements. **Séance en plus** (bouton sur Aujourd'hui) : n'avance pas la rotation ; un modèle de muscu ou de course, une séance vide, ou une sortie de course libre (km, temps, ressenti).
 - **Suggestions de charge** (Profil, désactivées par défaut) : double progression du moteur (`nextLoad`, `src/engine/adapt.ts`).
-- **Mixer les deux** : *muscu libre + course MIND* (dans le formulaire libre, « Un plan de course avec MIND ? ») : le plan de course est généré et adapté par MIND (séances clés manquées déplacées, VMA, allègement sur douleur), dans les mêmes semaines que le carnet ; la muscu libre n'est jamais touchée. *Muscu MIND + course libre* : bouton « Sortie libre » sur Aujourd'hui (km, temps, ressenti).
+- **Course : plan MIND ou séances perso, l'un ou l'autre** (dans le formulaire libre, « Et la course ? ») : *mes propres séances* (course libre ci-dessus), ou *un plan de course MIND* généré et adapté par MIND (séances clés manquées déplacées, VMA, allègement sur douleur), dans les mêmes semaines que le carnet ; la muscu libre n'est jamais touchée. Avec le plan MIND, les séances de course perso ne sont pas planifiées (seule une « Séance en plus » ponctuelle reste possible). *Muscu MIND + course libre* : bouton « Sortie libre » sur Aujourd'hui (km, temps, ressenti).
 - Aucun décalage automatique, aucune semaine allégée, aucun remplacement d'exercice. Restent actifs : alertes douleur / « décroche » / commentaires, et un bilan du dimanche sans suggestion de structure.
 - **Passer d'un mode à l'autre** (Profil, ou fiche client côté coach) : l'ancien programme est archivé, l'historique (`lastPerformance`, Progrès) est conservé.
 - **Données** : tout vit dans l'enregistrement `Program` (`mode`, `libre`), donc synchronisé avec le coach comme le reste ; aucune migration SQL. Code : `src/engine/libre.ts` (pur), écrans `src/ui/free.tsx`.
