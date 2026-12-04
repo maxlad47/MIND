@@ -7,7 +7,14 @@ import { MAX_LONG_RUN_KM, MAX_RUN_VOLUME_JUMP } from './guardrails'
 import { clamp, fmtPace, fmtTime, round, uid } from './utils'
 
 export const DIST_KM: Record<RaceDistance | RecentDistance, number> = { '5k': 5, '10k': 10, semi: 21.0975, marathon: 42.195 }
-export const DIST_LABEL: Record<RaceDistance, string> = { '10k': '10 km', semi: 'Semi-marathon', marathon: 'Marathon' }
+export const DIST_LABEL: Record<RaceDistance, string> = { '5k': '5 km', '10k': '10 km', semi: 'Semi-marathon', marathon: 'Marathon' }
+
+/** Ce que prépare le client : la distance, ou « Garder la forme ». */
+export function runGoalLabel(r: Pick<Questionnaire['run'], 'distance' | 'forme'>): string {
+  return r.forme ? 'Garder la forme' : DIST_LABEL[r.distance]
+}
+/** Vrai quand le plan vise une course datée (ni « Garder la forme », ni distance sans date). */
+export const hasRaceDate = (r: Pick<Questionnaire['run'], 'forme' | 'raceDate'>): boolean => !r.forme && !!r.raceDate
 
 // ------------------------------------------------------------------ allures
 
@@ -30,6 +37,11 @@ export function paceAt(vma: number, pct: number): number {
   return 3600 / (vma * pct)
 }
 
+/** Allure de course pour une distance (allure 5 km : ≈ 95 % de la VMA pour les anciens programmes qui ne l'ont pas). */
+export function racePace(p: Paces, d: RaceDistance): number {
+  return d === '5k' ? (p.cinq ?? paceAt(p.vma, 0.95)) : d === '10k' ? p.dix : d === 'semi' ? p.semi : p.marathon
+}
+
 export function computePaces(vma: number, source: Paces['source']): Paces {
   return {
     vma, source,
@@ -39,6 +51,7 @@ export function computePaces(vma: number, source: Paces['source']): Paces {
     semi: paceAt(vma, 0.85),
     seuil: paceAt(vma, 0.865),
     dix: paceAt(vma, 0.9),
+    cinq: paceAt(vma, 0.95),
     vmaPace: paceAt(vma, 1),
   }
 }
@@ -85,12 +98,14 @@ export function predictRaceSeconds(vma: number, distance: RaceDistance): number 
 // ------------------------------------------------------------------ préparation
 
 export const PREP: Record<RaceDistance, { min: number; idealMin: number; idealMax: number }> = {
+  '5k': { min: 4, idealMin: 6, idealMax: 8 },
   '10k': { min: 6, idealMin: 8, idealMax: 10 },
   semi: { min: 8, idealMin: 10, idealMax: 12 },
   marathon: { min: 12, idealMin: 16, idealMax: 18 },
 }
 
 const TAPER: Record<RaceDistance, (n: number) => number> = {
+  '5k': () => 1,
   '10k': () => 1,
   semi: (n) => (n >= 10 ? 2 : 1),
   marathon: (n) => (n >= 14 ? 3 : 2),
@@ -214,13 +229,14 @@ export function prepWarnings(q: Questionnaire['run'], weeks: number, paces: Pace
 // ------------------------------------------------------------------ volumes
 
 const PEAK_KM: Record<RaceDistance, Record<Level, number>> = {
+  '5k': { debutant: 25, intermediaire: 35, avance: 48 },
   '10k': { debutant: 30, intermediaire: 40, avance: 55 },
   semi: { debutant: 38, intermediaire: 50, avance: 65 },
   marathon: { debutant: 50, intermediaire: 62, avance: 80 },
 }
 const FREQ_FACTOR: Record<number, number> = { 2: 0.6, 3: 0.8, 4: 1, 5: 1.1, 6: 1.2 }
 const TAPER_FACTORS: Record<RaceDistance, number[]> = {
-  '10k': [0.7], semi: [0.75, 0.55], marathon: [0.75, 0.6, 0.4],
+  '5k': [0.75], '10k': [0.7], semi: [0.75, 0.55], marathon: [0.75, 0.6, 0.4],
 }
 
 export interface WeekVolume { week: number; phase: Phase; light: boolean; km: number; longKm: number }
@@ -231,7 +247,7 @@ export function peakKm(distance: RaceDistance, level: Level, sessions: number, p
 
 export function longRunCap(distance: RaceDistance, level: Level, efPace: number): number {
   const byDist = level === 'debutant' && distance !== 'marathon'
-    ? Math.min(MAX_LONG_RUN_KM[distance], distance === '10k' ? 14 : 18)
+    ? Math.min(MAX_LONG_RUN_KM[distance], distance === '5k' ? 12 : distance === '10k' ? 14 : 18)
     : level === 'debutant' ? 30 : MAX_LONG_RUN_KM[distance]
   const byTime = (180 * 60) / efPace // jamais plus de ~3 h
   return Math.min(byDist, byTime)
@@ -331,7 +347,7 @@ export function weeklyVolumes(
     const km = Math.min(outlook.target, outlook.from * Math.pow(outlook.rate, loadedCount))
     // part de la sortie longue dans la semaine : modeste au début, elle grandit avec la préparation (4 sorties et +)
     const prog = outlook.loadedWeeks > 1 ? Math.min(1, loadedCount / (outlook.loadedWeeks - 1)) : 1
-    const [lo, hi] = q.distance === 'marathon' ? [0.4, 0.5] : q.distance === 'semi' ? [0.38, 0.46] : [0.36, 0.42]
+    const [lo, hi] = q.distance === 'marathon' ? [0.4, 0.5] : q.distance === 'semi' ? [0.38, 0.46] : q.distance === '5k' ? [0.32, 0.38] : [0.36, 0.42]
     const maxRatio = runSessions >= 4 ? lo + (hi - lo) * prog : Math.max(share + 0.08, hi)
     const idealLong = Math.min(cap, lastLong + 2)
     const longKm = Math.min(idealLong, km * maxRatio, cap)
@@ -449,19 +465,19 @@ function qualityPlan(kind: RunKind, c: QualityCtx, totalKm: number): RunPlan {
     blocks = [{ label: `${reps} × ${repM} m`, meters: repM, reps, paceSec: pace, recSec: recFor(repM), recLabel: 'trot' }]
     kmBody = (reps * repM) / 1000
   } else if (kind === 'seuil') {
-    const total = clamp(14 + c.idx * 2.5, 14, c.distance === '10k' ? 28 : 36) * ctrl // minutes au seuil
+    const total = clamp(14 + c.idx * 2.5, 14, c.distance === '5k' ? 24 : c.distance === '10k' ? 28 : 36) * ctrl // minutes au seuil
     const nb = total <= 20 ? 2 : total <= 30 ? 3 : 4
     const each = Math.round(total / nb)
     blocks = [{ label: `${nb} × ${each} min`, seconds: each * 60, reps: nb, paceSec: p.seuil, recSec: 120, recLabel: 'trot' }]
     kmBody = ((each * 60 * nb) / p.seuil)
   } else if (kind === 'specifique') {
-    const target = c.distance === '10k' ? p.dix : c.distance === 'semi' ? p.semi : p.marathon
-    const shareKm = c.distance === '10k' ? 0.2 : c.distance === 'semi' ? 0.28 : 0.32
-    const capKm = c.distance === '10k' ? 7 : c.distance === 'semi' ? 12 : 16
-    const body = clamp(totalKm * shareKm * (1 + c.idx * 0.08), 3, capKm) * ctrl
-    const rep = c.distance === '10k' ? 1000 : c.distance === 'semi' ? 2000 : 3000
+    const target = racePace(p, c.distance)
+    const shareKm = c.distance === '5k' ? 0.16 : c.distance === '10k' ? 0.2 : c.distance === 'semi' ? 0.28 : 0.32
+    const capKm = c.distance === '5k' ? 5 : c.distance === '10k' ? 7 : c.distance === 'semi' ? 12 : 16
+    const body = clamp(totalKm * shareKm * (1 + c.idx * 0.08), c.distance === '5k' ? 2.4 : 3, capKm) * ctrl
+    const rep = c.distance === '5k' ? 600 : c.distance === '10k' ? 1000 : c.distance === 'semi' ? 2000 : 3000
     const reps = Math.max(2, Math.round((body * 1000) / rep))
-    blocks = [{ label: `${reps} × ${rep / 1000} km`, meters: rep, reps, paceSec: target, recSec: 90, recLabel: 'trot' }]
+    blocks = [{ label: rep < 1000 ? `${reps} × ${rep} m` : `${reps} × ${rep / 1000} km`, meters: rep, reps, paceSec: target, recSec: rep < 1000 ? 75 : 90, recLabel: 'trot' }]
     kmBody = (reps * rep) / 1000
   } else if (kind === 'cotes') {
     const reps = clamp(6 + c.idx, 6, 12)
@@ -479,14 +495,14 @@ function qualityPlan(kind: RunKind, c: QualityCtx, totalKm: number): RunPlan {
   const label = () =>
     kind === 'vma' ? `${b0.reps} × ${b0.meters} m`
       : kind === 'seuil' ? `${b0.reps} × ${Math.round(b0.seconds! / 60)} min`
-        : kind === 'specifique' ? `${b0.reps} × ${String(b0.meters! / 1000).replace('.', ',')} km`
+        : kind === 'specifique' ? (b0.meters! < 1000 ? `${b0.reps} × ${b0.meters} m` : `${b0.reps} × ${String(b0.meters! / 1000).replace('.', ',')} km`)
           : kind === 'cotes' ? `${b0.reps} × 30 s en côte` : `${b0.reps} × 1 min rapide / 1 min lent`
   // la séance doit tenir dans la durée max : d'abord moins de répétitions, puis des blocs plus courts
   let g = 0
   while (planMinutes(warm, blocks, cool) > c.maxMinutes && g++ < 60) {
     if ((b0.reps ?? 1) > 3) b0.reps = b0.reps! - 1
     else if (kind === 'seuil' && b0.seconds! > 300) b0.seconds = b0.seconds! - 60
-    else if ((kind === 'vma' || kind === 'specifique') && b0.meters! > 400) b0.meters = b0.meters! - (kind === 'vma' ? 200 : 500)
+    else if ((kind === 'vma' || kind === 'specifique') && b0.meters! > 400) b0.meters = b0.meters! - (kind === 'vma' || b0.meters! < 1000 ? 200 : 500)
     else if ((b0.reps ?? 1) > 2) b0.reps = b0.reps! - 1
     else break
   }
@@ -503,7 +519,9 @@ function qualityPlan(kind: RunKind, c: QualityCtx, totalKm: number): RunPlan {
   }
 }
 
-function qualityKindsFor(phase: Phase, slot: 1 | 2, level: Level, weekInPhase: number): RunKind {
+function qualityKindsFor(phase: Phase, slot: 1 | 2, level: Level, weekInPhase: number, forme = false): RunKind {
+  // « Garder la forme » : une seule séance rythmée, qui varie d'une semaine à l'autre
+  if (forme) return (['fartlek', 'cotes', 'seuil'] as RunKind[])[weekInPhase % 3]
   if (phase === 'Base') return slot === 1 ? (weekInPhase % 2 === 0 ? 'fartlek' : 'cotes') : 'cotes'
   if (phase === 'Développement') return slot === 1 ? 'vma' : 'seuil'
   if (phase === 'Spécifique') return slot === 1 ? 'specifique' : level === 'avance' && weekInPhase % 2 === 1 ? 'vma' : 'seuil'
@@ -524,6 +542,8 @@ export interface RunWeekCtx {
   isFirstWeek: boolean
   /** nombre maximum de séances de qualité cette semaine (0 = que de l'endurance) ; 2 par défaut */
   maxQuality?: number
+  /** « Garder la forme » : pas de course visée, une seule séance rythmée variée */
+  forme?: boolean
 }
 
 export function buildRunWeek(c: RunWeekCtx): Session[] {
@@ -540,7 +560,7 @@ export function buildRunWeek(c: RunWeekCtx): Session[] {
 
   if ((c.maxQuality ?? 2) < 1) for (let i = 0; i < slots.length; i++) if (slots[i] === 'qual1') slots[i] = 'ef'
   const cap = (min: number) => (min * 60) / paces.ef
-  const longCapKm = phase === 'Affûtage' ? Infinity : cap(c.distance === '10k' ? Math.max(c.maxMinutes, 90) : 180)
+  const longCapKm = phase === 'Affûtage' ? Infinity : cap(c.distance === '5k' || c.distance === '10k' || c.forme ? Math.max(c.maxMinutes, 90) : 180)
   const weights: number[] = slots.map((x) => (x === 'longue' ? 0 : x === 'recup' ? 0.6 : x.startsWith('qual') ? 1.15 : 1))
   const restKm = Math.max(0, km - volume.longKm)
   const wsum = weights.reduce((a, b) => a + b, 0) || 1
@@ -575,7 +595,7 @@ export function buildRunWeek(c: RunWeekCtx): Session[] {
     if (slot === 'longue') plans.push({ kind: 'longue', plan: longPlan(volume.longKm) })
     else if (slot.startsWith('qual')) {
       q += 1
-      let qk = qualityKindsFor(phase, q === 1 ? 1 : 2, c.level, c.weekInPhase)
+      let qk = qualityKindsFor(phase, q === 1 ? 1 : 2, c.level, c.weekInPhase, c.forme)
       if (c.withTest && c.isFirstWeek && q === 1) qk = 'test'
       if (qk === 'test') {
         const blocks: RunBlock[] = [{ label: 'Test 6 minutes : cours le plus loin possible, allure régulière', seconds: 360, paceSec: paces.vmaPace }]

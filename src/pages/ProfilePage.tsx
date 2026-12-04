@@ -10,7 +10,7 @@ import { DAY_NAMES, prettyDate, todayISO } from '@/engine/utils'
 import { Button, Card, Cover, Group, Icon, Page, Row, RowIcon, Sheet, Toggle, spring, toast } from '@/ui/kit'
 import { motion } from 'framer-motion'
 import { setLook, useLook, type Look } from '@/ui/look'
-import { DIST_LABEL } from '@/engine/running'
+import { runGoalLabel } from '@/engine/running'
 import { setRestAuto, setRestSound, useRest } from '@/lib/rest'
 import { WatchGroup } from '@/ui/watch'
 import { WeightGroup } from '@/ui/weight'
@@ -78,7 +78,7 @@ export function ProfileView({ userId }: { userId: string }) {
         <Group header="Mon carnet" footer="Désactivées, aucune charge cible n'est affichée. Activées, MIND propose ta prochaine charge (double progression) d'après ta dernière performance.">
           <Row><RowIcon name="bolt" color="#FF9F0A" /><div className="flex-1"><div className="font-semibold">Suggestions de charge</div><div className="text-[13px] text-muted">{program.libre?.suggestLoads ? 'Activées' : 'Désactivées'}</div></div>
             <Toggle checked={!!program.libre?.suggestLoads} label="Suggestions de charge" onChange={() => setSuggestLoads(program.id, !program.libre?.suggestLoads)} /></Row>
-          <Row onClick={() => nav(`/onboarding?edit=1`)}><RowIcon name="edit" color="var(--accent)" /><div className="flex-1"><div className="font-semibold">Modifier mon formulaire</div><div className="text-[13px] text-muted">{program.type === 'mixte' ? `Muscu libre + plan de course MIND (${DIST_LABEL[q.run.distance]})` : 'Ajouter ou retirer un plan de course MIND'}</div></div><Icon name="chevron" size={18} color="var(--faint)" /></Row>
+          <Row onClick={() => nav(`/onboarding?edit=1`)}><RowIcon name="edit" color="var(--accent)" /><div className="flex-1"><div className="font-semibold">Modifier mon formulaire</div><div className="text-[13px] text-muted">{program.type === 'mixte' ? `Muscu libre + plan de course MIND (${runGoalLabel(q.run)})` : 'Plan de course MIND ou tes propres séances de course'}</div></div><Icon name="chevron" size={18} color="var(--faint)" /></Row>
         </Group>
         <Group header="Mode" footer="Ton historique de séances et de charges est conservé dans les deux sens.">
           <Row onClick={() => nav('/onboarding?edit=1&switch=genere')}><RowIcon name="sparkle" color="var(--muscu)" /><div className="flex-1"><div className="font-semibold">Passer à un programme MIND</div><div className="text-[13px] text-muted">MIND crée ton programme</div></div><Icon name="chevron" size={18} color="var(--faint)" /></Row>
@@ -87,7 +87,7 @@ export function ProfileView({ userId }: { userId: string }) {
       {program && q && !libre && (<>
         <Group header="Mon programme" footer="Modifier le formulaire régénère la suite du programme en gardant ton historique.">
           <Row><RowIcon name="target" color="var(--muscu)" /><div className="flex-1"><div className="font-semibold">{program.type === 'muscu' ? 'Musculation' : program.type === 'course' ? 'Course à pied' : 'Musculation + course'}</div>
-            <div className="text-[13px] text-muted">{program.type !== 'course' ? `${q.muscuSessions} séances de muscu · ${q.strength.goal}` : ''}{program.type === 'mixte' ? ' · ' : ''}{program.type !== 'muscu' ? `${DIST_LABEL[q.run.distance]}${program.raceDate ? ` le ${prettyDate(program.raceDate)}` : ''}` : ''}</div></div></Row>
+            <div className="text-[13px] text-muted">{program.type !== 'course' ? `${q.muscuSessions} séances de muscu · ${q.strength.goal}` : ''}{program.type === 'mixte' ? ' · ' : ''}{program.type !== 'muscu' ? `${runGoalLabel(q.run)}${program.raceDate ? ` le ${prettyDate(program.raceDate)}` : ''}` : ''}</div></div></Row>
           <Row onClick={() => nav(`/onboarding?edit=1`)}><RowIcon name="edit" color="var(--accent)" /><div className="flex-1 font-semibold">Modifier mon formulaire</div><Icon name="chevron" size={18} color="var(--faint)" /></Row>
         </Group>
         {program.type !== 'course' && <Group header="Mode" footer="Tu suis déjà ton propre programme ? MIND peut devenir ton carnet d'entraînement. Ton historique est conservé.">

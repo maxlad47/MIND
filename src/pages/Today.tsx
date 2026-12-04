@@ -3,7 +3,8 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { allSessions, currentWeek, weekStats } from '@/engine/adapt'
 import { exerciseOf } from '@/engine/exercises'
-import { isFreeRun, isLibre, trainingDays } from '@/engine/libre'
+import { isFreeRun, isLibre, ownRunsActive, planningOf, templatesOf, trainingDays } from '@/engine/libre'
+import { hasRaceDate } from '@/engine/running'
 import type { Program } from '@/engine/types'
 import { addDays, fmtKm, mondayOf, prettyDate, shortDate, todayISO } from '@/engine/utils'
 import { acceptAdaptation, addExtraSession, programOf, refuseAdaptation, startNextCycle, submitQuestionnaire, useDB } from '@/lib/store'
@@ -83,7 +84,8 @@ export function TodayView({ clientId, onboardPath = '/onboarding', onOpenSession
       <WeightCard clientId={clientId} />
       <PendingReviewCards program={program} />
 
-      {libre && (program.libre?.templates.length ?? 0) > 0 && trainingDays(program.libre!.planning).length === 0 && (
+      {libre && program.libre && ((templatesOf(program.libre, 'muscu').length > 0 && trainingDays(program.libre.planning).length === 0)
+        || (ownRunsActive(program) && templatesOf(program.libre, 'course').length > 0 && trainingDays(planningOf(program.libre, 'course')).length === 0)) && (
         <Card className="p-4 mb-4" style={{ background: 'color-mix(in srgb, var(--muscu) 13%, var(--surface))', boxShadow: 'inset 0 0 0 1px color-mix(in srgb, var(--muscu) 30%, transparent)' }}>
           <div className="flex gap-3"><span style={{ color: 'var(--muscu)' }}><Icon name="calendar" /></span>
             <div className="flex-1"><div className="font-bold">Règle ton planning</div><p className="text-[14px] text-muted mt-0.5 leading-snug">Choisis tes jours d'entraînement pour que tes séances apparaissent ici.</p>
@@ -109,10 +111,10 @@ export function TodayView({ clientId, onboardPath = '/onboarding', onOpenSession
         </Card>
       ))}
 
-      {finished && !libre && program.type === 'muscu' && (
+      {finished && !libre && (program.type === 'muscu' || !hasRaceDate(program.q.run)) && (
         <Card className="p-4 mb-4">
           <div className="font-bold text-[17px]">Cycle terminé</div>
-          <p className="text-muted text-[14px] mt-1">Tu as fini les 8 semaines. Génère le cycle suivant pour continuer à progresser.</p>
+          <p className="text-muted text-[14px] mt-1">{program.type === 'muscu' ? 'Tu as fini les 8 semaines. Génère le cycle suivant pour continuer à progresser.' : 'Ton cycle de course est fini. Génère le suivant pour continuer, avec tes allures à jour.'}</p>
           <div className="mt-3"><Button small onClick={() => { startNextCycle(clientId); toast('Nouveau cycle prêt') }}>Générer le cycle suivant</Button></div>
         </Card>
       )}

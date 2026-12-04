@@ -9,7 +9,7 @@ export const MAX_WEEKLY_SETS: Record<Level, number> = { debutant: 12, intermedia
 /** Augmentation de charge maximale d'une séance à l'autre. */
 export const MAX_LOAD_JUMP_PCT = 0.1
 export const MAX_RUN_VOLUME_JUMP = 1.1
-export const MAX_LONG_RUN_KM = { '10k': 16, semi: 21, marathon: 32 } as const
+export const MAX_LONG_RUN_KM = { '5k': 12, '10k': 16, semi: 21, marathon: 32 } as const
 export const MAX_LONG_RUN_MINUTES = 180
 
 export interface GuardrailViolation { sessionId: string; message: string }

@@ -13,7 +13,7 @@ import {
 } from '@/engine/formats'
 import { renfoTemplates } from '@/engine/renfo'
 import {
-  applyRunPlan, hasLogs, isFreeRun, isLibre, libreFromProgram, newLibreProgram, syncFree, templateFromSession, withExtraSession, weekRecap, type ExtraSource,
+  applyRunPlan, emptyPlanning, hasLogs, isFreeRun, isLibre, libreFromProgram, newLibreProgram, sportOf, syncFree, templateFromSession, vmaFromWatch, withExtraSession, weekRecap, type ExtraSource, type FreeSport,
 } from '@/engine/libre'
 import { generateProgram, nextStrengthCycle, regenerateProgram } from '@/engine/program'
 import { epley } from '@/engine/strength'
@@ -330,7 +330,9 @@ function historyOf(d: DB, p: Program): Session[] {
 }
 /** Remet le carnet libre à jour : manquées, fenêtre glissante, séances futures vierges, charges suggérées. */
 function syncLibre(d: DB, p: Program, today = todayISO()): void {
-  Object.assign(p, syncFree(p, today, { history: historyOf(d, p) }))
+  // allures de la course perso : celles de la montre en priorité (sorties importées)
+  const watch = vmaFromWatch(d.importedRuns.filter((r) => r.clientId === p.clientId), today)
+  Object.assign(p, syncFree(p, today, { history: historyOf(d, p), watchVma: watch?.vma ?? null }))
 }
 
 function withSession(programId: string, sessionId: string, fn: (s: Session, p: Program, d: DB) => string | void): void {
@@ -468,7 +470,8 @@ export function deleteSession(programId: string, sessionId: string, today = toda
     for (const w of p.weeks) w.sessions = w.sessions.filter((x) => x.id !== s.id)
     if (isLibre(p) && p.libre && s.templateId && !s.extra) {
       const days = [s.date, s.movedFrom].filter((x): x is string => !!x && x >= today)
-      p.libre.removed = [...new Set([...(p.libre.removed ?? []), ...days])].sort()
+      if (s.sport === 'course') p.libre.runRemoved = [...new Set([...(p.libre.runRemoved ?? []), ...days])].sort()
+      else p.libre.removed = [...new Set([...(p.libre.removed ?? []), ...days])].sort()
     }
     for (const r of d.importedRuns) {
       if (r.matchedSessionId === s.id) { r.status = 'ignoree'; r.matchedSessionId = undefined; r.note = 'Séance supprimée de l\'agenda.' }
@@ -897,7 +900,8 @@ export function saveTemplate(programId: string, tpl: SessionTemplate): void {
     if (i >= 0) p.libre.templates[i] = tpl
     else {
       p.libre.templates.push(tpl)
-      if (p.libre.planning.mode === 'rotation') p.libre.planning.order.push(tpl.id)
+      const pl = sportOf(tpl) === 'course' ? p.libre.runPlanning : p.libre.planning
+      if (pl?.mode === 'rotation') pl.order.push(tpl.id)
     }
     syncLibre(d, p)
     libreEdited(d, p, i >= 0 ? `a modifié ta séance ${tpl.name}` : `a ajouté la séance ${tpl.name}`, `Séance modèle « ${tpl.name} » ${i >= 0 ? 'modifiée' : 'créée'}.`)
@@ -910,23 +914,40 @@ export function deleteTemplate(programId: string, templateId: string): void {
     const t = p?.libre?.templates.find((x) => x.id === templateId)
     if (!p?.libre || !t) return
     p.libre.templates = p.libre.templates.filter((x) => x.id !== templateId)
-    const pl = p.libre.planning
-    if (pl.mode === 'fixe') pl.days = pl.days.map((id) => (id === templateId ? null : id))
-    else pl.order = pl.order.filter((id) => id !== templateId)
+    for (const pl of [p.libre.planning, p.libre.runPlanning]) {
+      if (!pl) continue
+      if (pl.mode === 'fixe') pl.days = pl.days.map((id) => (id === templateId ? null : id))
+      else pl.order = pl.order.filter((id) => id !== templateId)
+    }
     syncLibre(d, p)
     libreEdited(d, p, `a supprimé ta séance ${t.name}`, `Séance modèle « ${t.name} » supprimée.`)
   })
 }
 
-export function setPlanning(programId: string, planning: LibrePlanning): void {
+export function setPlanning(programId: string, planning: LibrePlanning, sport: FreeSport = 'muscu'): void {
   mutate((d) => {
     const p = libreOf(d, programId)
     if (!p?.libre) return
-    p.libre.planning = planning
+    if (sport === 'course') p.libre.runPlanning = planning
+    else p.libre.planning = planning
     syncLibre(d, p)
-    libreEdited(d, p, 'a modifié ton planning', 'Planning modifié.')
+    libreEdited(d, p, sport === 'course' ? 'a modifié ton planning de course' : 'a modifié ton planning', sport === 'course' ? 'Planning de course modifié.' : 'Planning modifié.')
   })
 }
+
+/** VMA saisie par le client pour ses séances de course perso (la montre reste prioritaire quand elle a des sorties). */
+export function setManualVma(programId: string, vma: number | undefined): void {
+  mutate((d) => {
+    const p = libreOf(d, programId)
+    if (!p?.libre) return
+    if (vma && vma > 6) p.libre.manualVma = vma
+    else delete p.libre.manualVma
+    syncLibre(d, p)
+  })
+}
+
+/** Planning de course vide si le client n'en a pas encore. */
+export const runPlanningOf = (p: Program): LibrePlanning => p.libre?.runPlanning ?? emptyPlanning()
 
 /** Interrupteur « Suggestions de charge » (désactivé par défaut) : stocké dans le programme, sans migration SQL. */
 export function setSuggestLoads(programId: string, on: boolean): void {

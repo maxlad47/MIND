@@ -2,7 +2,7 @@ import { lazy, Suspense, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { allSessions } from '@/engine/adapt'
 import { isLibre } from '@/engine/libre'
-import { DIST_LABEL, referencesOf } from '@/engine/running'
+import { referencesOf, runGoalLabel } from '@/engine/running'
 import { SPLIT_LABEL } from '@/engine/strength'
 import { MUSCLE_LABEL, ZONES } from '@/engine/types'
 import { addDays, ageFrom, fmtTime, prettyDate, shortDate, todayISO } from '@/engine/utils'
@@ -161,7 +161,7 @@ export default function ClientDetail() {
         )}
         {(!libre || program?.type === 'mixte') && q.programType !== 'muscu' && (
           <Group header="Course">
-            <Row><span className="flex-1 text-muted">Course</span><span className="font-semibold">{DIST_LABEL[q.run.distance]} · {prettyDate(q.run.raceDate)}</span></Row>
+            <Row><span className="flex-1 text-muted">Course</span><span className="font-semibold">{runGoalLabel(q.run)}{q.run.forme ? '' : ` · ${q.run.raceDate ? prettyDate(q.run.raceDate) : 'sans date (course test)'}`}</span></Row>
             <Row><span className="flex-1 text-muted">Objectif</span><span className="font-semibold">{q.run.objective === 'chrono' && q.run.targetSeconds ? fmtTime(q.run.targetSeconds) : 'Finir'}</span></Row>
             <Row><span className="flex-1 text-muted">Volume actuel</span><span className="font-semibold">{q.run.weeklyKm} km/sem · sortie longue {q.run.longestKm} km</span></Row>
             {q.run.peakKm ? <Row><span className="flex-1 text-muted">Pic visé</span><span className="font-semibold">{q.run.peakKm} km/sem · {q.runSessions} séances max</span></Row> : null}

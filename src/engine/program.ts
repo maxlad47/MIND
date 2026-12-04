@@ -4,7 +4,7 @@ import type { Phase, PlanWarning, Program, ProgramType, Questionnaire, Session, 
 import { LOWER_MUSCLES, MUSCLE_LABEL } from './types'
 import { MAX_RUN_VOLUME_JUMP } from './guardrails'
 import {
-  assessTarget, buildRunWeek, DIST_KM, DIST_LABEL, leadIn as leadInOf, pacesFromQuestionnaire, phasePlan, prepWarnings, startModeOf, sessionsForVolume, volumeOutlook, weeklyVolumes,
+  assessTarget, buildRunWeek, DIST_KM, DIST_LABEL, hasRaceDate, leadIn as leadInOf, pacesFromQuestionnaire, phasePlan, PREP, prepWarnings, racePace, startModeOf, sessionsForVolume, volumeOutlook, weeklyVolumes,
 } from './running'
 import { buildStrengthWeek, cyclePosition, isUpperOnly, makeStrengthCtx, SPLIT_LABEL } from './strength'
 import { isRenfo, placeWeek, runClass } from './combine'
@@ -26,7 +26,11 @@ function legFactorFor(q: Questionnaire): { legFactor: number; minLegRir: number 
 
 /** Texte court du coach pour une semaine (remplacé par l'IA quand elle est disponible). */
 export function defaultWeekNote(phase: Phase, light: boolean, n: number, q: Questionnaire, isRaceWeek: boolean, lead?: 'endurance' | 'intro'): string {
+  if (isRaceWeek && !q.run.raceDate) return `Semaine de la course test : cours ${DIST_LABEL[q.run.distance].toLowerCase()} en solo, à fond, pour mesurer tes progrès.`
   if (isRaceWeek) return 'Semaine de course : fais confiance à ta préparation, dors bien et mange simplement.'
+  if (q.run.forme && phase !== 'Musculation') return light
+    ? 'Semaine allégée : moins de kilomètres pour bien récupérer.'
+    : 'Garder la forme : surtout de l\'endurance facile, et une séance plus rythmée pour le plaisir (fartlek, côtes ou seuil).'
   if (phase === 'Affûtage') return 'On réduit le volume pour arriver frais. Garde un peu d\'intensité, mais court.'
   if (phase === 'Musculation') {
     const pos = cyclePosition(n)
@@ -40,7 +44,7 @@ export function defaultWeekNote(phase: Phase, light: boolean, n: number, q: Ques
   if (light) return 'Semaine allégée : −25 % de volume pour absorber la charge. Profite-en pour bien récupérer.'
   if (phase === 'Base') return 'On construit la base : beaucoup de facile, des éducatifs et des côtes pour le foncier.'
   if (phase === 'Développement') return 'On développe VMA et seuil. La séance de qualité doit être exigeante mais tenue.'
-  return `On se rapproche de l'allure de course (${q.run.distance === 'marathon' ? 'marathon' : q.run.distance === 'semi' ? 'semi' : '10 km'}). Reste régulier sur les blocs spécifiques.`
+  return `On se rapproche de l'allure de course (${q.run.distance === 'marathon' ? 'marathon' : q.run.distance === 'semi' ? 'semi' : DIST_LABEL[q.run.distance]}). Reste régulier sur les blocs spécifiques.`
 }
 
 function dropOrder(s: Session): number {
@@ -103,17 +107,29 @@ export function generateProgram(q: Questionnaire, opts: GenerateOptions = {}): P
   const warnings: PlanWarning[] = []
 
   // --- nombre de semaines
+  // « Garder la forme » : cycle de 8 semaines sans course. Distance sans date : durée idéale, terminée par une course test en solo.
+  const forme = hasRun && !!q.run.forme
+  const noDate = hasRun && !forme && !q.run.raceDate
   let N = WEEKS_PER_CYCLE
-  const raceDate = hasRun ? q.run.raceDate : undefined
-  if (hasRun && raceDate) {
+  let raceDate = hasRun && hasRaceDate(q.run) ? q.run.raceDate : undefined
+  if (noDate) {
+    N = PREP[q.run.distance].idealMax
+    raceDate = addDays(startMonday, 7 * (N - 1) + (q.dayPrefs?.longRun ?? 6))
+  } else if (raceDate) {
     N = Math.max(1, diffDays(startMonday, mondayOf(raceDate)) / 7 + 1)
   }
   const paces = hasRun ? pacesFromQuestionnaire(q.run) : undefined
+  // volume « Garder la forme » : stable autour de ce que le client court déjà
+  const runQ: Questionnaire['run'] = forme
+    ? { ...q.run, objective: 'finir', targetSeconds: undefined, peakKm: Math.round(Math.max(q.run.weeklyKm || 0, Math.min(Math.max(2, q.runSessions), 3) * 4, 8)) }
+    : q.run
 
   const lead = hasRun ? leadInOf(q.run, N) : { weeks: 0, noQuality: 0 }
   const progressive = hasRun && startModeOf(q.run) === 'progressif'
   let phases: Phase[]
-  if (hasRun) {
+  if (forme) {
+    phases = Array(N).fill('Base')
+  } else if (hasRun) {
     phases = phasePlan(q.run.distance, N, lead.weeks)
     if (paces) {
       warnings.push(...prepWarnings(q.run, N, paces))
@@ -123,6 +139,7 @@ export function generateProgram(q: Questionnaire, opts: GenerateOptions = {}): P
         const tp = q.run.targetSeconds / DIST_KM[q.run.distance]
         if (q.run.distance === 'marathon') paces.marathon = tp
         else if (q.run.distance === 'semi') paces.semi = tp
+        else if (q.run.distance === '5k') paces.cinq = tp
         else paces.dix = tp
       }
     }
@@ -132,13 +149,13 @@ export function generateProgram(q: Questionnaire, opts: GenerateOptions = {}): P
 
   const runSessions = hasRun ? Math.max(2, q.runSessions) : 0
   const priorityFactor = type === 'mixte' && q.priority === 'muscu' ? 0.75 : 1
-  const volumes = hasRun && paces ? weeklyVolumes(q.run, phases, runSessions, paces, priorityFactor) : []
+  const volumes = hasRun && paces ? weeklyVolumes(runQ, phases, runSessions, paces, priorityFactor) : []
   const sCtx = hasStrength ? makeStrengthCtx(q) : undefined
   const { legFactor, minLegRir } = legFactorFor(q)
   // renfo coureur : séances à part pour une course seule, compléments dans les séances de muscu pour un programme mixte
   const renfo = hasRun && q.run.renfo && q.run.renfo.perWeek > 0 ? q.run.renfo : undefined
 
-  if (type === 'mixte' && q.priority === 'muscu' && q.run.objective === 'chrono') {
+  if (type === 'mixte' && q.priority === 'muscu' && q.run.objective === 'chrono' && !forme) {
     warnings.push({
       code: 'muscu_prioritaire_course',
       message: 'Avec la musculation prioritaire, le volume de course est réduit : l\'objectif chrono devient plus difficile à tenir.',
@@ -187,7 +204,8 @@ export function generateProgram(q: Questionnaire, opts: GenerateOptions = {}): P
         distance: q.run.distance, level: q.run.level, paces, phase, weekInPhase, volume: vol,
         sessions: sessionsForVolume(runSessions, vol.km), maxMinutes: q.maxMinutes, withTest: paces.source === 'niveau', isFirstWeek: w === lead.noQuality + 1,
         // démarrage progressif : d'abord que de l'endurance, puis une seule séance de qualité, la seconde seulement ensuite
-        maxQuality: !progressive ? 2 : w <= lead.noQuality ? 0 : w <= lead.weeks + 3 ? 1 : 2,
+        maxQuality: Math.min(forme ? 1 : 2, !progressive ? 2 : w <= lead.noQuality ? 0 : w <= lead.weeks + 3 ? 1 : 2),
+        forme,
       })
       list.push(...(isRaceWeek ? runs.filter((s) => s.kind !== 'longue') : runs))
     }
@@ -218,16 +236,18 @@ export function generateProgram(q: Questionnaire, opts: GenerateOptions = {}): P
       if (allowed.length === 0) allowed = [0, 1, 2, 3, 4, 5, 6].filter((d) => d < rd - 1 && addDays(weekStart, d) >= startDate)
       const dist = DIST_KM[q.run.distance]
       const target = q.run.objective === 'chrono' && q.run.targetSeconds ? q.run.targetSeconds : undefined
-      const pace = target ? target / dist : paces ? (q.run.distance === '10k' ? paces.dix : q.run.distance === 'semi' ? paces.semi : paces.marathon) : 360
+      const pace = target ? target / dist : paces ? racePace(paces, q.run.distance) : 360
       const race: Session = {
         id: uid('s'), weekN: w, date: raceDate, sport: 'course', kind: 'course', status: 'prevue',
-        title: `Course : ${DIST_LABEL[q.run.distance]}`, estMinutes: Math.round((pace * dist) / 60),
+        title: `${noDate ? 'Course test' : 'Course'} : ${DIST_LABEL[q.run.distance]}`, estMinutes: Math.round((pace * dist) / 60),
         run: {
-          warmup: 'Échauffement 10–15 min facile, quelques accélérations, 10 minutes avant le départ.',
+          warmup: noDate ? 'Échauffement 15 min facile, puis 3 accélérations de 20 secondes.' : 'Échauffement 10–15 min facile, quelques accélérations, 10 minutes avant le départ.',
           blocks: [{ label: DIST_LABEL[q.run.distance], meters: Math.round(dist * 1000), paceSec: pace }],
           cooldown: 'Marche, étirements, bois et mange.', totalKm: dist, estMinutes: Math.round((pace * dist) / 60),
         },
-        note: target ? `Objectif ${fmtTime(target)} (${fmtPace(pace)}/km)` : 'Objectif : finir en prenant du plaisir.',
+        note: noDate
+          ? `Pas de course prévue : cours la distance seul(e), à fond, pour mesurer tes progrès${target ? ` (objectif ${fmtTime(target)}, ${fmtPace(pace)}/km)` : ''}.`
+          : target ? `Objectif ${fmtTime(target)} (${fmtPace(pace)}/km)` : 'Objectif : finir en prenant du plaisir.',
       }
       list.push(race)
       fixed[race.id] = rd
@@ -261,9 +281,9 @@ export function generateProgram(q: Questionnaire, opts: GenerateOptions = {}): P
     })
   }
 
-  if (renfo) finalizeRenfo(weeks, q, renfo, type, warnings)
+  if (renfo) finalizeRenfo(weeks, { ...q, run: { ...q.run, raceDate: raceDate ?? '' } }, renfo, type, warnings)
 
-  if (hasRun && paces && q.run.peakKm && q.run.peakKm > 0) {
+  if (hasRun && paces && !forme && q.run.peakKm && q.run.peakKm > 0) {
     const o = volumeOutlook(q.run, phases, runSessions, priorityFactor)
     const fmt = (x: number) => String(Math.round(x)).replace('.', ',')
     const real = Math.max(0, ...weeks.filter((w) => w.phase !== 'Affûtage').map((w) => w.sessions.reduce((a, s) => a + (s.run?.totalKm ?? 0), 0)))
@@ -286,15 +306,19 @@ export function generateProgram(q: Questionnaire, opts: GenerateOptions = {}): P
   const goal = q.strength.goal
   return {
     id: uid('p'), clientId: opts.clientId ?? '', type, goal, priority: q.priority, startDate,
-    raceDate, raceDistance: hasRun ? q.run.distance : undefined, targetSeconds: hasRun ? q.run.targetSeconds : undefined,
-    objective: hasRun ? q.run.objective : undefined, status: 'actif', weeks, paces, warnings,
+    raceDate: noDate ? undefined : raceDate, raceDistance: hasRun && !forme ? q.run.distance : undefined, targetSeconds: hasRun && !forme ? q.run.targetSeconds : undefined,
+    objective: hasRun && !forme ? q.run.objective : undefined, status: 'actif', weeks, paces, warnings,
     split: sCtx?.split, cycle: 1, createdAt: new Date().toISOString(), q,
   }
 }
 
-/** Cycle suivant de musculation : 8 nouvelles semaines après la fin du programme. */
+/**
+ * Cycle suivant : 8 nouvelles semaines de musculation après la fin du programme. Un plan de course sans course datée
+ * (« Garder la forme », ou distance sans date terminée par une course test) repart aussi pour un cycle.
+ */
 export function nextStrengthCycle(prev: Program, today = todayISO()): Program {
-  const q: Questionnaire = { ...prev.q, startDate: addDays(mondayOf(today), 7), programType: 'muscu' }
+  const keepRun = prev.q.programType !== 'muscu' && !hasRaceDate(prev.q.run)
+  const q: Questionnaire = { ...prev.q, startDate: addDays(mondayOf(today), 7), programType: keepRun ? prev.q.programType : 'muscu' }
   const next = generateProgram(q, { clientId: prev.clientId, now: today })
   next.cycle = prev.cycle + 1
   return next

@@ -4,7 +4,7 @@ import {
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { allSessions, currentWeek } from '@/engine/adapt'
-import { isLibre, type ExtraSource } from '@/engine/libre'
+import { isLibre, sportOf, type ExtraSource } from '@/engine/libre'
 import { bestDayFor, conflictsOfWeek, daysFor } from '@/engine/combine'
 import type { Session } from '@/engine/types'
 import { addDays, DAY_NAMES, shortDate, todayISO, weekday } from '@/engine/utils'
@@ -13,6 +13,7 @@ import { tick } from '@/lib/haptics'
 import { motion } from 'framer-motion'
 import { Button, Card, Chip, Cover, EmptyState, Icon, Sheet, SectionTitle, SportIcon, spring, toast } from '@/ui/kit'
 import { coverSeed, sessionMeta, statusLabel, tintOf } from '@/ui/parts'
+import { templateMeta } from '@/ui/free'
 import { PHASE_COLOR } from '@/ui/cover'
 
 
@@ -360,8 +361,8 @@ export function ProgramView({ clientId, canEdit = true }: { clientId: string; ca
             <p className="text-[14px] text-muted mb-1 leading-snug">Une séance en plus ce jour-là. Elle compte dans tes stats, mais ne décale pas le reste du programme.</p>
             {libre && program.libre ? program.libre.templates.map((t) => (
               <button key={t.id} className="tap flex items-center gap-3 bg-surface2 rounded-[18px] px-4 text-left min-h-[56px]" onClick={() => doAdd({ templateId: t.id })}>
-                <SportIcon sport="muscu" size={20} />
-                <span className="min-w-0 flex-1"><span className="font-bold block truncate">{t.name || 'Séance'}</span><span className="text-[13px] text-muted">{t.exercises.length} exercice{t.exercises.length > 1 ? 's' : ''}</span></span>
+                <SportIcon sport={sportOf(t)} size={20} />
+                <span className="min-w-0 flex-1"><span className="font-bold block truncate">{t.name || 'Séance'}</span><span className="text-[13px] text-muted block truncate">{templateMeta(t, program)}</span></span>
               </button>
             )) : copyable.map((s) => (
               <button key={s.id} className="tap flex items-center gap-3 bg-surface2 rounded-[18px] px-4 text-left min-h-[56px]" onClick={() => doAdd({ copyOf: s.id })}>

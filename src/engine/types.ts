@@ -69,7 +69,7 @@ export interface Exercise {
 export type Goal = 'hypertrophie' | 'force' | 'mixte'
 export type ProgramType = 'muscu' | 'course' | 'mixte'
 export type Priority = 'course' | 'muscu' | 'equilibre'
-export type RaceDistance = '10k' | 'semi' | 'marathon'
+export type RaceDistance = '5k' | '10k' | 'semi' | 'marathon'
 export type RecentDistance = '5k' | '10k' | 'semi' | 'marathon'
 export type SplitKey =
   | 'fullbody' | 'fullbody3' | 'haut_bas_full' | 'haut_bas' | 'haut_bas_ppj' | 'ppj'
@@ -112,7 +112,11 @@ export interface Questionnaire {
     split?: SplitKey
   }
   run: {
+    /** Distance préparée. Avec `forme`, sert seulement de repère interne (allures, volumes). */
     distance: RaceDistance
+    /** « Garder la forme » : aucune course visée, plan continu renouvelé par cycles de 8 semaines. */
+    forme?: boolean
+    /** Date de la course. Vide = pas de date : plan de durée idéale terminé par une course test en solo. */
     raceDate: string
     objective: 'finir' | 'chrono'
     targetSeconds?: number
@@ -328,7 +332,10 @@ export interface Paces {
   seuil: number
   dix: number
   vmaPace: number
-  source: 'vma' | 'chrono' | 'niveau'
+  /** Allure 5 km (absente des anciens programmes : ≈ 95 % de la VMA). */
+  cinq?: number
+  /** « montre » : déduite des sorties importées ; « manuel » : saisie par le client (mode libre) ; « defaut » : valeur par défaut. */
+  source: 'vma' | 'chrono' | 'niveau' | 'montre' | 'manuel' | 'defaut'
 }
 
 export type WarningCode =
@@ -361,13 +368,45 @@ export interface TemplateExercise {
   format?: SetFormat
 }
 
-/** Séance modèle créée par le client (ex. Push, Pull, Legs). */
+/** Allure de référence d'un bloc de course (calculée d'après la VMA), ou `perso` (allure saisie en s/km). */
+export type PaceRef = 'recup' | 'ef' | 'marathon' | 'semi' | 'seuil' | 'dix' | 'cinq' | 'vma' | 'perso'
+
+/** Un bloc d'une séance de course modèle : `reps` × (distance ou durée) à une allure, avec une récupération entre les répétitions. */
+export interface RunTemplateBlock {
+  id: string
+  reps: number
+  /** Distance en mètres (sinon `seconds`). */
+  meters?: number
+  seconds?: number
+  /** Allure de référence ; absente = pas d'allure imposée (côtes). */
+  pace?: PaceRef
+  /** Allure saisie (s/km) quand `pace` vaut « perso ». */
+  paceSec?: number
+  /** Récupération entre deux répétitions (s). */
+  recSec?: number
+  recLabel?: string
+}
+
+/** Séance de course modèle (mode libre) : type, échauffement, blocs, retour au calme. */
+export interface RunTemplate {
+  kind: RunKind
+  warmupMin: number
+  blocks: RunTemplateBlock[]
+  cooldownMin: number
+  note?: string
+}
+
+/** Séance modèle créée par le client (ex. Push, Pull, Legs, ou « 10 × 400 m »). */
 export interface SessionTemplate {
   id: string
   name: string
+  /** Sport du modèle. Absent = musculation (anciens modèles). */
+  sport?: 'muscu' | 'course'
   exercises: TemplateExercise[]
   /** Groupes d'exercices (ids = ceux de `exercises`). */
   groups?: GroupSpec[]
+  /** Séance de course (sport « course »). */
+  run?: RunTemplate
 }
 
 /**
@@ -388,6 +427,14 @@ export interface LibrePlan {
   customExercises: Exercise[]
   /** Jours dont la séance prévue a été supprimée à la main (balayage dans l'agenda) : le planning n'y remet rien. */
   removed?: string[]
+  /** Planning des séances de course modèles, indépendant de celui de la muscu. Ignoré quand un plan de course MIND est actif. */
+  runPlanning?: LibrePlanning
+  /** Comme `removed`, pour les séances de course du planning. */
+  runRemoved?: string[]
+  /** VMA déduite des sorties importées de la montre (prioritaire), recalculée à chaque synchronisation. */
+  watchVma?: number
+  /** VMA saisie par le client (utilisée sans montre). */
+  manualVma?: number
 }
 
 export interface Program {

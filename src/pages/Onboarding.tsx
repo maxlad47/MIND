@@ -122,8 +122,11 @@ export default function Onboarding() {
   const hasM = m.programType !== 'course'
   const hasR = m.programType !== 'muscu'
   const today = todayISO()
-  const raceWeeks = m.run.raceDate ? diffDays(mondayOf(today), mondayOf(m.run.raceDate)) / 7 + 1 : 0
-  const raceWarn = hasR && m.run.raceDate ? prepWarnings({ ...m.run, objective: 'finir' }, raceWeeks, pacesFromQuestionnaire(m.run)) : []
+  const forme = !!m.run.forme
+  // pas de date : plan de durée idéale (terminé par une course test) ; « Garder la forme » : cycle de 8 semaines
+  const [hasDate, setHasDate] = useState<boolean>(() => !!init.run?.raceDate)
+  const raceWeeks = forme ? 8 : m.run.raceDate ? diffDays(mondayOf(today), mondayOf(m.run.raceDate)) / 7 + 1 : PREP[m.run.distance].idealMax
+  const raceWarn = hasR && !forme && m.run.raceDate ? prepWarnings({ ...m.run, objective: 'finir' }, raceWeeks, pacesFromQuestionnaire(m.run)) : []
 
   // jours par sport (anciens programmes : tous les jours disponibles) ; availableDays = union des deux
   const muscuDays = m.dayPrefs?.muscu ?? m.availableDays
@@ -170,11 +173,11 @@ export default function Onboarding() {
           <textarea className={`${inputCls} h-24 py-3`} placeholder="Autre précision (facultatif)" value={x.injuryNote ?? ''} onChange={(e) => set({ injuryNote: e.target.value })} />
           <p className="text-[13px] text-muted bg-surface rounded-xl p-3">En cas de doute sur ta santé, consulte un médecin avant de commencer. MIND ne remplace pas un avis médical.</p>
         </div>) },
-    { id: 'librerun', title: 'Un plan de course avec MIND ?', sub: 'Tes séances de muscu restent libres. MIND peut en plus te générer un plan de course (10 km, semi ou marathon) qui s\'adapte à toi.', when: () => libre,
+    { id: 'librerun', title: 'Et la course ?', sub: 'Tes séances de muscu restent libres. Pour la course, c\'est l\'un ou l\'autre : tes propres séances, ou un plan MIND qui s\'adapte à toi.', when: () => libre,
       render: () => (
         <Big>
-          <Option active={m.programType === 'muscu'} title="Non, juste mes séances libres" sub="Tu peux quand même noter une sortie de course quand tu veux (km, temps, ressenti)." onClick={() => set({ programType: 'muscu' })} icon={<SportIcon sport="muscu" size={24} />} accent="var(--muscu)" />
-          <Option active={m.programType !== 'muscu'} title="Oui, un plan de course MIND" sub="MIND génère et adapte ton plan de course. Ta muscu reste 100 % libre : MIND n'y touche jamais." onClick={() => set({ programType: 'mixte' })} icon={<SportIcon sport="course" size={24} />} accent="#FF9F0A" />
+          <Option active={m.programType === 'muscu'} title="Mes propres séances" sub="Tu crées tes séances de course (fractionné, EF, fartlek, sortie longue…) et tu les places dans ta semaine, comme la muscu. Ou rien du tout si tu ne cours pas." onClick={() => set({ programType: 'muscu' })} icon={<SportIcon sport="muscu" size={24} />} accent="var(--muscu)" />
+          <Option active={m.programType !== 'muscu'} title="Un plan de course MIND" sub="MIND génère et adapte ton plan (5 km, 10 km, semi, marathon ou juste garder la forme). Ta muscu reste 100 % libre. Tu pourras ajouter une sortie en plus à la main, mais pas tes propres séances récurrentes." onClick={() => set({ programType: 'mixte' })} icon={<SportIcon sport="course" size={24} />} accent="#FF9F0A" />
         </Big>) },
     { id: 'excl', title: 'Une partie du corps à ne pas travailler ?', sub: 'Facultatif. Aucun exercice ne la ciblera.', when: () => hasM,
       render: () => {
@@ -194,7 +197,7 @@ export default function Onboarding() {
     { id: 'type', title: 'Quel programme veux-tu ?',
       render: (x) => (
         <Big>
-          {([['muscu', 'Musculation', 'Hypertrophie, force ou mixte', 'var(--muscu)'], ['course', 'Course à pied', '10 km, semi ou marathon', 'var(--course)'], ['mixte', 'Musculation + course', 'Les deux, sans conflit entre eux', 'var(--accent)']] as [ProgramType, string, string, string][]).map(([v, t, s, c]) =>
+          {([['muscu', 'Musculation', 'Hypertrophie, force ou mixte', 'var(--muscu)'], ['course', 'Course à pied', '5 km, 10 km, semi, marathon ou garder la forme', 'var(--course)'], ['mixte', 'Musculation + course', 'Les deux, sans conflit entre eux', 'var(--accent)']] as [ProgramType, string, string, string][]).map(([v, t, s, c]) =>
             <Option key={v} accent={c} active={(x.programType ?? 'muscu') === v} title={t} sub={s} onClick={() => set({ programType: v })}
               icon={v === 'mixte' ? <span className="flex gap-0.5"><SportIcon sport="muscu" size={19} /><SportIcon sport="course" size={19} /></span> : <SportIcon sport={v} size={24} />} />)}
         </Big>) },
@@ -204,7 +207,7 @@ export default function Onboarding() {
           {[1, 2, 3, 4, 5, 6].map((n) => <button key={n} onClick={() => set({ muscuSessions: n })} className="tap h-24 rounded-[22px] text-[36px] font-extrabold num"
             style={{ background: m.muscuSessions === n ? 'color-mix(in srgb, var(--muscu) 18%, var(--surface))' : 'var(--surface)', boxShadow: `inset 0 0 0 2px ${m.muscuSessions === n ? 'var(--muscu)' : 'transparent'}`, color: m.muscuSessions === n ? 'var(--muscu)' : undefined }}>{n}</button>)}
         </div>) },
-    { id: 'rsess', title: 'Combien de séances maximum par semaine sur ta préparation ?', sub: 'C\'est un plafond : MIND monte progressivement, tu n\'atteins ce nombre que quand ton volume le permet.', when: () => hasR,
+    { id: 'rsess', title: forme ? 'Combien de sorties par semaine ?' : 'Combien de séances maximum par semaine sur ta préparation ?', sub: 'C\'est un plafond : MIND monte progressivement, tu n\'atteins ce nombre que quand ton volume le permet.', when: () => hasR,
       render: () => (
         <div className="grid grid-cols-3 gap-3">
           {[2, 3, 4, 5, 6].map((n) => <button key={n} onClick={() => set({ runSessions: n })} className="tap h-24 rounded-[22px] text-[36px] font-extrabold num"
@@ -277,16 +280,21 @@ export default function Onboarding() {
         return <Big>{opts.map((s: SplitKey) => <Option key={s} accent="var(--muscu)" active={cur === s} title={SPLIT_LABEL[s]} sub={`${SPLIT_DESC[s]}${s === rec ? ' · recommandé' : ''}`} onClick={() => setS({ split: s })} />)}
           <p className="text-[13px] text-muted px-1 pt-2">{upper ? 'Sans jambes, aucune séance « bas du corps » : seules les formules haut du corps sont proposées.' : 'Matériel supposé : salle de sport complète.'}</p></Big>
       } },
-    { id: 'dist', title: 'Quelle distance prépares-tu ?', when: () => hasR,
+    { id: 'dist', title: 'Qu\'est-ce que tu prépares ?', when: () => hasR,
       render: () => (
         <Big>
-          {(['10k', 'semi', 'marathon'] as RaceDistance[]).map((v) => <Option key={v} accent="var(--course)" active={m.run.distance === v} title={DIST_LABEL[v]} sub={`Préparation idéale : ${PREP[v].idealMin}–${PREP[v].idealMax} semaines`} onClick={() => setR({ distance: v })} />)}
+          {(['5k', '10k', 'semi', 'marathon'] as RaceDistance[]).map((v) => <Option key={v} accent="var(--course)" active={!forme && m.run.distance === v} title={DIST_LABEL[v]} sub={`Préparation idéale : ${PREP[v].idealMin}–${PREP[v].idealMax} semaines`} onClick={() => setR({ distance: v, forme: undefined })} />)}
+          <Option accent="var(--course)" active={forme} title="Garder la forme" sub="Pas de course en vue : courir régulièrement pour le plaisir et la santé. Un plan continu, renouvelé toutes les 8 semaines." onClick={() => setR({ forme: true, raceDate: '', objective: 'finir', targetSeconds: undefined, peakKm: undefined })} />
         </Big>) },
-    { id: 'date', title: 'Quelle est la date de ta course ?', when: () => hasR, valid: (x) => !!x.run?.raceDate && x.run.raceDate > today,
+    { id: 'date', title: 'As-tu déjà une date de course ?', sub: 'Ce n\'est pas obligatoire. Avec une date, MIND cale ton plan dessus.', when: () => hasR && !forme, valid: (x) => !hasDate || (!!x.run?.raceDate && x.run.raceDate > today),
       render: () => (
         <div className="flex flex-col gap-4">
-          <input type="date" className={`${inputCls} h-14`} min={addDays(today, 7)} value={m.run.raceDate} onChange={(e) => setR({ raceDate: e.target.value })} />
-          {m.run.raceDate && m.run.raceDate > today && (
+          <Big>
+            <Option accent="var(--course)" active={hasDate} title="Oui, j'ai une date" onClick={() => setHasDate(true)} />
+            <Option accent="var(--course)" active={!hasDate} title="Pas encore" sub={`MIND prépare ${DIST_LABEL[m.run.distance].toLowerCase()} sur ${PREP[m.run.distance].idealMax} semaines, et termine par une course test en solo pour mesurer tes progrès. Tu pourras ajouter la date plus tard.`} onClick={() => { setHasDate(false); setR({ raceDate: '' }) }} />
+          </Big>
+          {hasDate && <input type="date" aria-label="Date de la course" className={`${inputCls} h-14`} min={addDays(today, 7)} value={m.run.raceDate} onChange={(e) => setR({ raceDate: e.target.value })} />}
+          {hasDate && m.run.raceDate && m.run.raceDate > today && (
             <div className="rounded-2xl p-4 bg-surface">
               <div className="text-[28px] font-extrabold">{raceWeeks} semaine{raceWeeks > 1 ? 's' : ''}</div>
               <div className="text-muted text-[14px]">de préparation · minimum conseillé {PREP[m.run.distance].min}, idéal {PREP[m.run.distance].idealMin}–{PREP[m.run.distance].idealMax}</div>
@@ -333,7 +341,7 @@ export default function Onboarding() {
               </div>)}
           </div>)
       } },
-    { id: 'obj', title: 'Ton objectif de course', when: () => hasR,
+    { id: 'obj', title: 'Ton objectif de course', when: () => hasR && !forme,
       valid: (x) => (x.run?.objective ?? 'finir') === 'finir' || !!x.run?.targetSeconds,
       render: () => {
         const paces = pacesFromQuestionnaire(m.run)
@@ -381,7 +389,7 @@ export default function Onboarding() {
             <Option accent="var(--course)" active={cur === 'direct'} title="Tout de suite" sub={`Je cours régulièrement : on intègre le travail de qualité dès les premières semaines.${rec === 'direct' ? ' · conseillé pour toi' : ''}`} onClick={() => setR({ startMode: 'direct' })} />
           </Big>)
       } },
-    { id: 'peak', title: 'Ton volume de course au pic', sub: 'La semaine la plus chargée, juste avant l\'affûtage. MIND calcule ce qui est raisonnable pour toi : tu peux le modifier si besoin.', when: () => hasR,
+    { id: 'peak', title: 'Ton volume de course au pic', sub: 'La semaine la plus chargée, juste avant l\'affûtage. MIND calcule ce qui est raisonnable pour toi : tu peux le modifier si besoin.', when: () => hasR && !forme,
       render: () => {
         const weeks = Math.max(1, raceWeeks)
         const phases = phasePlan(m.run.distance, weeks, leadIn(m.run, weeks).weeks)
@@ -448,7 +456,8 @@ export default function Onboarding() {
   const finish = async () => {
     setBusy(true)
     const full = merged(q)
-    full.run.raceDate = full.run.raceDate || addDays(today, 84)
+    // pas de date (ou « Garder la forme ») : aucune date inventée, le moteur prépare un cycle sans course datée
+    full.run.raceDate = full.run.forme || !hasDate ? '' : full.run.raceDate
     if (hasR) full.run.renfo = renfoOf(m)
     if (full.run.objective === 'finir') full.run.targetSeconds = undefined
     full.strength.split = full.strength.split

@@ -7,10 +7,15 @@ import { generateProgram } from './program'
 import { exerciseOf, isTimed } from './exercises'
 import { describePlan, FORMAT_LABEL, GROUP_LABEL, normalizeGroups } from './formats'
 import { epley, estimateSessionMinutes } from './strength'
+import { computePaces, describeBlock, hasRaceDate, paceAt, planMinutes, riegel, runKindLabel } from './running'
+import { isRunType } from '../../shared/garmin/types.ts'
 import type {
-  ExerciseGroup, GroupSpec, LibrePlan, LibrePlanning, PlannedSet, Program, Questionnaire, Session, SessionExercise, SessionTemplate, TemplateExercise,
+  ExerciseGroup, GroupSpec, ImportedRun, LibrePlan, LibrePlanning, PaceRef, Paces, PlannedSet, Program, Questionnaire, RunBlock, RunKind, RunPlan, RunTemplate, RunTemplateBlock,
+  Session, SessionExercise, SessionTemplate, TemplateExercise,
 } from './types'
-import { addDays, DAY_NAMES, mondayOf, uid, weekday } from './utils'
+import { addDays, DAY_NAMES, fmtPace, mondayOf, uid, weekday } from './utils'
+
+export type FreeSport = 'muscu' | 'course'
 
 /** Nombre de semaines générées d'avance (fenêtre glissante : un programme libre n'a pas de fin de cycle). */
 export const WEEKS_AHEAD = 4
@@ -27,6 +32,129 @@ export function emptyPlanning(): LibrePlanning {
 
 export function newTemplate(name = ''): SessionTemplate {
   return { id: uid('tpl'), name, exercises: [] }
+}
+
+// ------------------------------------------------------------------ course : séances modèles, allures
+
+export const sportOf = (t: Pick<SessionTemplate, 'sport'>): FreeSport => t.sport ?? 'muscu'
+export const templatesOf = (plan: Pick<LibrePlan, 'templates'>, sport: FreeSport): SessionTemplate[] => plan.templates.filter((t) => sportOf(t) === sport)
+/** Planning d'un sport : la muscu garde `planning`, la course a le sien (`runPlanning`). */
+export const planningOf = (plan: LibrePlan, sport: FreeSport): LibrePlanning => (sport === 'course' ? plan.runPlanning ?? emptyPlanning() : plan.planning)
+const removedOf = (plan: LibrePlan, sport: FreeSport): string[] => (sport === 'course' ? plan.runRemoved : plan.removed) ?? []
+
+/** Avec un plan de course MIND, la course suit ce plan : les séances de course perso ne sont pas planifiées. */
+export const ownRunsActive = (p: Pick<Program, 'q'>): boolean => !hasRunPlan(p.q)
+
+export const PACE_LABEL: Record<PaceRef, string> = {
+  recup: 'Récup', ef: 'Endurance (EF)', marathon: 'Allure marathon', semi: 'Allure semi', seuil: 'Seuil', dix: 'Allure 10 km', cinq: 'Allure 5 km', vma: 'VMA', perso: 'Allure perso',
+}
+export const PACE_SHORT: Record<PaceRef, string> = {
+  recup: 'Récup', ef: 'EF', marathon: 'Marathon', semi: 'Semi', seuil: 'Seuil', dix: '10 km', cinq: '5 km', vma: 'VMA', perso: 'Perso',
+}
+export const PACE_REFS: PaceRef[] = ['recup', 'ef', 'marathon', 'semi', 'seuil', 'dix', 'cinq', 'vma', 'perso']
+
+/** VMA par défaut sans montre ni saisie (coureur loisir). */
+export const DEFAULT_LIBRE_VMA = 12.5
+
+export interface WatchVma { vma: number; km: number; seconds: number; date: string }
+
+/**
+ * VMA déduite des sorties de la montre (120 derniers jours, courses d'au moins 3 km) : la meilleure performance,
+ * ramenée au 10 km (Riegel) puis à la VMA (allure 10 km ≈ 90 % de la VMA). Une sortie facile sous-estime : on garde la meilleure.
+ */
+export function vmaFromWatch(runs: Pick<ImportedRun, 'startAt' | 'km' | 'seconds' | 'activityType'>[], today: string): WatchVma | undefined {
+  const from = addDays(today, -120)
+  let best: WatchVma | undefined
+  for (const r of runs) {
+    const date = r.startAt.slice(0, 10)
+    if (!isRunType(r.activityType) || date < from || date > today || r.km < 3 || r.seconds <= 0) continue
+    if (r.seconds / r.km < 150) continue // moins de 2'30/km : mesure GPS aberrante
+    const t10 = riegel(r.seconds, r.km, 10)
+    const vma = 10 / (t10 / 3600) / 0.9
+    if (vma > 25) continue
+    if (!best || vma > best.vma) best = { vma: Math.round(vma * 10) / 10, km: r.km, seconds: r.seconds, date }
+  }
+  return best
+}
+
+/** Allures du mode libre : celles de la montre en priorité, sinon la VMA saisie, sinon une valeur par défaut. */
+export function librePaces(plan: Pick<LibrePlan, 'watchVma' | 'manualVma'>): Paces {
+  if (plan.watchVma) return computePaces(plan.watchVma, 'montre')
+  if (plan.manualVma) return computePaces(plan.manualVma, 'manuel')
+  return computePaces(DEFAULT_LIBRE_VMA, 'defaut')
+}
+
+export function paceSecOf(b: Pick<RunTemplateBlock, 'pace' | 'paceSec'>, paces: Paces): number | undefined {
+  if (!b.pace) return undefined
+  if (b.pace === 'perso') return b.paceSec
+  if (b.pace === 'vma') return paces.vmaPace
+  if (b.pace === 'cinq') return paces.cinq ?? paceAt(paces.vma, 0.95)
+  return paces[b.pace]
+}
+
+export function newRunBlock(p: Partial<RunTemplateBlock> = {}): RunTemplateBlock {
+  return { id: uid('rb'), reps: 1, meters: 5000, pace: 'ef', ...p }
+}
+
+/** Contenu proposé quand on choisit le type d'une nouvelle séance de course (tout reste modifiable). */
+export function runPreset(kind: RunKind): RunTemplate {
+  const easy = (km: number, pace: PaceRef = 'ef'): RunTemplate => ({ kind, warmupMin: 0, cooldownMin: 0, blocks: [newRunBlock({ meters: km * 1000, pace })] })
+  const q = (blocks: Partial<RunTemplateBlock>[]): RunTemplate => ({ kind, warmupMin: 15, cooldownMin: 10, blocks: blocks.map((b) => newRunBlock(b)) })
+  switch (kind) {
+    case 'ef': return easy(8)
+    case 'longue': return easy(15)
+    case 'recup': return easy(6, 'recup')
+    case 'vma': return q([{ reps: 10, meters: 400, pace: 'vma', recSec: 60, recLabel: 'trot' }])
+    case 'seuil': return q([{ reps: 3, meters: undefined, seconds: 600, pace: 'seuil', recSec: 120, recLabel: 'trot' }])
+    case 'specifique': return q([{ reps: 3, meters: 2000, pace: 'semi', recSec: 90, recLabel: 'trot' }])
+    case 'fartlek': return q([{ reps: 10, meters: undefined, seconds: 60, pace: 'dix', recSec: 60, recLabel: 'lent' }])
+    case 'cotes': return q([{ reps: 8, meters: undefined, seconds: 30, pace: undefined, recSec: 90, recLabel: 'descente en trottinant' }])
+    default: return easy(8)
+  }
+}
+
+/** Types proposés pour une séance de course perso. */
+export const RUN_TEMPLATE_KINDS: { kind: RunKind; label: string }[] = [
+  { kind: 'ef', label: 'Endurance (EF)' }, { kind: 'longue', label: 'Sortie longue' }, { kind: 'vma', label: 'Fractionné / VMA' },
+  { kind: 'seuil', label: 'Seuil' }, { kind: 'specifique', label: 'Tempo / allure course' }, { kind: 'fartlek', label: 'Fartlek' },
+  { kind: 'cotes', label: 'Côtes' }, { kind: 'recup', label: 'Récupération' },
+]
+
+export function newRunTemplate(kind: RunKind = 'ef', name = ''): SessionTemplate {
+  return { id: uid('tpl'), name, sport: 'course', exercises: [], run: runPreset(kind) }
+}
+
+const km1 = (x: number) => Math.round(x * 10) / 10
+
+/** Séance de course prévue à partir d'un modèle, aux allures actuelles. */
+export function runPlanFromTemplate(rt: RunTemplate, paces: Paces): RunPlan {
+  const blocks: RunBlock[] = rt.blocks.map((b) => {
+    const paceSec = paceSecOf(b, paces)
+    const reps = b.reps > 1 ? b.reps : undefined
+    const base: RunBlock = { label: '', ...(b.meters ? { meters: b.meters } : { seconds: b.seconds ?? 60 }), ...(reps ? { reps } : {}) }
+    base.label = `${describeBlock(base)}${b.pace ? ` · ${PACE_SHORT[b.pace] === 'Perso' ? 'allure perso' : PACE_SHORT[b.pace]}` : ''}`
+    return { ...base, ...(paceSec ? { paceSec } : {}), ...(reps && b.recSec ? { recSec: b.recSec, recLabel: b.recLabel ?? 'trot' } : {}) }
+  })
+  const ef = paces.ef
+  const work = blocks.reduce((a, b) => {
+    const n = b.reps ?? 1
+    const each = b.meters ? b.meters / 1000 : (b.seconds ?? 0) / (b.paceSec ?? ef)
+    const rec = ((b.recSec ?? 0) * Math.max(0, n - 1)) / (ef * 1.15)
+    return a + each * n + rec
+  }, 0)
+  const totalKm = km1(((rt.warmupMin + rt.cooldownMin) * 60) / ef + work)
+  return {
+    warmup: rt.warmupMin > 0 ? `${rt.warmupMin} min d'allure facile (${fmtPace(ef)}/km)${rt.blocks.some((b) => b.reps > 1) ? ', puis 3 accélérations de 20 secondes' : ''}.` : '',
+    blocks,
+    cooldown: rt.cooldownMin > 0 ? `${rt.cooldownMin} min de retour au calme très facile.` : '',
+    totalKm, estMinutes: planMinutes(rt.warmupMin, blocks, rt.cooldownMin),
+  }
+}
+
+export function runTemplateSummary(t: SessionTemplate, paces: Paces): string {
+  if (!t.run) return ''
+  const plan = runPlanFromTemplate(t.run, paces)
+  return `${runKindLabel(t.run.kind)} · ${String(plan.totalKm).replace('.', ',')} km · ${plan.estMinutes} min`
 }
 
 /** Un exercice de modèle avec des valeurs de départ raisonnables (modifiables par le client). */
@@ -68,13 +196,21 @@ function buildFromTemplate(t: SessionTemplate, sessionId: string): { exercises: 
   return { exercises, ...(tmp.groups ? { groups: tmp.groups } : {}) }
 }
 
-export function templateMinutes(t: SessionTemplate): number {
+export function templateMinutes(t: SessionTemplate, paces?: Paces): number {
+  if (t.run) return runPlanFromTemplate(t.run, paces ?? computePaces(DEFAULT_LIBRE_VMA, 'defaut')).estMinutes
   const b = buildFromTemplate(t, 'x')
   return estimateSessionMinutes(b.exercises, b.groups)
 }
 
-export function sessionFromTemplate(t: SessionTemplate, date: string, weekN: number, extra = false): Session {
+export function sessionFromTemplate(t: SessionTemplate, date: string, weekN: number, extra = false, paces?: Paces): Session {
   const id = uid('s')
+  if (sportOf(t) === 'course' && t.run) {
+    const run = runPlanFromTemplate(t.run, paces ?? computePaces(DEFAULT_LIBRE_VMA, 'defaut'))
+    return {
+      id, weekN, date, sport: 'course', kind: t.run.kind, title: t.name || runKindLabel(t.run.kind), status: 'prevue', estMinutes: run.estMinutes, run,
+      templateId: t.id, ...(t.run.note ? { note: t.run.note } : {}), ...(extra ? { extra: true } : {}),
+    }
+  }
   const { exercises, groups } = buildFromTemplate(t, id)
   return {
     id, weekN, date, sport: 'muscu', kind: 'fullbody', title: t.name || 'Séance', status: 'prevue',
@@ -82,8 +218,17 @@ export function sessionFromTemplate(t: SessionTemplate, date: string, weekN: num
   }
 }
 
-function refresh(s: Session, t: SessionTemplate): void {
+function refresh(s: Session, t: SessionTemplate, paces: Paces): void {
   s.templateId = t.id
+  if (t.run) {
+    s.title = t.name || runKindLabel(t.run.kind)
+    s.kind = t.run.kind
+    s.run = runPlanFromTemplate(t.run, paces)
+    s.estMinutes = s.run.estMinutes
+    if (t.run.note) s.note = t.run.note
+    else delete s.note
+    return
+  }
   s.title = t.name || 'Séance'
   const b = buildFromTemplate(t, s.id)
   s.exercises = b.exercises
@@ -129,7 +274,7 @@ function settlePast(p: Program, today: string): void {
   for (const w of p.weeks) {
     w.sessions = w.sessions.filter((s) => !(s.extra && s.status === 'prevue' && s.date < today && !hasLogs(s)))
     // les séances de course d'un plan MIND restent à `handleMissed` (déplacement des séances clés) ; seule la muscu libre est simplement « manquée »
-    for (const s of w.sessions) if (s.status === 'prevue' && s.date < today && (s.sport === 'muscu' || s.extra)) s.status = 'manquee'
+    for (const s of w.sessions) if (s.status === 'prevue' && s.date < today && (s.sport === 'muscu' || s.extra || !!s.templateId)) s.status = 'manquee'
   }
 }
 
@@ -181,19 +326,20 @@ export interface Slot { date: string; templateId: string }
  * Les séances déjà faites, commencées, sautées ou déplacées à la main ne sont jamais remplacées : elles bloquent leur créneau.
  * Les séances « en plus » sont ignorées (elles ne décalent pas le planning).
  */
-export function slotsFor(plan: LibrePlan, sessions: Session[], today: string, horizon: string): Slot[] {
-  const tpls = new Set(plan.templates.map((t) => t.id))
-  const own = sessions.filter((s) => s.templateId && !s.extra)
+export function slotsFor(plan: LibrePlan, sessions: Session[], today: string, horizon: string, sport: FreeSport = 'muscu'): Slot[] {
+  const tpls = new Set(templatesOf(plan, sport).map((t) => t.id))
+  const planning = planningOf(plan, sport)
+  const own = sessions.filter((s) => s.templateId && !s.extra && s.sport === sport)
   const isFree = (s: Session) => s.status === 'prevue' && !hasLogs(s) && !s.movedFrom && s.date >= today
   const pinned = own.filter((s) => s.status === 'prevue' && s.movedFrom && s.date >= today && !hasLogs(s))
   const blocked = new Set<string>([
     ...own.filter((s) => !isFree(s) && !pinned.includes(s)).map((s) => s.date),
     ...pinned.map((s) => s.movedFrom!),
-    ...(plan.removed ?? []),
+    ...removedOf(plan, sport),
   ])
   const consumers = own.filter((s) => s.status === 'faite' || hasLogs(s) || pinned.includes(s))
 
-  const rot = plan.planning.mode === 'rotation' ? plan.planning : null
+  const rot = planning.mode === 'rotation' ? planning : null
   const order = rot ? rot.order.filter((id) => tpls.has(id)) : []
   let cursor = -1
   if (rot) {
@@ -205,8 +351,8 @@ export function slotsFor(plan: LibrePlan, sessions: Session[], today: string, ho
   for (let d = today; d <= horizon; d = addDays(d, 1)) {
     if (rot) for (const s of consumers.filter((x) => x.date === d)) { const i = order.indexOf(s.templateId!); if (i >= 0) cursor = i }
     if (blocked.has(d)) continue
-    if (plan.planning.mode === 'fixe') {
-      const id = plan.planning.days[weekday(d)]
+    if (planning.mode === 'fixe') {
+      const id = planning.days[weekday(d)]
       if (id && tpls.has(id)) out.push({ date: d, templateId: id })
     } else if (rot && order.length && rot.days.includes(weekday(d))) {
       cursor = (cursor + 1) % order.length
@@ -217,9 +363,10 @@ export function slotsFor(plan: LibrePlan, sessions: Session[], today: string, ho
 }
 
 /** Prévisualisation du planning en cours d'édition, à partir de l'état réel du carnet (prochaines séances). */
-export function previewPlanning(p: Program, planning: LibrePlanning, today: string, days = 14): Slot[] {
+export function previewPlanning(p: Program, planning: LibrePlanning, today: string, days = 14, sport: FreeSport = 'muscu'): Slot[] {
   if (!p.libre) return []
-  return slotsFor({ ...p.libre, planning }, allOf(p), today, addDays(today, days - 1))
+  const plan = sport === 'course' ? { ...p.libre, runPlanning: planning } : { ...p.libre, planning }
+  return slotsFor(plan, allOf(p), today, addDays(today, days - 1), sport)
 }
 
 export function trainingDays(planning: LibrePlanning): number[] {
@@ -228,9 +375,9 @@ export function trainingDays(planning: LibrePlanning): number[] {
     : [...planning.days].sort()
 }
 
-export function describePlanning(plan: LibrePlan): string {
+export function describePlanning(plan: LibrePlan, sport: FreeSport = 'muscu'): string {
   const name = (id: string | null) => plan.templates.find((t) => t.id === id)?.name
-  const pl = plan.planning
+  const pl = planningOf(plan, sport)
   if (pl.mode === 'fixe') {
     const parts = pl.days.map((id, i) => (name(id) ? `${DAY_NAMES[i].slice(0, 3)}. ${name(id)}` : '')).filter(Boolean)
     return parts.length ? parts.join(' · ') : 'Aucun jour réglé'
@@ -251,41 +398,56 @@ export function describePlanning(plan: LibrePlan): string {
  *  4. les charges suggérées sont recalculées (ou retirées si l'interrupteur est désactivé).
  * `history` : séances d'autres programmes du même client (historique conservé après un changement de mode).
  */
-export function syncFree(program: Program, today: string, o: { weeksAhead?: number; history?: Session[] } = {}): Program {
+export function syncFree(program: Program, today: string, o: { weeksAhead?: number; history?: Session[]; watchVma?: number | null } = {}): Program {
   if (!isLibre(program) || !program.libre) return program
-  const p = structuredClone(program)
+  let p = structuredClone(program)
+  // plan de course MIND sans course datée (« Garder la forme », distance sans date) : un nouveau cycle démarre quand le précédent est fini
+  if (hasRunPlan(p.q) && !hasRaceDate(p.q.run) && !allOf(p).some((s) => s.sport === 'course' && !s.extra && !s.templateId && s.date >= today)) {
+    p = applyRunPlan(p, p.q, today)
+  }
   const plan = p.libre!
+  if (o.watchVma !== undefined) { if (o.watchVma) plan.watchVma = o.watchVma; else delete plan.watchVma }
+  const paces = librePaces(plan)
   if (plan.removed) plan.removed = plan.removed.filter((d) => d >= today) // les jours passés n'ont plus besoin d'être bloqués
+  if (plan.runRemoved) plan.runRemoved = plan.runRemoved.filter((d) => d >= today)
   settlePast(p, today)
   const ahead = o.weeksAhead ?? WEEKS_AHEAD
   ensureWeeks(p, today, ahead)
-  // la fenêtre glissante ne concerne que la muscu libre (un plan de course MIND peut aller jusqu'à la date de course)
+  // la fenêtre glissante ne concerne que les séances modèles (un plan de course MIND peut aller jusqu'à la date de course)
   const horizon = addDays(mondayOf(addDays(today, 7 * ahead)), 6)
-  const slots = slotsFor(plan, allOf(p), today, horizon)
-  const wanted = new Map(slots.map((s) => [s.date, s.templateId]))
+  // muscu toujours ; course perso seulement sans plan de course MIND (l'un ou l'autre, jamais les deux)
+  const sports: FreeSport[] = ownRunsActive(p) ? ['muscu', 'course'] : ['muscu']
+  const slots = sports.flatMap((sp) => slotsFor(plan, allOf(p), today, horizon, sp).map((x) => ({ ...x, sport: sp })))
+  const key = (sp: string, date: string) => `${sp}|${date}`
+  const wanted = new Map(slots.map((s) => [key(s.sport, s.date), s.templateId]))
   const tpl = new Map(plan.templates.map((t) => [t.id, t]))
 
   const kept = new Set<string>()
   for (const w of p.weeks) {
     w.sessions = w.sessions.filter((s) => {
-      if (!s.templateId || s.extra || s.status !== 'prevue' || s.date < today || s.date > horizon || hasLogs(s)) return true
-      if (s.movedFrom) { const t = tpl.get(s.templateId); if (t) refresh(s, t); return !!t }
-      const id = wanted.get(s.date)
-      if (!id || kept.has(s.date)) return false
-      refresh(s, tpl.get(id)!)
-      kept.add(s.date)
+      if (!s.templateId || s.extra || s.status !== 'prevue' || s.date < today || s.date > horizon || hasLogs(s) || s.runLog) return true
+      if (!sports.includes(s.sport)) return false // course perso alors qu'un plan de course MIND est actif
+      if (s.movedFrom) { const t = tpl.get(s.templateId); if (t) refresh(s, t, paces); return !!t }
+      const id = wanted.get(key(s.sport, s.date))
+      if (!id || kept.has(key(s.sport, s.date))) return false
+      refresh(s, tpl.get(id)!, paces)
+      kept.add(key(s.sport, s.date))
       return true
     })
   }
   for (const sl of slots) {
-    if (kept.has(sl.date)) continue
+    if (kept.has(key(sl.sport, sl.date))) continue
     const w = p.weeks.find((x) => x.startDate === mondayOf(sl.date))
-    if (w) w.sessions.push(sessionFromTemplate(tpl.get(sl.templateId)!, sl.date, w.n))
+    if (w) w.sessions.push(sessionFromTemplate(tpl.get(sl.templateId)!, sl.date, w.n, false, paces))
   }
   for (const w of p.weeks) w.sessions.sort((a, b) => a.date.localeCompare(b.date))
 
-  const runDays = p.type === 'mixte' ? (p.q.dayPrefs?.run ?? []) : []
-  p.q = { ...p.q, availableDays: [...new Set([...trainingDays(plan.planning), ...runDays])].sort(), muscuSessions: Math.max(1, trainingDays(plan.planning).length) }
+  const ownRunDays = ownRunsActive(p) ? trainingDays(planningOf(plan, 'course')) : []
+  const runDays = p.type === 'mixte' ? (p.q.dayPrefs?.run ?? []) : ownRunDays
+  p.q = {
+    ...p.q, availableDays: [...new Set([...trainingDays(plan.planning), ...runDays])].sort(), muscuSessions: Math.max(1, trainingDays(plan.planning).length),
+    ...(ownRunDays.length ? { runSessions: ownRunDays.length } : {}),
+  }
   applySuggestions(p, today, o.history)
   return p
 }
@@ -357,7 +519,7 @@ export function withExtraSession(program: Program, today: string, src: ExtraSour
     s = blankCopy(from, date, w.n)
   } else {
     const t = p.libre?.templates.find((x) => x.id === src.templateId)
-    s = t ? sessionFromTemplate(t, date, w.n, true) : { id: uid('s'), weekN: w.n, date, sport: 'muscu', kind: 'fullbody', title: 'Séance libre', status: 'prevue', estMinutes: 8, exercises: [], extra: true }
+    s = t ? sessionFromTemplate(t, date, w.n, true, p.libre ? librePaces(p.libre) : undefined) : { id: uid('s'), weekN: w.n, date, sport: 'muscu', kind: 'fullbody', title: 'Séance libre', status: 'prevue', estMinutes: 8, exercises: [], extra: true }
   }
   w.sessions.push(s)
   w.sessions.sort((a, b) => a.date.localeCompare(b.date))
