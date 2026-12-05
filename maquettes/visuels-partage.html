@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Visuels de partage MIND</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE  planche de studio : 10 maquettes posées côte à côte, jugées vite
+   IDEA   une planche de propositions imprimées, chaque story sur sa feuille blanche
+   PICTURE les 10 stories elles-mêmes, dessinées en SVG à 1080 × 1920
+   COLOUR fond gris iOS, feuilles blanches, dégradé MIND en signature seulement
+   TYPE   SF Pro Display / Helvetica Neue, Inter en secours
+   LAYOUT grille de cartes 3-4 colonnes, 2 à 720 px, 1 sur téléphone */
+:root{color-scheme:light dark;--bg:light-dark(#F2F2F7,#000);--card:light-dark(#fff,#1C1C1E);--ink:light-dark(#1C1C1E,#F2F2F7);--mut:light-dark(#6E6E73,#98989F);--line:light-dark(#E5E5EA,#38383A);--chip:light-dark(#E9E9EE,#2C2C2E);--f:-apple-system,"SF Pro Display","Helvetica Neue",Inter,Helvetica,Arial,sans-serif;--grad:linear-gradient(135deg,#7A2FD0,#D2379A 55%,#FF7A0A)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 var(--f);overflow-x:clip}
+.wrap{max-width:1320px;margin:0 auto;padding:clamp(24px,4vw,56px) max(4vw,16px) 64px}
+header{display:grid;grid-template-columns:auto 1fr;gap:20px;align-items:center;margin-bottom:22px}
+.mark{width:72px;height:72px;border-radius:20px;background:var(--grad);display:grid;place-items:center;color:#fff;font-weight:900;font-size:21px;letter-spacing:-.04em}
+h1{font-size:clamp(30px,4vw,46px);line-height:1.05;letter-spacing:-.02em;margin:0;font-weight:800;text-wrap:balance}
+.lead{margin:6px 0 0;color:var(--mut);max-width:70ch}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 26px}
+.bar button,.seg button,.x{font:600 15px var(--f);color:var(--ink);background:var(--chip);border:0;border-radius:999px;padding:0 16px;min-height:44px;cursor:pointer}
+.bar button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.bar .sp{flex:1}
+#safe[aria-pressed=true]{background:#FF375F;color:#fff}
+button:focus-visible{outline:3px solid #D2379A;outline-offset:2px}
+.note{font-size:14px;color:var(--mut);margin:0 0 26px;max-width:90ch}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:22px}
+.card{background:var(--card);border-radius:26px;padding:16px 16px 20px;display:flex;flex-direction:column;gap:14px}
+.head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.num{width:34px;height:34px;border-radius:50%;background:var(--grad);color:#fff;font-weight:800;display:grid;place-items:center;font-size:16px;flex:none}
+h2{font-size:21px;line-height:1.15;margin:0;font-weight:800;letter-spacing:-.01em;flex:1}
+.tag{font-size:13px;font-weight:700;padding:3px 10px;border-radius:999px;background:var(--chip);color:var(--mut);white-space:nowrap}
+.tag.new{background:#FF375F;color:#fff}
+.art{border-radius:16px;overflow:hidden;box-shadow:0 0 0 1px var(--line);cursor:zoom-in;background:#fff}
+.art svg{display:block;width:100%;height:auto}
+.seg{display:flex;gap:6px}
+.seg button{min-height:36px;font-size:14px;padding:0 14px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+dl{margin:0;display:grid;gap:9px;font-size:15px;line-height:1.45}
+dt{font-weight:700;font-size:13px;color:var(--mut)}
+dd{margin:0}
+.idea{font-size:16px;font-weight:600}
+.mock text{font-family:var(--f);font-variant-numeric:tabular-nums}
+.mock .mono{font-family:"SF Mono",ui-monospace,Menlo,Consolas,monospace}
+.mock .safe{display:none}
+body.safe-on .mock .safe{display:inline}
+dialog{border:0;padding:0;background:transparent;max-width:96vw;max-height:96vh;overflow:visible}
+dialog::backdrop{background:rgba(0,0,0,.72)}
+#lbin svg{display:block;height:min(86vh,1100px);width:auto;max-width:94vw;border-radius:18px}
+.x{position:absolute;top:-8px;right:-8px;background:#fff;color:#1C1C1E;box-shadow:0 2px 10px rgba(0,0,0,.3)}
+footer{margin-top:36px;color:var(--mut);font-size:14px}
+@media(max-width:600px){header{grid-template-columns:1fr}.mark{width:56px;height:56px;font-size:17px;border-radius:16px}.bar .sp{display:none}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+ <defs>
+  <linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7A2FD0"/><stop offset=".55" stop-color="#D2379A"/><stop offset="1" stop-color="#FF7A0A"/></linearGradient>
+  <filter id="sh" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="18" stdDeviation="22" flood-color="#000" flood-opacity=".13"/></filter>
+  <pattern id="hatch" width="24" height="24" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="24" height="24" fill="#FF375F" fill-opacity=".05"/><rect width="8" height="24" fill="#FF375F" fill-opacity=".14"/></pattern>
+ </defs>
+</svg>
+<div class="wrap">
+ <header>
+  <div class="mark" aria-hidden="true">MIND</div>
+  <div>
+   <h1>Visuels de partage MIND</h1>
+   <p class="lead">10 concepts pour partager une séance ou un record en story Instagram, TikTok ou WhatsApp. Chaque maquette est dessinée à 1080 × 1920 px sur fond blanc ; touchez-en une pour l'agrandir.</p>
+  </div>
+ </header>
+ <div class="bar" role="toolbar" aria-label="Filtres">
+  <button type="button" data-f="all" aria-pressed="true">Tous</button>
+  <button type="button" data-f="course" aria-pressed="false">Course</button>
+  <button type="button" data-f="muscu" aria-pressed="false">Musculation</button>
+  <button type="button" data-f="plan" aria-pressed="false">Plan, coach, hybride</button>
+  <button type="button" data-f="new" aria-pressed="false">Inédits</button>
+  <span class="sp"></span>
+  <button type="button" id="safe" aria-pressed="false">Zones sûres</button>
+ </div>
+ <p class="note">Données d'exemple tirées de la fiche : Camille, Hugo, Léa. Pour remplir les maquettes, j'ai ajouté des valeurs qui respectent les totaux de la fiche : les exercices de Hugo autres que le squat (total 8 450 kg), les 3 autres séances de la semaine de Camille, ses temps par km (moyenne 5:25 /km) et ses 34 séances sur 36 depuis le début du cycle. « Inédit » veut dire : à ma connaissance, aucune app de sport ne propose ce visuel aujourd'hui.</p>
+ <main class="grid" id="grid"></main>
+ <footer>Zones sûres : 250 px en haut et 340 px en bas, laissés libres pour l'interface d'Instagram et TikTok. Le bouton « Zones sûres » les affiche sur chaque story.</footer>
+</div>
+<dialog id="lb" aria-label="Maquette agrandie"><button type="button" class="x" id="lbx" aria-label="Fermer">Fermer</button><div id="lbin"></div></dialog>
+<script>
+{
+const INK='#1C1C1E',GR='#98989F',LN='#E5E5EA',FL='#F2F2F7',OK='#30D158',OKD='#1E9E46',RUN='#FF9F0A',GYM='#D9317F',ACC='#FF375F',PALE='#C7C7CC';
+const t=(x,y,s,z,w=800,f=INK,a='start',ex='')=>`<text x="${x}" y="${y}" font-size="${z}" font-weight="${w}" fill="${f}" text-anchor="${a}" ${ex}>${s}</text>`;
+const lab=(x,y,s,a='start',f=GR,z=30)=>t(x,y,s,z,700,f,a,'letter-spacing="4"');
+const u=(s,z=40)=>`<tspan font-size="${z}" fill="${GR}">${s}</tspan>`;
+const LW=h=>Math.round(h*2.7);
+const logo=(x,y,h=64)=>{const w=LW(h);return `<g transform="translate(${x} ${y})"><rect width="${w}" height="${h}" rx="${h*.3}" fill="url(#g)"/><text x="${w/2}" y="${h*.64}" font-size="${h*.5}" font-weight="900" fill="#fff" text-anchor="middle" letter-spacing="${-h*.02}">MIND</text><rect x="${w*.3}" y="${h*.76}" width="${w*.4}" height="${h*.05}" rx="${h*.025}" fill="#fff" opacity=".92"/></g>`};
+const logoR=(xr,y,h=64)=>logo(xr-LW(h),y,h);
+const rings=(cx,cy,rs,c='rgba(255,255,255,.3)')=>rs.map(r=>`<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${c}" stroke-width="3"/>`).join('');
+const gu=(id,x1,y1,x2,y2)=>`<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"><stop offset="0" stop-color="#7A2FD0"/><stop offset=".55" stop-color="#D2379A"/><stop offset="1" stop-color="#FF7A0A"/></linearGradient>`;
+const P=(cx,cy,r,a)=>{const q=(a-90)*Math.PI/180;return (cx+r*Math.cos(q)).toFixed(1)+' '+(cy+r*Math.sin(q)).toFixed(1)};
+const arc=(cx,cy,r,a0,a1)=>`M ${P(cx,cy,r,a0)} A ${r} ${r} 0 ${a1-a0>180?1:0} 1 ${P(cx,cy,r,a1)}`;
+const segs=(cx,cy,r,n,done,gap,sw,on,off,skip=[])=>{let o='';for(let i=0;i<n;i++){const a0=i*360/n+gap/2,a1=(i+1)*360/n-gap/2,f=i<done&&!skip.includes(i);o+=`<path d="${arc(cx,cy,r,a0,a1)}" fill="none" stroke="${f?on:off}" stroke-width="${sw}"/>`}return o};
+const stats=(y,arr,xs=[90,420,740],z=72)=>arr.map(([l,v],i)=>lab(xs[i],y,l)+t(xs[i],y+85,v,z,800)).join('');
+const SAFE=`<g class="safe"><rect width="1080" height="250" fill="url(#hatch)"/><rect y="1580" width="1080" height="340" fill="url(#hatch)"/><path d="M0 250H1080M0 1580H1080" stroke="${ACC}" stroke-width="4" stroke-dasharray="18 12"/>${t(540,145,'250 px · interface Instagram',36,700,ACC,'middle')}${t(540,1770,'340 px · zone de réponse',36,700,ACC,'middle')}</g>`;
+const story=(l,inner,defs='')=>`<svg class="mock" viewBox="0 0 1080 1920" role="img" aria-label="${l}, story 9:16"><defs>${defs}</defs><rect width="1080" height="1920" fill="#fff"/>${inner}${SAFE}</svg>`;
+const square=(l,inner,defs='')=>`<svg class="mock" viewBox="0 0 1080 1080" role="img" aria-label="${l}, carré 1:1"><defs>${defs}</defs><rect width="1080" height="1080" fill="#fff"/>${inner}</svg>`;
+const pill=(x,y,w,s,z=42)=>`<rect x="${x}" y="${y}" width="${w}" height="${z*2.2}" rx="${z*1.1}" fill="${OK}" fill-opacity=".14"/>`+t(x+w/2,y+z*1.48,s,z,800,OKD,'middle');
+const DASH=`stroke="${PALE}" stroke-width="5" stroke-dasharray="16 10"`;
+
+/* 1 · Le Calque */
+const c1=story('Le Calque',
+ lab(90,330,'SORTIE LONGUE · 18,2 KM')+lab(990,330,'SEMAINE 9/14','end')+
+ t(90,975,'5:30',300,900,'none','start',DASH)+t(90,780,'5:25',300,900,'url(#g)')+
+ lab(810,690,'FAIT','start',INK)+t(810,780,'/km',60,700,GR)+lab(810,975,'PRÉVU')+
+ pill(90,1035,540,'−5 s/km face au plan')+
+ `<rect x="90" y="1200" width="900" height="3" fill="${LN}"/>`+
+ stats(1290,[['DURÉE','1:38:40'],['FC MOY.','152'+u(' bpm')],['RESSENTI','6'+u('/10')]])+
+ logo(90,1440,72)+lab(990,1492,'CAMILLE · COACH MAX','end'));
+const c1q=square('Le Calque',
+ lab(90,150,'SORTIE LONGUE · 18,2 KM')+logoR(990,104,60)+
+ t(90,620,'5:30',260,900,'none','start',DASH)+t(90,480,'5:25',260,900,'url(#g)')+
+ lab(740,400,'FAIT','start',INK)+t(740,480,'/km',52,700,GR)+lab(740,620,'PRÉVU')+
+ pill(90,680,500,'−5 s/km face au plan',40)+
+ stats(880,[['DURÉE','1:38:40'],['FC MOY.','152'+u(' bpm')],['RESSENTI','6'+u('/10')]],[90,420,740],64));
+
+/* 2 · Le Billet */
+const tick=(x0,y0,x1,y1,yn,r=40,n=36)=>`M${x0+r} ${y0}H${x1-r}A${r} ${r} 0 0 1 ${x1} ${y0+r}V${yn-n}A${n} ${n} 0 0 0 ${x1} ${yn+n}V${y1-r}A${r} ${r} 0 0 1 ${x1-r} ${y1}H${x0+r}A${r} ${r} 0 0 1 ${x0} ${y1-r}V${yn+n}A${n} ${n} 0 0 0 ${x0} ${yn-n}V${y0+r}A${r} ${r} 0 0 1 ${x0+r} ${y0}Z`;
+const track=(xa,xb,y,r,id)=>{const p=(xb-xa)/13;let o=`<rect x="${xa}" y="${y-3}" width="${xb-xa}" height="6" rx="3" fill="${LN}"/>`;for(let i=0;i<14;i++){const x=xa+i*p;o+=i<9?`<circle cx="${x}" cy="${y}" r="${r}" fill="url(#${id})"/>`:i==13?`<rect x="${x-r}" y="${y-r}" width="${2*r}" height="${2*r}" rx="4" fill="#fff" stroke="${INK}" stroke-width="5"/>`:`<circle cx="${x}" cy="${y}" r="${r}" fill="${LN}"/>`}return o+`<circle cx="${xa+8*p}" cy="${y}" r="${r*1.8}" fill="none" stroke="url(#${id})" stroke-width="5"/>`};
+const tp2=tick(110,290,970,1540,1210);
+const c2=story('Le Billet',
+ `<path d="${tp2}" fill="#fff" filter="url(#sh)"/><g clip-path="url(#c2)"><rect x="110" y="290" width="860" height="470" fill="url(#g)"/>${rings(900,420,[190,135,80])}</g><path d="${tp2}" fill="none" stroke="${LN}" stroke-width="2"/>`+
+ t(160,385,'MIND',58,900,'#fff','start','letter-spacing="-2"')+lab(920,380,'BILLET','end','#fff')+
+ lab(160,480,'DÉPART DU SEMI DANS','start','rgba(255,255,255,.88)')+t(150,700,'J-37',250,900,'#fff')+
+ lab(160,840,'DE')+t(160,915,'Semaine 9',60,800)+t(160,965,'Développement',34,600,GR)+
+ `<path d="M540 895H680M660 878l20 17-20 17" fill="none" stroke="${PALE}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>`+
+ lab(920,840,'À','end')+t(920,915,'Semi',60,800,INK,'end')+t(920,965,'Objectif 1:55:00',34,600,GR,'end')+
+ track(160,920,1060,14,'gu2')+t(248,1130,'Base',26,700,GR,'middle')+t(540,1130,'Développement',26,800,INK,'middle')+t(803,1130,'Affûtage',26,700,GR,'middle')+
+ `<path d="M156 1210H924" stroke="#D1D1D6" stroke-width="4" stroke-dasharray="14 12"/>`+
+ lab(160,1290,"AUJOURD'HUI")+t(160,1365,'Sortie longue',52,800)+t(920,1370,'18,2'+u(' km',44),92,900,INK,'end')+
+ t(160,1450,'5:25 /km'+u(' · cible 5:30',38),38,700)+t(920,1450,'Camille',38,700,GR,'end'),
+ `<clipPath id="c2"><path d="${tp2}"/></clipPath>`+gu('gu2',160,0,920,0));
+const tp2q=tick(90,100,990,980,790);
+const c2q=square('Le Billet',
+ `<path d="${tp2q}" fill="#fff" filter="url(#sh)"/><g clip-path="url(#c2q)"><rect x="90" y="100" width="900" height="340" fill="url(#g)"/>${rings(900,220,[170,120,70])}</g><path d="${tp2q}" fill="none" stroke="${LN}" stroke-width="2"/>`+
+ t(140,185,'MIND',50,900,'#fff','start','letter-spacing="-2"')+lab(940,180,'BILLET','end','#fff')+
+ lab(140,255,'DÉPART DU SEMI DANS','start','rgba(255,255,255,.88)')+t(130,410,'J-37',170,900,'#fff')+
+ lab(140,510,'DE')+t(140,575,'Semaine 9',52,800)+t(140,620,'Développement',30,600,GR)+
+ lab(940,510,'À','end')+t(940,575,'Semi',52,800,INK,'end')+t(940,620,'Objectif 1:55:00',30,600,GR,'end')+
+ track(140,940,705,11,'gu2q')+
+ `<path d="M136 790H944" stroke="#D1D1D6" stroke-width="4" stroke-dasharray="14 12"/>`+
+ t(140,875,'Sortie longue',46,800)+t(940,880,'18,2'+u(' km',40),80,900,INK,'end')+t(140,940,'5:25 /km'+u(' · cible 5:30',34),34,700),
+ `<clipPath id="c2q"><path d="${tp2q}"/></clipPath>`+gu('gu2q',140,0,940,0));
+
+/* 3 · Les Anneaux du cycle */
+const ringSet=(cx,cy,rs,sw,id)=>segs(cx,cy,rs[0],14,9,3,sw,`url(#${id})`,FL)+segs(cx,cy,rs[1],4,4,4,sw,OK,FL)+segs(cx,cy,rs[2],36,36,2.4,sw,ACC,FL,[5,18]);
+const row3=(y,c,l,v)=>`<rect x="90" y="${y-24}" width="48" height="18" rx="9" fill="${c}"/>`+t(160,y,l,40,600)+t(990,y,v,40,800,INK,'end');
+const c3=story('Les Anneaux du cycle',
+ lab(90,330,'CYCLE SEMI · CAMILLE')+logoR(990,285,64)+
+ ringSet(540,840,[370,300,230],36,'gu3')+
+ lab(540,690,'SEMAINE','middle')+t(540,900,'9'+u('/14',90),240,900,INK,'middle')+t(540,970,'Développement',36,600,GR,'middle')+
+ row3(1310,'url(#g)','Cycle, semaine 9 sur 14','64 %')+row3(1400,OK,'Cette semaine','4/4 séances')+row3(1490,ACC,'Depuis le début du cycle','34/36'),
+ gu('gu3',170,470,910,1210));
+const c3q=square('Les Anneaux du cycle',
+ ringSet(330,540,[270,215,160],26,'gu3q')+
+ lab(330,465,'SEMAINE','middle',GR,24)+t(330,600,'9'+u('/14',70),180,900,INK,'middle')+
+ lab(680,190,'PHASE')+t(680,250,'Développement',42,800)+
+ lab(680,360,'CE CYCLE')+t(680,435,'64 %',66,800)+
+ lab(680,530,'CETTE SEMAINE')+t(680,605,'4/4',66,800,OKD)+
+ lab(680,700,'DEPUIS LE DÉBUT')+t(680,775,'34/36',66,800,ACC)+
+ logo(680,870,56),
+ gu('gu3q',60,270,600,810));
+
+/* 4 · Le Reçu */
+const zig=(x0,x1,y0,y1,n=20,h=18)=>{const w=(x1-x0)/n;let d=`M${x0} ${y0+h}`;for(let i=0;i<n;i++)d+=`L${x0+w*i+w/2} ${y0}L${x0+w*(i+1)} ${y0+h}`;d+=`V${y1-h}`;for(let i=n;i>0;i--)d+=`L${x0+w*i-w/2} ${y1}L${x0+w*(i-1)} ${y1-h}`;return d+'Z'};
+const items=[['SQUAT','3 000 kg','5 × 5 × 120 kg'],['PRESSE À CUISSES','3 200 kg','4 × 10 × 80 kg'],['SDT ROUMAIN','2 250 kg','3 × 10 × 75 kg']];
+const rcpt=items.map(([n,v,s],i)=>{const y=700+i*115;return `<text class="mono" x="230" y="${y}" font-size="30" font-weight="700" fill="${INK}" textLength="620" lengthAdjust="spacing">${n+'.'.repeat(Math.max(3,30-n.length-v.length))+v}</text><text class="mono" x="230" y="${y+44}" font-size="28" font-weight="400" fill="${GR}">${s}</text>`}).join('');
+const sets=[...Array(5)].map(()=>[5,3.6]).concat([...Array(4)].map(()=>[10,2.4]),[...Array(3)].map(()=>[10,2]));
+let bx=230,bc='';const bp=620/(95+22);
+sets.forEach(s=>{for(let r=0;r<s[0];r++){bc+=`<rect x="${bx.toFixed(1)}" y="1378" width="${s[1]}" height="58" fill="${INK}"/>`;bx+=bp}bx+=2*bp});
+const DL=y=>`<path d="M230 ${y}H850" stroke="${PALE}" stroke-width="3" stroke-dasharray="10 8"/>`;
+const c4=story('Le Reçu',
+ `<path d="${zig(180,900,260,1500)}" fill="#fff" stroke="${LN}" stroke-width="2" filter="url(#sh)"/>`+
+ logo(540-LW(60)/2,310,60)+lab(540,450,'SÉANCE DE MUSCULATION','middle')+
+ t(540,540,'Legs',84,900,INK,'middle')+t(540,595,'Hugo · 58 min',34,600,GR,'middle')+DL(632)+rcpt+DL(1020)+
+ lab(540,1090,'TOTAL SOULEVÉ','middle')+t(540,1240,'8 450'+u(' kg',64),170,900,INK,'middle')+
+ `<rect x="230" y="1278" width="620" height="72" rx="36" fill="url(#g)"/>`+t(540,1325,'1RM estimé squat : 142 kg (+7)',32,800,'#fff','middle')+
+ bc+`<text class="mono" x="540" y="1468" font-size="22" font-weight="700" fill="${GR}" text-anchor="middle" letter-spacing="3">1 BARRE = 1 RÉP · 95 RÉPS</text>`);
+
+/* 5 · La Carte record */
+const crow=(y,l,v)=>t(220,y,l,34,600,GR)+t(860,y,v,40,800,INK,'end');
+const c5=story('La Carte record',
+ `<g transform="rotate(-4 540 915)"><rect x="160" y="330" width="760" height="1170" rx="44" fill="url(#g)" filter="url(#sh)"/><rect x="178" y="348" width="724" height="1134" rx="30" fill="#fff"/>`+
+ t(220,432,'Squat',58,900)+lab(860,426,'FORCE','end')+
+ `<rect x="218" y="470" width="644" height="540" rx="24" fill="url(#g)"/>`+rings(540,745,[245,175,105],'rgba(255,255,255,.28)')+
+ lab(254,532,'1RM ESTIMÉ','start','#fff')+`<rect x="690" y="494" width="146" height="52" rx="26" fill="#fff" fill-opacity=".22"/>`+t(763,530,'RECORD',24,800,'#fff','middle','letter-spacing="3"')+
+ t(540,835,'142',260,900,'#fff','middle')+t(540,925,'kg',64,800,'#fff','middle','opacity=".9"')+
+ crow(1095,'Meilleure série','5 × 5 · 120 kg')+crow(1185,'Progression','+7 kg en 8 sem.')+crow(1275,'Tonnage de la séance','8 450 kg')+
+ `<rect x="218" y="1330" width="644" height="2" fill="${LN}"/>`+t(220,1430,'Hugo',46,800)+logoR(860,1390,56)+`</g>`);
+
+/* 6 · La Barre chargée */
+const plate=x=>`<rect x="${x}" y="380" width="48" height="360" rx="16" fill="url(#g)"/><text transform="translate(${x+33} 560) rotate(-90)" font-size="28" font-weight="800" fill="#fff" text-anchor="middle">25</text>`;
+let grid6='';for(let r=0;r<5;r++){const y=1150+r*80;grid6+=t(90,y+11,'S'+(r+1),30,700,GR);for(let j=0;j<5;j++)grid6+=`<circle cx="${200+j*100}" cy="${y}" r="30" fill="url(#gu6)"/>`}
+const c6=story('La Barre chargée',
+ lab(90,330,'LEGS · SQUAT · HUGO')+logoR(990,285,64)+
+ `<rect x="40" y="551" width="1000" height="18" rx="9" fill="${PALE}"/><rect x="40" y="544" width="230" height="32" rx="8" fill="#AEAEB2"/><rect x="810" y="544" width="230" height="32" rx="8" fill="#AEAEB2"/><rect x="262" y="520" width="18" height="80" rx="6" fill="#8E8E93"/><rect x="800" y="520" width="18" height="80" rx="6" fill="#8E8E93"/>`+
+ plate(208)+plate(156)+plate(824)+plate(876)+`<rect x="130" y="534" width="20" height="52" rx="6" fill="#636366"/><rect x="930" y="534" width="20" height="52" rx="6" fill="#636366"/>`+
+ t(540,960,'120'+u(' kg',96),300,900,INK,'middle')+
+ lab(90,1080,'5 SÉRIES × 5 RÉPÉTITIONS')+grid6+
+ lab(990,1160,'TONNAGE','end')+t(990,1245,'8 450'+u(' kg',44),64,800,INK,'end')+lab(990,1350,'DURÉE','end')+t(990,1435,'58'+u(' min',44),64,800,INK,'end'),
+ gu('gu6',170,1120,630,1500));
+
+/* 7 · La Semaine hybride */
+const week=[null,{k:RUN,n:'Fractionné',v:'8 km',m:45},{k:GYM,n:'Haut du corps',v:'52 min',m:52},null,{k:GYM,n:'Legs',v:'58 min',m:58},null,{k:RUN,n:'Sortie longue',v:'18,2 km',m:99}];
+const wk=week.map((d,i)=>{const x=90+i*(104+172/6),cx=x+52;let o=`<rect x="${x}" y="790" width="104" height="540" rx="52" fill="${FL}"/>`;
+ if(d){const h=540*d.m/99;o+=`<rect x="${x}" y="${1330-h}" width="104" height="${h}" rx="52" fill="${d.k}"/><text transform="translate(${cx+12} 1302) rotate(-90)" font-size="34" font-weight="800" fill="#fff">${d.n}</text>`+t(cx,1440,d.v,26,700,GR,'middle')}
+ else o+=`<text transform="translate(${cx+10} 1302) rotate(-90)" font-size="30" font-weight="600" fill="#AEAEB2">repos</text>`;
+ return o+t(cx,1392,'LMMJVSD'[i],34,800,i==6?INK:GR,'middle')}).join('');
+const c7=story('La Semaine hybride',
+ lab(90,330,'SEMAINE 9 · DÉVELOPPEMENT')+logoR(990,285,64)+
+ t(80,640,'4'+u('/4',260),260,900)+t(90,720,'séances faites cette semaine',44,700)+wk+
+ `<circle cx="102" cy="1513" r="12" fill="${RUN}"/>`+t(126,1525,'26,2 km de course',38,800)+`<circle cx="562" cy="1513" r="12" fill="${GYM}"/>`+t(586,1525,'1 h 50 de muscu',38,800));
+
+/* 8 · Le Mot du coach */
+const quote=['Allure tenue','du premier au','dernier km.','Le 1:55, on','va le chercher.'];
+const c8=story('Le Mot du coach',
+ `<circle cx="140" cy="340" r="50" fill="url(#g)"/>`+t(140,357,'M',48,900,'#fff','middle')+t(215,332,'Coach Max',46,800)+t(215,380,'pour Camille, après la sortie longue',30,600,GR)+
+ `<rect x="90" y="440" width="900" height="640" rx="56" fill="url(#gu8)"/><path d="M150 1040 L118 1150 L250 1070Z" fill="url(#gu8)"/>`+
+ quote.map((l,i)=>t(150,580+i*100,l,80,900,'#fff')).join('')+
+ `<g transform="rotate(-12 790 1190)"><circle cx="790" cy="1190" r="150" fill="#fff" stroke="${OK}" stroke-width="6"/><circle cx="790" cy="1190" r="98" fill="none" stroke="${OK}" stroke-width="3"/><text font-size="27" font-weight="800" fill="${OKD}"><textPath href="#st8" textLength="715" lengthAdjust="spacing">SÉANCE VALIDÉE · COACH MAX · SEMAINE 9 ·</textPath></text><path d="M748 1192l32 32 62-68" fill="none" stroke="${OK}" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/></g>`+
+ lab(90,1215,'SORTIE LONGUE')+t(90,1320,'18,2'+u(' km',48),100,900)+t(90,1385,'5:25 /km · 1:38:40',38,700,GR)+logo(90,1450,64),
+ gu('gu8',90,440,990,1080)+`<path id="st8" d="M672 1190a118 118 0 1 1 236 0a118 118 0 1 1 -236 0"/>`);
+
+/* 9 · L'Avant / après */
+const ruler=(y,lbl=true)=>{const X=s=>90+(s-2610)*6;const tk=[[2610,'43:30'],[2640,'44:00'],[2670,'44:30'],[2700,'45:00'],[2730,'45:30'],[2760,'46:00']];
+ return `<rect x="90" y="${y-2}" width="900" height="4" fill="${LN}"/>`+tk.map(([s,l])=>`<rect x="${X(s)-1.5}" y="${y-10}" width="3" height="20" fill="${PALE}"/>`+t(X(s),y+70,l,26,700,GR,'middle')).join('')+
+ `<rect x="${X(2652)}" y="${y-18}" width="${X(2730)-X(2652)}" height="36" rx="18" fill="url(#g)"/><circle cx="${X(2730)}" cy="${y}" r="24" fill="#fff" stroke="${PALE}" stroke-width="6"/><circle cx="${X(2652)}" cy="${y}" r="32" fill="url(#g)" stroke="#fff" stroke-width="8"/>`+
+ (lbl?lab(X(2652),y-60,'NOUVEAU','middle',INK)+lab(X(2730),y-60,'ANCIEN','middle'):'')};
+const c9=story("L'Avant / après",
+ lab(90,330,'RECORD 10 KM · LÉA')+logoR(990,285,64)+
+ t(90,560,'45:30',150,800,PALE)+`<rect x="80" y="499" width="440" height="12" rx="6" fill="url(#g)"/>`+
+ t(80,880,'44:12',280,900,'url(#g)')+pill(90,940,300,'−1:18',56)+t(420,1012,'plus rapide',40,700,GR)+
+ ruler(1250)+stats(1420,[['ALLURE','4:25'+u(' /km')],['PROGRAMME','Marathon']],[90,560]));
+const c9q=square("L'Avant / après",
+ lab(90,150,'RECORD 10 KM · LÉA')+logoR(990,104,60)+
+ t(90,310,'45:30',110,800,PALE)+`<rect x="80" y="266" width="330" height="10" rx="5" fill="url(#g)"/>`+
+ t(80,560,'44:12',230,900,'url(#g)')+pill(90,610,260,'−1:18',44)+t(380,670,'plus rapide · 4:25 /km',36,700,GR)+ruler(880));
+
+/* 10 · La Ligne du plan */
+const SP=[333,328,326,325,324,326,323,325,327,324,322,326,324,323,331,325,322,318];
+const bars=SP.map((s,i)=>{const d=330-s,h=Math.abs(d)*22,x=99+i*50;return d>=0?`<rect x="${x}" y="${1128-h}" width="32" height="${h}" rx="8" fill="url(#gu10)"/>`:`<rect x="${x}" y="1132" width="32" height="${h}" rx="8" fill="${PALE}"/>`}).join('');
+const under=SP.filter(s=>s<=330).length;
+const c10=story('La Ligne du plan',
+ lab(90,330,'SORTIE LONGUE · 18,2 KM')+logoR(990,285,64)+
+ t(80,620,under+u('/'+SP.length,120),280,900)+t(90,700,'kilomètres sous l’allure cible',44,800)+t(90,755,'Cible du plan : 5:30 /km',36,600,GR)+
+ t(90,880,'Plus vite que le plan ↑',28,700,GR)+bars+`<rect x="80" y="1127" width="920" height="6" rx="3" fill="${INK}"/>`+t(990,1215,'Plan · 5:30 /km',30,700,INK,'end')+
+ [0,4,9,14,17].map(i=>t(115+i*50,1270,(i?'':'km ')+(i+1),26,700,GR,'middle')).join('')+
+ stats(1380,[['MOYENNE','5:25'+u(' /km')],['DURÉE','1:38:40'],['FC MOY.','152'+u(' bpm')]]),
+ gu('gu10',90,0,990,0));
+
+const C=[
+ {n:'Le Calque',cat:'course',nw:1,s:c1,q:c1q,idea:"L'allure réelle posée sur l'allure prévue par le plan, comme un calque sur un patron : on voit d'un coup d'œil si la consigne est tenue.",why:"Strava, Nike Run Club et Garmin affichent l'allure seule. Ici la consigne du plan fait partie de l'image, et l'écart devient le message.",data:'Allure moyenne, allure cible du plan, distance, type de séance, durée, FC moyenne, RPE, semaine X/Y, prénom, coach.',st:"Oui : le chiffre plein et le contour pointillé tiennent seuls sur une photo (version en blanc)."},
+ {n:'Le Billet',cat:'course',s:c2,q:c2q,idea:'Un billet pour la course objectif : la destination est le compte à rebours, la séance du jour est le talon détachable.',why:"Les apps postent une sortie isolée. Le billet raconte le voyage vers la course, semaine par semaine, avec les phases du plan.",data:'Jours avant la course, objectif, chrono visé, semaine 9/14, phase, distance du jour, allure moyenne et cible, prénom.',st:"Oui : c'est un objet découpé avec son ombre, il se pose sur n'importe quelle photo."},
+ {n:'Les Anneaux du cycle',cat:'plan',nw:1,s:c3,q:c3q,idea:'Les 3 cercles du logo deviennent 3 jauges : le cycle, la semaine, la régularité depuis le début.',why:"Les anneaux d'Apple mesurent une journée. Ceux-ci mesurent un plan : chaque segment est une semaine ou une séance prévue, et les trous sont les séances manquées.",data:'Semaine 9/14, phase, séances faites sur prévues (semaine et cycle).',st:'Oui, le meilleur sticker de la série : rond, sans fond, reconnaissable au logo.'},
+ {n:'Le Reçu',cat:'muscu',nw:1,s:c4,idea:'La séance imprimée comme un ticket de caisse : une ligne par exercice, le tonnage en total, et un code-barres fait des répétitions.',why:"Aucune app ne partage une séance de muscu en détail lisible. Le code-barres où 1 barre = 1 répétition, plus épaisse quand c'est plus lourd, est un motif propre à MIND.",data:'Nom de séance, exercices, séries × reps × kg, tonnage, durée, 1RM estimé, prénom.',st:'Oui : les bords dentelés découpent le ticket sur la photo.'},
+ {n:'La Carte record',cat:'muscu',s:c5,idea:'Chaque record devient une carte à collectionner, encadrée du dégradé MIND.',why:"Strava et Garmin ignorent les records de musculation, les apps de muscu les rangent dans une liste. Ici un 1RM devient un objet qu'on a envie de poster et de collectionner.",data:'Exercice, 1RM estimé, progression sur 8 semaines, meilleure série, tonnage, prénom.',st:'Oui : la carte inclinée se pose sur une photo de salle.'},
+ {n:'La Barre chargée',cat:'muscu',s:c6,idea:'La barre dessinée avec les vrais disques de la charge, et une grille où chaque point est une répétition faite.',why:"On voit la charge avant de lire le chiffre, et la grille 5 × 5 prouve que toutes les reps prévues sont faites. Strava et Nike ne savent pas ce qu'est une série.",data:'Exercice, séries × reps × kg, tonnage, durée, prénom.',st:'Oui : la barre et le chiffre passent en blanc sur une photo.'},
+ {n:'La Semaine hybride',cat:'plan',s:c7,idea:'La semaine en 7 colonnes : orange pour la course, rose pour la muscu, la hauteur donne la durée.',why:"Strava voit les courses, les apps de muscu voient les séances. Personne ne montre la semaine d'un athlète hybride en une seule image.",data:'Séances faites sur prévues, type et nom de chaque séance, distance, durée, semaine et phase.',st:'Moyen : les colonnes ont besoin de leur fond, à poser sur un voile blanc.'},
+ {n:'Le Mot du coach',cat:'plan',nw:1,s:c8,idea:'Le message du coach devient le visuel, avec son tampon « séance validée ».',why:"Les autres apps montrent des réactions d'abonnés. MIND a un vrai coach qui suit le plan : partager sa validation, c'est montrer qu'on est suivi.",data:'Nom du coach, mot du coach, séance validée, type de séance, distance, allure, durée, semaine, prénom.',st:'Oui : la bulle et le tampon tiennent seuls sur une photo.'},
+ {n:"L'Avant / après",cat:'course',s:c9,q:c9q,idea:"L'ancien record barré, le nouveau en grand, et l'écart mesuré sur une règle de temps.",why:'Les apps annoncent un record par une médaille. Ici on voit de combien il est battu, à l’échelle, seconde par seconde.',data:'Record 10 km actuel et ancien, allure, objectif du programme, prénom.',st:'Oui : chiffres et règle passent en blanc sur une photo.'},
+ {n:'La Ligne du plan',cat:'course',nw:1,s:c10,idea:"Chaque kilomètre face à la ligne de l'allure cible : au-dessus plus vite que prévu, en dessous plus lent.",why:"Les autres apps montrent des temps par km bruts. Ici ils sont mesurés contre la consigne du plan, et le chiffre héros est la régularité : 16 km sur 18 dans la cible.",data:'Temps par km, allure cible, allure moyenne, durée, FC moyenne, distance.',st:'Moyen : le graphique a besoin d’un fond clair.'}
+];
+const CAT={course:'Course',muscu:'Musculation',plan:'Plan et mixte'};
+const grid=document.getElementById('grid');
+grid.innerHTML=C.map((c,i)=>`<article class="card" data-cat="${c.cat}" data-new="${c.nw?1:0}">
+ <div class="head"><span class="num">${i+1}</span><h2>${c.n}</h2><span class="tag">${CAT[c.cat]}</span>${c.nw?'<span class="tag new">Inédit</span>':''}</div>
+ <div class="art" data-v="s">${c.s}</div>${c.q?`<div class="art" data-v="q" hidden>${c.q}</div><div class="seg" role="group" aria-label="Format"><button type="button" data-v="s" aria-pressed="true">Story 9:16</button><button type="button" data-v="q" aria-pressed="false">Carré 1:1</button></div>`:''}
+ <dl><dd class="idea">${c.idea}</dd><div><dt>Pourquoi c'est nouveau</dt><dd>${c.why}</dd></div><div><dt>Données utilisées</dt><dd>${c.data}</dd></div><div><dt>Sticker transparent</dt><dd>${c.st}</dd></div></dl>
+</article>`).join('');
+
+const fb=[...document.querySelectorAll('[data-f]')];
+fb.forEach(b=>b.addEventListener('click',()=>{fb.forEach(x=>x.setAttribute('aria-pressed',x===b));const f=b.dataset.f;
+ grid.querySelectorAll('.card').forEach(c=>{c.hidden=!(f==='all'||c.dataset.cat===f||(f==='new'&&c.dataset.new==='1'))})}));
+const sb=document.getElementById('safe');
+sb.addEventListener('click',()=>{const on=document.body.classList.toggle('safe-on');sb.setAttribute('aria-pressed',on)});
+grid.addEventListener('click',e=>{
+ const sg=e.target.closest('.seg button');
+ if(sg){const card=sg.closest('.card');card.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-pressed',b===sg));card.querySelectorAll('.art').forEach(a=>a.hidden=a.dataset.v!==sg.dataset.v);return}
+ const art=e.target.closest('.art');if(!art)return;
+ let h=art.innerHTML;[...h.matchAll(/id="([^"]+)"/g)].map(m=>m[1]).forEach(id=>{h=h.split(`"${id}"`).join(`"lb-${id}"`).split(`#${id})`).join(`#lb-${id})`).split(`"#${id}"`).join(`"#lb-${id}"`)});
+ document.getElementById('lbin').innerHTML=h;const d=document.getElementById('lb');try{d.showModal()}catch(_){d.setAttribute('open','')}
+});
+const lb=document.getElementById('lb');
+document.getElementById('lbx').addEventListener('click',()=>lb.close());
+lb.addEventListener('click',e=>{if(e.target===lb)lb.close()});
+}
+</script>
+</body>
+</html>

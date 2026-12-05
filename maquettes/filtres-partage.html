@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Filtres de partage MIND</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;0,600;0,700;0,800;0,900;1,600;1,700;1,800;1,900&display=swap" rel="stylesheet">
+<style>
+/* VOICE  planche de filtres : on juge vite, sur une vraie photo
+   IDEA   la planche de stickers d'un appareil photo, chaque filtre en 2 thèmes côte à côte
+   PICTURE les filtres posés sur une photo (simulée ou celle de l'utilisateur)
+   COLOUR page neutre iOS ; les couleurs viennent des 2 thèmes de l'app, pas de la page
+   TYPE   SF Pro Display / Inter, italique 900 pour Paceform, 800 serré pour Kinetic
+   LAYOUT barre de réglages, puis une carte par filtre avec 2 écrans 9:16 ; 1 colonne sur téléphone */
+:root{color-scheme:light dark;--bg:light-dark(#F2F2F7,#000);--card:light-dark(#fff,#1C1C1E);--ink:light-dark(#1C1C1E,#F2F2F7);--mut:light-dark(#6E6C72,#98989F);--chip:light-dark(#E9E9EE,#2C2C2E);--f:-apple-system,"SF Pro Display","Helvetica Neue",Inter,Helvetica,Arial,sans-serif}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 var(--f);overflow-x:clip}
+.wrap{max-width:1320px;margin:0 auto;padding:clamp(24px,4vw,52px) max(4vw,16px) 64px}
+h1{font-size:clamp(30px,4vw,44px);line-height:1.05;letter-spacing:-.02em;margin:0 0 8px;font-weight:800}
+.lead{margin:0 0 18px;color:var(--mut);max-width:72ch}
+.themes{display:flex;flex-wrap:wrap;gap:10px 22px;margin:0 0 22px;font-size:15px}
+.th{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.th b{font-weight:800}
+.sw{width:22px;height:22px;border-radius:7px;box-shadow:0 0 0 1px rgba(0,0,0,.12) inset;flex:none}
+.bar{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;padding:10px 0;background:var(--bg);margin-bottom:20px}
+.grp{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.grp>span{font-size:14px;font-weight:700;color:var(--mut);margin-right:2px}
+.bar button,.up{font:600 15px var(--f);color:var(--ink);background:var(--chip);border:0;border-radius:999px;padding:0 15px;min-height:44px;cursor:pointer;display:inline-flex;align-items:center}
+.bar button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.up{position:relative;overflow:hidden}
+.up input{position:absolute;inset:0;opacity:0;cursor:pointer;font-size:16px}
+.up:focus-within,button:focus-visible{outline:3px solid #0593C6;outline-offset:2px}
+.up.on{background:var(--ink);color:var(--bg)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,520px),1fr));gap:22px}
+.card{background:var(--card);border-radius:24px;padding:18px}
+.card h2{margin:0;font-size:21px;line-height:1.15;font-weight:800;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.num{width:30px;height:30px;border-radius:50%;background:var(--ink);color:var(--bg);font-size:15px;display:grid;place-items:center;flex:none}
+.tag{font-size:13px;font-weight:700;padding:3px 10px;border-radius:999px;background:#0593C6;color:#fff}
+.card p{margin:6px 0 14px;color:var(--mut);font-size:15px}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+figure{margin:0}
+.ph{position:relative;aspect-ratio:9/16;border-radius:16px;overflow:hidden;background:var(--photo);background-color:#222}
+.ph svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+figcaption{font-size:13px;font-weight:700;color:var(--mut);margin-top:7px;display:flex;gap:6px;align-items:center}
+figcaption i{width:12px;height:12px;border-radius:4px;flex:none}
+.mock text{font-family:var(--f);font-variant-numeric:tabular-nums}
+.safe{display:none}
+body.safe-on .safe{display:inline}
+.note{font-size:14px;color:var(--mut);margin:26px 0 0;max-width:90ch}
+@media(max-width:600px){.card{padding:14px}.pair{gap:8px}.bar{position:static}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+ <filter id="ts" x="-10%" y="-10%" width="120%" height="120%"><feDropShadow dx="0" dy="3" stdDeviation="7" flood-color="#000" flood-opacity=".38"/></filter>
+ <pattern id="hatch" width="24" height="24" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="24" height="24" fill="#FF375F" fill-opacity=".08"/><rect width="8" height="24" fill="#FF375F" fill-opacity=".22"/></pattern>
+</defs></svg>
+<div class="wrap">
+ <h1>Filtres de partage MIND</h1>
+ <p class="lead">Des stickers transparents à poser sur sa propre photo, avec la même idée que Strava : quelques chiffres, une marque, rien d'autre. Chaque filtre existe dans les 2 thèmes de l'app, et sa couleur de texte suit le mode clair ou sombre de l'athlète. Pas de tracé GPS : la traînée du thème le remplace.</p>
+ <div class="themes">
+  <div class="th"><b>Thème 1 · Paceform</b><span class="sw" style="background:#01598C"></span>Ocean<span class="sw" style="background:#A9CEE7"></span>Mist<span class="sw" style="background:#F76926"></span>Vivid</div>
+  <div class="th"><b>Thème 2 · Kinetic bleu</b><span class="sw" style="background:#0593C6"></span>Sky<span class="sw" style="background:#FCFFFF"></span>Blanc<span class="sw" style="background:#D83995"></span>Hot Pink</div>
+ </div>
+ <div class="bar">
+  <div class="grp" role="group" aria-label="Photo de fond"><span>Photo</span>
+   <button type="button" data-ph="check" aria-pressed="false">Transparent</button>
+   <button type="button" data-ph="night" aria-pressed="true">Nuit</button>
+   <button type="button" data-ph="day" aria-pressed="false">Jour</button>
+   <label class="up" id="upl">Ta photo<input type="file" id="file" accept="image/*" aria-label="Choisir une photo"></label>
+  </div>
+  <div class="grp" role="group" aria-label="Mode de l'app"><span>Mode de l'app</span>
+   <button type="button" data-tx="light" aria-pressed="true">Sombre · texte clair</button>
+   <button type="button" data-tx="dark" aria-pressed="false">Clair · texte foncé</button>
+  </div>
+  <button type="button" id="safe" aria-pressed="false">Zones sûres</button>
+ </div>
+ <main class="grid" id="grid"></main>
+ <p class="note">Les photos Nuit et Jour sont simulées : charge une vraie photo avec « Ta photo » pour juger. Exemples : la sortie longue de Camille (18,2 km en 1:38:40, semi dans 37 jours) et le record 10 km de Léa. Les temps de chaque km de Camille sont inventés pour la maquette ; ils retombent sur 1:38:40 et 5:25 /km de moyenne. Zones sûres : 250 px en haut, 340 px en bas.</p>
+</div>
+<script>
+{
+const TH={
+ t1:{light:{main:'#FFFFFF',lab:'#A9CEE7',acc:'#F76926',st:'#F76926',thin:'#A9CEE7'},
+     dark:{main:'#04263D',lab:'#01598C',acc:'#E85D1C',st:'#E85D1C',thin:'#01598C'},
+     w:900,it:1,ls:-0.025,up:1,lw:800,lls:.16,uw:800,name:'Thème 1 · Paceform',sw:'#F76926'},
+ t2:{light:{main:'#FCFFFF',lab:'#8FD6F2',acc:'#FF4FAE',st:'#FF4FAE',thin:'#FCFFFF'},
+     dark:{main:'#0B2430',lab:'#0583B0',acc:'#D83995',st:'#D83995',thin:'#0583B0'},
+     w:800,it:0,ls:-0.045,up:0,lw:600,lls:0,uw:700,name:'Thème 2 · Kinetic bleu',sw:'#D83995'}
+};
+const PH={
+ night:'radial-gradient(circle at 18% 30%,rgba(255,190,120,.6) 0 2.5%,transparent 8%),radial-gradient(circle at 72% 20%,rgba(255,220,160,.5) 0 2%,transparent 7%),radial-gradient(circle at 88% 42%,rgba(120,170,255,.45) 0 3%,transparent 10%),radial-gradient(circle at 34% 50%,rgba(255,140,80,.35) 0 1.6%,transparent 6%),radial-gradient(ellipse at 50% 70%,rgba(70,60,50,.7),transparent 50%),linear-gradient(180deg,#0b1424 0%,#18212f 45%,#2a2520 72%,#14110f 100%)',
+ day:'radial-gradient(ellipse at 72% 16%,rgba(255,255,255,.95),transparent 38%),repeating-linear-gradient(100deg,transparent 0 46px,rgba(255,255,255,.55) 46px 50px) 0 68%/100% 32% no-repeat,linear-gradient(180deg,#bcdcf2 0%,#e6eff5 42%,#d6c7b0 64%,#c4a98a 100%)',
+ check:'repeating-conic-gradient(#8E8E93 0 25%,#AEAEB2 0 50%) 0 0/28px 28px'
+};
+let tx='light',fid=0;
+const T=k=>Object.assign({},TH[k],TH[k][tx]);
+const t=(S,x,y,s,z,o={})=>`<text x="${x}" y="${y}" font-size="${z}" font-weight="${o.w||S.w}" fill="${o.f||S.main}" text-anchor="${o.a||'start'}"${(o.it??S.it)?' font-style="italic"':''} letter-spacing="${((o.ls??S.ls)*z).toFixed(1)}">${s}</text>`;
+const num=(S,x,y,s,z,a='start')=>t(S,x,y,s,z,{a});
+const lab=(S,x,y,s,a='start',z=32,f)=>t(S,x,y,S.up?s.toUpperCase():s,z,{a,f:f||S.lab,w:S.lw,ls:S.lls});
+const un=(S,s,z)=>`<tspan font-size="${z}" font-weight="${S.uw}">${s}</tspan>`;
+const mark=(S,x,y,z,a='start')=>{const ww=z*2.65,x0=a==='middle'?x-ww/2:a==='end'?x-ww:x;return t(S,x,y,'MIND',z,{a,w:900,ls:-0.02})+`<rect x="${(x0+ww*.3).toFixed(1)}" y="${(y+z*.17).toFixed(1)}" width="${(ww*.4).toFixed(1)}" height="${(z*.09).toFixed(1)}" rx="${(z*.045).toFixed(1)}" fill="${S.acc}"/>`};
+const grad=(id,c)=>`<linearGradient id="${id}" x1="0" x2="1"><stop offset="0" stop-color="${c}" stop-opacity="0"/><stop offset=".35" stop-color="${c}"/><stop offset=".72" stop-color="${c}"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient>`;
+const streak=(S,x0,x1,y,h=16)=>{const id='s'+(fid++),cx=(x0+x1)/2,w=x1-x0,a=x0+w*.22,b=x1-w*.12,c=(a+b)/2;
+ return `<defs>${grad(id,S.st)}${grad(id+'b',S.thin)}</defs><path d="M${x0} ${y}Q${cx} ${y-h} ${x1} ${y}Q${cx} ${y+h} ${x0} ${y}Z" fill="url(#${id})"/><path d="M${a} ${y+34}Q${c} ${y+30} ${b} ${y+34}Q${c} ${y+38} ${a} ${y+34}Z" fill="url(#${id}b)" opacity=".85"/>`};
+const rule=(S,y)=>`<rect x="90" y="${y}" width="900" height="3" fill="${S.main}" opacity=".45"/><rect x="90" y="${y-2}" width="140" height="7" rx="3.5" fill="${S.acc}"/>`;
+const SAFE=`<g class="safe"><rect width="1080" height="250" fill="url(#hatch)"/><rect y="1580" width="1080" height="340" fill="url(#hatch)"/><path d="M0 250H1080M0 1580H1080" stroke="#FF375F" stroke-width="4" stroke-dasharray="18 12"/></g>`;
+
+/* temps de chaque km de la sortie longue (secondes) ; + 0,2 km en 1:08 → total 1:38:40 */
+const SP=[333,328,326,325,324,326,323,325,327,324,322,326,324,323,331,325,322,318];
+const fmt=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+const BEST=Math.min(...SP);
+
+const F=[
+ {n:'La Pile',d:"L'idée Strava gardée : 3 chiffres empilés au centre. La traînée du thème remplace le tracé GPS, et MIND signe en bas.",
+  draw:S=>lab(S,540,700,'Distance','middle')+num(S,540,800,'18,2'+un(S,' km',56),96,'middle')+lab(S,540,890,'Allure','middle')+num(S,540,990,'5:25'+un(S,' /km',56),96,'middle')+lab(S,540,1080,'Temps','middle')+num(S,540,1180,'1:38:40',96,'middle')+streak(S,300,780,1290)+mark(S,540,1450,64,'middle')},
+ {n:'Le Cycle',d:"La distance en haut, la barre des 14 semaines du plan en bas : le centre de la photo reste libre.",
+  draw:S=>{let b='';for(let i=0;i<14;i++)b+=`<rect x="${90+i*65}" y="${i==8?1442:1446}" width="55" height="${i==8?20:12}" rx="6" fill="${i<9?S.acc:S.main}"${i<9?'':' opacity=".38"'}/>`;
+   return lab(S,90,340,'Sortie longue')+num(S,90,455,'18,2'+un(S,' km',64),112)+mark(S,990,330,48,'end')+lab(S,90,1418,'Semaine 9/14')+lab(S,990,1418,'Semi J-37','end',32,S.acc)+b+lab(S,90,1515,'Développement','start',26)}},
+ {n:'Le Record',d:"Le nouveau chrono en grand, l'ancien barré, l'écart dans la couleur du thème. Pour le 10 km de Léa.",
+  draw:S=>lab(S,540,760,'Record 10 km','middle')+num(S,540,940,'44:12',200,'middle')+t(S,520,1022,'45:30',48,{a:'end',f:S.lab,w:700,ls:0})+`<rect x="366" y="1004" width="158" height="5" rx="2.5" fill="${S.lab}"/>`+t(S,560,1022,'−1:18',48,{f:S.acc,w:800,ls:0})+streak(S,330,750,1110)+mark(S,540,1500,56,'middle')},
+ {n:'Le Bandeau',d:"Le plus discret : 3 chiffres sur une ligne, au ras de la zone sûre du bas, comme une légende de photo.",
+  draw:S=>mark(S,990,1362,40,'end')+rule(S,1398)+
+   [[90,'Distance','18,2',' km'],[400,'Allure','5:25',' /km'],[700,'Temps','1:38:40','']].map(([x,l,v,u])=>lab(S,x,1462,l,'start',26)+num(S,x,1535,v+(u?un(S,u,36):''),62)).join('')},
+ {n:'La Colonne des km',nw:1,d:"Le résumé en haut, puis chaque km en colonne avec son allure et une barre : plus elle est longue, plus le km est rapide. Le km le plus rapide prend la couleur du thème. Tout tient à gauche, le côté droit de la photo reste libre.",
+  draw:S=>{const rows=SP.map((s,i)=>[String(i+1),s]).concat([['0,2',340]]);
+   return lab(S,90,330,'Sortie longue')+mark(S,990,330,48,'end')+num(S,90,445,'18,2'+un(S,' km',64),112)+
+    t(S,90,508,'1:38:40 · 5:25 /km · D+ 146 m',36,{f:S.lab,w:700,ls:0})+
+    rows.map(([k,s],i)=>{const y=600+i*48,hot=s===BEST,c=hot?S.acc:S.main;
+     return t(S,140,y,k,28,{a:'end',f:S.lab,w:700,ls:0,it:0})+t(S,165,y,fmt(s),34,{f:c,w:800,ls:0})+`<rect x="290" y="${y-19}" width="${60+(342-s)*14}" height="12" rx="6" fill="${c}"${hot?'':' opacity=".55"'}/>`}).join('')}},
+ {n:'Le Tableau des km',nw:1,d:"Tout en bas : le résumé de la sortie sur une ligne, puis les 18 km en 3 colonnes. Le haut de la photo reste entièrement libre.",
+  draw:S=>[[90,'Distance','18,2',' km'],[400,'Temps','1:38:40',''],[710,'Allure moy.','5:25',' /km']].map(([x,l,v,u])=>lab(S,x,905,l,'start',26)+num(S,x,975,v+(u?un(S,u,36):''),64)).join('')+rule(S,1018)+
+   SP.map((s,i)=>{const x=[90,400,710][Math.floor(i/6)],y=1100+(i%6)*68,hot=s===BEST;
+    return t(S,x,y,String(i+1),28,{f:S.lab,w:700,ls:0,it:0})+t(S,x+62,y,fmt(s),46,{f:hot?S.acc:S.main,w:800,ls:-0.01})}).join('')+
+   t(S,90,1512,'+ 0,2 km en 1:08',28,{f:S.lab,w:600,ls:0})+mark(S,990,1535,48,'end')}
+];
+
+const grid=document.getElementById('grid');
+const svg=(k,f)=>{const S=T(k);return `<svg class="mock" viewBox="0 0 1080 1920" role="img" aria-label="${f.n}, ${S.name}"><g${tx==='light'?' filter="url(#ts)"':''}>${f.draw(S)}</g>${SAFE}</svg>`};
+const render=()=>{fid=0;grid.innerHTML=F.map((f,i)=>`<article class="card"><h2><span class="num">${i+1}</span>${f.n}${f.nw?'<span class="tag">Nouveau</span>':''}</h2><p>${f.d}</p><div class="pair">${['t1','t2'].map(k=>`<figure><div class="ph">${svg(k,f)}</div><figcaption><i style="background:${TH[k].sw}"></i>${TH[k].name}</figcaption></figure>`).join('')}</div></article>`).join('')};
+
+const setPhoto=v=>grid.style.setProperty('--photo',v);
+const phb=[...document.querySelectorAll('[data-ph]')],txb=[...document.querySelectorAll('[data-tx]')],upl=document.getElementById('upl');
+phb.forEach(b=>b.addEventListener('click',()=>{phb.forEach(x=>x.setAttribute('aria-pressed',x===b));upl.classList.remove('on');setPhoto(PH[b.dataset.ph])}));
+txb.forEach(b=>b.addEventListener('click',()=>{tx=b.dataset.tx;txb.forEach(x=>x.setAttribute('aria-pressed',x===b));render()}));
+let blob='';
+document.getElementById('file').addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];if(!f)return;if(blob)URL.revokeObjectURL(blob);blob=URL.createObjectURL(f);
+ phb.forEach(x=>x.setAttribute('aria-pressed','false'));upl.classList.add('on');setPhoto(`url("${blob}") center/cover no-repeat`)});
+const sb=document.getElementById('safe');
+sb.addEventListener('click',()=>{const on=document.body.classList.toggle('safe-on');sb.setAttribute('aria-pressed',on)});
+setPhoto(PH.night);render();
+}
+</script>
+</body>
+</html>
