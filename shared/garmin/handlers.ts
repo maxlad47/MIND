@@ -93,13 +93,16 @@ export async function handleLink(deps: Deps, jwt: string | undefined, req: LinkR
     return reply(200)
   }
 
-  const apiKey = typeof req.apiKey === 'string' ? req.apiKey.trim() : ''
-  if (apiKey.length < 8 || apiKey.length > 512 || /\s/.test(apiKey)) return reply(400, 'invalid_key', 'Cette clé ne ressemble pas à une clé Garmin. Copie-la en entier, sans espace.')
+  // Le copier-coller sur téléphone ajoute parfois des caractères invisibles (espace insécable, espace de largeur nulle) :
+  // envoyés à Garmin, ils faisaient planter la requête (« Garmin ne répond pas »). On les retire, et on refuse tout caractère non ASCII.
+  const apiKey = typeof req.apiKey === 'string' ? req.apiKey.replace(/[\s\u00A0\u200B-\u200D\u2060\uFEFF]/g, '') : ''
+  if (apiKey.length < 8 || apiKey.length > 512 || !/^[!-~]+$/.test(apiKey)) return reply(400, 'invalid_key', 'Cette clé ne ressemble pas à une clé Garmin. Copie-la en entier, sans espace.')
   const days = VALID_DURATIONS.includes(Number(req.durationDays)) ? Number(req.durationDays) : 365
 
   let token
   try { token = await requestToken(apiKey, deps.fetch, deps.now()) } catch (e) {
     if (isUnauthorized(e) || (e instanceof GarminError && e.status >= 400 && e.status < 500 && e.status !== 429)) return reply(400, 'invalid_key', 'Garmin refuse cette clé. Vérifie qu\'elle est complète, qu\'elle n\'a pas expiré et que c\'est bien la dernière créée.')
+    console.warn(`garmin link ${user.id} : ${e instanceof Error ? e.message : String(e)}`) // jamais la clé : seulement le code et la réponse de Garmin
     return reply(503, 'garmin_unavailable', 'Garmin ne répond pas pour le moment. Réessaie dans quelques minutes.')
   }
 
@@ -138,7 +141,7 @@ export function explainGarmin(e: unknown): string {
 async function later(deps: Deps, i: Integration, e: unknown): Promise<SyncResult> {
   const retryAt = deps.now() + (statusOf(e) === 429 ? RETRY_AFTER_429_MS : RETRY_AFTER_ERROR_MS)
   const message = `${explainGarmin(e)} : MIND réessaie tout seul.`
-  console.warn(`garmin sync ${i.userId} : ${e instanceof GarminError ? `HTTP ${e.status}` : String(e)}`)
+  console.warn(`garmin sync ${i.userId} : ${e instanceof Error ? e.message : String(e)}`)
   await deps.writeLink({ ...linkOf(i.userId, true, 'liee', i, message), retryAt })
   return { state: 'reessai', imported: 0, health: 0, message, retryAt }
 }

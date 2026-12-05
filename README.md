@@ -113,7 +113,7 @@ Un exercice n'est plus limité à « N séries identiques » (qui reste le cas p
 Une course peut arriver de trois façons, et suit toujours **le même chemin** : rattachement automatique à la séance prévue, puis un **bilan en deux réponses** (séance respectée ? effort RPE ?).
 
 - **Sans montre liée** : sur une séance de course, « Fait comme prévu » (une touche), « Saisie rapide » (distance + temps) ou « Importer depuis ma montre (.FIT) » (le `.fit` ou le `.zip` de « Exporter l'original » de Garmin Connect).
-- **Clé API personnelle Garmin** (active) : liaison dans Profil → Montre, activée par le coach client par client ; synchro toutes les 30 min (Edge Function `garmin-personal-sync`). Mise en service : section « Garmin » de [MISE_EN_LIGNE.md](MISE_EN_LIGNE.md).
+- **Clé API personnelle Garmin** (active) : liaison dans Profil → Montre, activée par le coach client par client ; synchro toutes les 30 min (Edge Function `garmin-personal-sync`). Les fonctions Garmin tournent **forcément en us-east-1** (`?forceFunctionRegion=us-east-1`, app et tâche planifiée) : depuis le 4 décembre 2026, Garmin répond 500 aux serveurs Supabase d'Europe, même avec une clé valide. Mise en service : section « Garmin » de [MISE_EN_LIGNE.md](MISE_EN_LIGNE.md).
 - **Accès officiel Starter** (OAuth) : préparé, **désactivé** (`VITE_GARMIN_ENABLED`).
 
 ```

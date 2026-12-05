@@ -28,6 +28,9 @@ export class GarminError extends Error {
 export const isRetryLater = (e: unknown): boolean => e instanceof GarminError && (e.status === 429 || e.status >= 500 || e.status === 0)
 export const isUnauthorized = (e: unknown): boolean => e instanceof GarminError && e.status === 401
 
+/** Début de la réponse d'erreur, pour les journaux (une page de blocage se reconnaît à son HTML). */
+const snippet = async (res: { text(): Promise<string> }) => { try { return (await res.text()).replace(/\s+/g, ' ').slice(0, 200) } catch { return '' } }
+
 export interface Token { token: string; expiresAt: number }
 
 /** Date d'expiration (secondes epoch) lue dans le JWT (sans vérifier la signature : c'est Garmin qui l'a émis, on ne s'en sert que pour la durée). */
@@ -42,7 +45,7 @@ export function jwtExp(jwt: string): number | undefined {
 export async function requestToken(apiKey: string, fetcher: Fetch, now = Date.now()): Promise<Token> {
   let res
   try { res = await fetcher(BASE_URL + TOKEN_PATH, { method: 'POST', headers: { Accept: '*/*', Authorization: `ApiKey ${apiKey}` } }) } catch { throw new GarminError(0, 'Garmin injoignable') }
-  if (!res.ok) throw new GarminError(res.status)
+  if (!res.ok) throw new GarminError(res.status, `jeton : HTTP ${res.status} ${await snippet(res)}`)
   const token = (await res.text()).trim()
   if (!token) throw new GarminError(502, 'Jeton vide')
   return { token, expiresAt: (jwtExp(token) ?? Math.floor(now / 1000) + 24 * 3600) * 1000 }
@@ -51,7 +54,7 @@ export async function requestToken(apiKey: string, fetcher: Fetch, now = Date.no
 async function call(fetcher: Fetch, token: string, path: string, accept = 'application/json') {
   let res
   try { res = await fetcher(BASE_URL + path, { headers: { Authorization: `Bearer ${token}`, Accept: accept } }) } catch { throw new GarminError(0, 'Garmin injoignable') }
-  if (!res.ok) throw new GarminError(res.status)
+  if (!res.ok) throw new GarminError(res.status, `${path.split('?')[0]} : HTTP ${res.status} ${await snippet(res)}`)
   return res
 }
 

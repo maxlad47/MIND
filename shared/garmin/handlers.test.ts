@@ -127,6 +127,16 @@ describe('liaison', () => {
     expect((await link(deps, 'court')).status).toBe(400)
   })
 
+  it('clé collée depuis un téléphone avec des caractères invisibles : nettoyée, puis acceptée', async () => {
+    const g = fakeGarmin()
+    const { deps, mem } = fakeDeps(g)
+    const r = await link(deps, `​ ${KEY.slice(0, 10)} ${KEY.slice(10)}﻿\n`)
+    expect(r.status).toBe(200)
+    expect(g.calls[0].auth).toBe(`ApiKey ${KEY}`)
+    expect(mem.integrations.get('u1')!.status).toBe('liee')
+    expect((await link(deps, `${KEY}é`)).body.error).toBe('invalid_key') // autre caractère non ASCII : refusé proprement
+  })
+
   it('aucune autorisation du coach nécessaire : le client lie sa clé directement', async () => {
     const g = fakeGarmin()
     const { deps, mem } = fakeDeps(g)

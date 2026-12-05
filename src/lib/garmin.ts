@@ -23,6 +23,13 @@ export const expiryFrom = (days: number, today = todayISO()): string => addDays(
 
 export interface CallResult { ok: boolean; status: number; message?: string; data: Record<string, unknown> }
 
+/**
+ * Région imposée aux fonctions Garmin. Depuis le 4 décembre 2026, Garmin répond « 500 » aux demandes de jeton venues des serveurs
+ * Supabase d'Europe (et de l'ouest américain), même avec une clé valide ; depuis us-east-1 tout passe. Testé région par région.
+ */
+export const GARMIN_REGION = 'us-east-1'
+const regionOf = (fn: string) => (fn.startsWith('garmin-') ? `?forceFunctionRegion=${GARMIN_REGION}` : '')
+
 /** Appel d'une Edge Function avec la session de l'utilisateur. */
 export async function callFunction(fn: string, body: object): Promise<CallResult> {
   if (!supabase || !base) return { ok: false, status: 0, message: 'Cette fonction demande l\'app en ligne.', data: {} }
@@ -30,7 +37,7 @@ export async function callFunction(fn: string, body: object): Promise<CallResult
     const { data } = await supabase.auth.getSession()
     const token = data.session?.access_token
     if (!token) return { ok: false, status: 401, message: 'Connecte-toi pour continuer.', data: {} }
-    const res = await fetch(`${base}/functions/v1/${fn}`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}`, ...(anon ? { apikey: anon } : {}) }, body: JSON.stringify(body) })
+    const res = await fetch(`${base}/functions/v1/${fn}${regionOf(fn)}`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}`, ...(anon ? { apikey: anon } : {}) }, body: JSON.stringify(body) })
     const json = (await res.json().catch(() => ({}))) as Record<string, unknown>
     return { ok: res.ok, status: res.status, message: typeof json.message === 'string' ? json.message : res.ok ? undefined : 'Une erreur est survenue. Réessaie.', data: json }
   } catch {

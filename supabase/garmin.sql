@@ -38,6 +38,10 @@ create extension if not exists pg_cron;
 create extension if not exists pg_net;
 
 select cron.schedule('mind-garmin-sync', '*/30 * * * *', $$
-  select net.http_post(url := 'https://<PROJECT_REF>.supabase.co/functions/v1/garmin-personal-sync',
+  select net.http_post(url := 'https://<PROJECT_REF>.supabase.co/functions/v1/garmin-personal-sync?forceFunctionRegion=us-east-1',
     headers := jsonb_build_object('Authorization', 'Bearer <SERVICE_ROLE_KEY>', 'Content-Type', 'application/json'), body := '{}'::jsonb);
 $$);
+
+-- Tâche déjà créée avant le 5 décembre 2026 : impose la région us-east-1 (Garmin répond 500 aux serveurs Supabase d'Europe), sans retaper la clé.
+-- select cron.alter_job(jobid, command := replace(command, '/garmin-personal-sync''', '/garmin-personal-sync?forceFunctionRegion=us-east-1'''))
+--   from cron.job where jobname = 'mind-garmin-sync' and command not like '%forceFunctionRegion%';
