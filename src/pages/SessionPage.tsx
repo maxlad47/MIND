@@ -24,6 +24,7 @@ import { Button, Card, Cover, DurationInput, Icon, NumberInput, Page, Ring, Sect
 import { AddExerciseSheet, FormatChips, formatPatch, GroupParams, GroupTag, PlanEditor, type GroupItem } from '@/ui/formats'
 import { coverSeed, ExercisePicker, sessionMeta, statusLabel, tintOf } from '@/ui/parts'
 import { CorrectSheet, maxHrOf, ReviewLine, ReviewSheet, RunEntry, RunReport } from '@/ui/runs'
+import { ShareSheet } from '@/ui/ShareSheet'
 
 const startKey = (id: string) => `mind.start.${id}`
 function getStart(id: string): number | undefined {
@@ -572,6 +573,7 @@ export default function SessionPage() {
   const [moving, setMoving] = useState(false)
   const [newDate, setNewDate] = useState('')
   const [changesOpen, setChangesOpen] = useState(false)
+  const [sharing, setSharing] = useState(false)
 
   // lien « À compléter » (Aujourd'hui, notification) : le bilan s'ouvre tout de suite
   useEffect(() => {
@@ -613,6 +615,10 @@ export default function SessionPage() {
   }
   const runData = session.runLog?.importedRunId ? db.importedRuns.find((r) => r.id === session.runLog!.importedRunId) : undefined
   const maxHr = maxHrOf(db, program.clientId)
+  const runKind = freeRun ? 'Course libre' : runKindLabel(session.kind)
+  /** Partage (par l'athlète) : une sortie faite, avec au moins une distance et un temps. */
+  const canShare = program.clientId === me.id && !isMuscu && session.status === 'faite' && !!((runData?.km ?? session.runLog?.km) && (runData?.seconds ?? session.runLog?.seconds))
+  const shareBtn = <Button full variant="tinted" color="var(--course)" onClick={() => setSharing(true)}><Icon name="share" size={18} strokeWidth={2.2} /> Partager ma sortie</Button>
 
   return (
     <Page title={session.title} back tabbed={false} heroHeight={250}
@@ -676,6 +682,7 @@ export default function SessionPage() {
                 </Card>
               )}
               <RunReport run={runData} session={session} maxHr={maxHr} />
+              {canShare && shareBtn}
               {!locked ? null : <button className="tap text-center text-[14.5px] text-muted font-semibold min-h-[44px]" onClick={() => setCorrect(true)}>Ce n'est pas cette séance ?</button>}
             </>
           ) : session.runLog && (
@@ -689,6 +696,7 @@ export default function SessionPage() {
               <div className="text-[13px] text-muted mt-2">Ressenti {session.runLog.feeling}/10{session.runLog.comment ? ` · « ${session.runLog.comment} »` : ''}</div>
             </Card>
           )}
+          {!runData && canShare && shareBtn}
           {!locked && session.status !== 'sautee' && (
             <>
               <RunEntry program={program} session={session} onImported={() => setReview(true)} />
@@ -764,6 +772,7 @@ export default function SessionPage() {
 
       {!isMuscu && <ReviewSheet open={review && !!session.runLog} onClose={() => setReview(false)} program={program} session={session} run={runData} maxHr={maxHr} />}
       {runData && <CorrectSheet open={correct} onClose={() => setCorrect(false)} program={program} session={session} run={runData} />}
+      {canShare && <ShareSheet open={sharing} onClose={() => setSharing(false)} program={program} session={session} run={runData} kind={runKind} />}
 
       {session.run && <RunEditor open={editRun} onClose={() => setEditRun(false)} program={program} session={session} />}
 

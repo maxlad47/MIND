@@ -261,6 +261,27 @@ function addLeaRuns(db: DB, prog: Program, clientId: string, today: string): voi
   db.garminSettings.push({ id: clientId, clientId, stepGoal: 10000 })
 }
 
+/** Camille : sa dernière sortie longue arrive de la montre avec ses temps par km (filtres de partage km par km). */
+function addCamilleRun(db: DB, prog: Program, clientId: string, today: string): void {
+  const s = allSessions(prog).filter((x) => x.sport === 'course' && x.kind === 'longue' && x.status === 'faite' && x.date < today).sort((a, b) => b.date.localeCompare(a.date))[0]
+  if (!s) return
+  const t = targetPaceOf(s) ?? 340
+  const km = Math.max(8, Math.round(s.run?.totalKm ?? 12))
+  const paces = Array.from({ length: km }, (_, i) => t + 3 - (i % 4) - Math.round(i / 3) + (i === Math.floor(km / 2) ? 6 : 0))
+  const hrs = Array.from({ length: km }, (_, i) => 140 + Math.round((i / km) * 16))
+  const base = steady('seed-camille-longue', clientId, `${s.date}T09:30:00`, paces, hrs)
+  const tail = { km: 0.2, seconds: Math.round(0.2 * (t + 8)), avgPaceSec: t + 8, avgHr: hrs[hrs.length - 1] }
+  const syn: Synth = { ...base, km: km + 0.2, seconds: base.seconds + tail.seconds, splits: [...base.splits!, tail], laps: [...base.laps, { meters: 200, seconds: tail.seconds, avgPaceSec: tail.avgPaceSec, avgHr: tail.avgHr }] }
+  const run = toRun(syn)
+  const feeling = s.runLog?.feeling ?? s.feeling ?? 6
+  s.status = 'prevue'; s.runLog = undefined; s.feeling = undefined; s.doneAt = undefined
+  const res = attachRun(prog, run, { forceSessionId: s.id, today })
+  Object.assign(prog, res.program)
+  db.importedRuns.push({ ...run, status: 'rattachee', matchedSessionId: res.sessionId })
+  const after = allSessions(prog).find((x) => x.id === res.sessionId)
+  if (after?.runLog) { Object.assign(after.runLog, { respected: 'oui', reasons: [], rpe: feeling, feeling }); after.feeling = feeling }
+}
+
 export function buildSeed(today = todayISO()): DB {
   const db = JSON.parse(JSON.stringify(getDB())) as DB
   const mk = (email: string, firstName: string, role: 'coach' | 'client'): Profile => {
@@ -293,6 +314,7 @@ export function buildSeed(today = todayISO()): DB {
       renfo: { perWeek: 2, kit: 'salle' } }, // programme mixte : compléments de coureur dans 2 séances de muscu par semaine
   })
   const pc = add(camille, qc, 0.9)
+  addCamilleRun(db, pc, camille.id, today)
 
   // Hugo : force, douleur à l'épaule
   const hugo = mk('hugo@demo.mind', 'Hugo', 'client')
@@ -355,6 +377,12 @@ export function ensureSeed(): void {
       const lea = d.profiles.find((p) => p.email === 'lea@demo.mind')
       const prog = lea && d.programs.find((p) => p.clientId === lea.id && p.status === 'actif')
       if (lea && prog) addLeaRuns(d, prog, lea.id, todayISO())
+    })
+    // démo créée avant les filtres de partage : la sortie longue de Camille avec ses temps par km
+    if (!getDB().importedRuns.some((r) => r.externalId === 'garmin:seed-camille-longue')) mutate((d) => {
+      const cam = d.profiles.find((p) => p.email === 'camille@demo.mind')
+      const prog = cam && d.programs.find((p) => p.clientId === cam.id && p.status === 'actif')
+      if (cam && prog) addCamilleRun(d, prog, cam.id, todayISO())
     })
     return
   }
