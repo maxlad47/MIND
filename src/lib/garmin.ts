@@ -88,6 +88,9 @@ export function fmtAgo(iso: string | undefined, now = Date.now()): string {
   return h < 48 ? `il y a ${h} h` : `il y a ${Math.round(h / 24)} j`
 }
 
+/** Garmin a refusé ou n'a pas répondu : pas d'essai automatique avant `retryAt` (la tâche du serveur et le bouton « Synchroniser » continuent). */
+export const garminPaused = (db: DB, userId: string, now = Date.now()): boolean => (linkOf(db, userId)?.retryAt ?? 0) > now
+
 /** Relance automatique après une sortie : une synchro par minute, pendant 20 minutes après l'ouverture ou le retour dans l'app. */
 export const CHASE_EVERY_MS = 60 * 1000
 export const CHASE_FOR_MS = 20 * 60 * 1000
@@ -96,7 +99,8 @@ export const CHASE_FOR_MS = 20 * 60 * 1000
  * Faut-il relancer la synchro toute seule ? Oui si une sortie a été vue chez Garmin sans son fichier, ou si une séance de course
  * est prévue aujourd'hui et pas encore remplie (la sortie est sans doute en route depuis la montre).
  */
-export function shouldChase(db: DB, userId: string, today = todayISO()): boolean {
+export function shouldChase(db: DB, userId: string, today = todayISO(), now = Date.now()): boolean {
+  if (garminPaused(db, userId, now)) return false // Garmin nous freine : insister prolongerait le blocage
   if ((linkOf(db, userId)?.waiting ?? 0) > 0) return true
   const p = programOf(db, userId)
   return !!p && allSessions(p).some((s) => s.date === today && s.sport === 'course' && s.status === 'prevue')
@@ -114,7 +118,7 @@ export function useGarminAuto(userId: string): void {
   const hydrations = useHydrations()
   // après chaque chargement serveur : rattache les nouvelles sorties et répare celles dont la séance a perdu les données
   useEffect(() => { if (hydrations > 0 && hasProgram) attachPendingRuns() }, [pending, hasProgram, hydrations])
-  const garmin = REMOTE && GARMIN_PERSONAL && linkOf(db, userId)?.state === 'liee'
+  const garmin = REMOTE && GARMIN_PERSONAL && linkOf(db, userId)?.state === 'liee' && !garminPaused(db, userId)
   const google = REMOTE && GOOGLE_HEALTH && googleLinkOf(db, userId)?.state === 'liee'
   const chase = shouldChase(db, userId)
   const active = garmin || google

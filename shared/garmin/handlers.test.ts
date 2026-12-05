@@ -302,6 +302,38 @@ describe('synchronisation', () => {
     expect(mem.runs.has('ir-garmin-888')).toBe(true)
   })
 
+  it('jeton refusé en 403 ou 400 (clé expirée) : clé à renouveler, pas « Garmin est lent » pour toujours', async () => {
+    for (const status of [400, 403]) {
+      const g = fakeGarmin()
+      const { deps, mem } = await linked(g)
+      g.tokenStatus = status
+      const r = await syncUser(deps, { ...mem.integrations.get('u1')!, tokenEnc: undefined, tokenExp: undefined })
+      expect(r.state).toBe('a_renouveler')
+      expect(mem.links.get('u1')!.state).toBe('a_renouveler')
+    }
+  })
+
+  it('jeton en 429 : la raison et le prochain essai sont écrits sur la liaison', async () => {
+    const g = fakeGarmin()
+    const { deps, mem } = await linked(g)
+    g.tokenStatus = 429
+    const r = await syncUser(deps, { ...mem.integrations.get('u1')!, tokenEnc: undefined, tokenExp: undefined })
+    expect(r.state).toBe('reessai')
+    expect(r.message).toContain('429')
+    expect(mem.links.get('u1')!.state).toBe('liee')
+    expect(mem.links.get('u1')!.message).toContain('429')
+    expect(mem.links.get('u1')!.retryAt).toBe(NOW + 60 * 60 * 1000)
+    // erreur serveur : pause plus courte
+    g.tokenStatus = 503
+    await syncUser(deps, { ...mem.integrations.get('u1')!, tokenEnc: undefined, tokenExp: undefined })
+    expect(mem.links.get('u1')!.retryAt).toBe(NOW + 15 * 60 * 1000)
+    // de retour : plus de pause ni de message
+    g.tokenStatus = 200
+    expect((await syncUser(deps, mem.integrations.get('u1')!)).state).toBe('liee')
+    expect(mem.links.get('u1')!.retryAt).toBeUndefined()
+    expect(mem.links.get('u1')!.message).toBeUndefined()
+  })
+
   it('429 au milieu : ce qui est déjà écrit reste, le reste attend le tour suivant', async () => {
     const g = fakeGarmin()
     g.activities = [1, 2, 3].map((n) => ({ activityId: n, activityType: { typeKey: 'running' }, startTimeLocal: '2026-11-22 08:00:00' }))

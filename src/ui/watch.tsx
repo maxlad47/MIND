@@ -81,7 +81,7 @@ export function WatchGroup({ userId, canEditMaxHr = true }: { userId: string; ca
     setBusy(false)
     const who = which === 'garmin' ? 'Garmin' : 'Google'
     toast(r.ok
-      ? r.data.state === 'reessai' ? `${who} est lent : nouvel essai automatique dans une minute.`
+      ? r.data.state === 'reessai' ? (typeof r.data.message === 'string' ? r.data.message : `${who} ne répond pas pour l'instant : MIND réessaie tout seul.`)
         : Number(r.data.waiting) > 0 ? 'Sortie vue chez Garmin, détails en préparation : nouvel essai automatique.'
           : Number(r.data.imported) > 0 ? 'Sortie reçue' : `Synchronisation faite : rien de nouveau chez ${who} pour l'instant.`
       : r.message ?? 'Synchronisation impossible')
@@ -103,7 +103,7 @@ export function WatchGroup({ userId, canEditMaxHr = true }: { userId: string; ca
         )}
         {personal && state === 'liee' && (<>
           <Row><RowIcon name="check" color="#30D158" /><div className="flex-1 min-w-0"><div className="font-semibold"><span style={{ color: '#30D158' }}>●</span> Garmin liée</div>
-            <div className="text-[13px] text-muted">expire le {link?.expiresAt ? frDate(link.expiresAt) : '—'} · dernière synchro {fmtAgo(link?.lastSyncAt)}</div>{link?.message && <div className="text-[12.5px] mt-0.5" style={{ color: '#FF9F0A' }}>{link.message}</div>}</div></Row>
+            <div className="text-[13px] text-muted">expire le {link?.expiresAt ? frDate(link.expiresAt) : '—'} · dernière synchro {fmtAgo(link?.lastSyncAt)}</div>{link?.message && <div className="text-[12.5px] mt-0.5" style={{ color: '#FF9F0A' }}>{link.message}{(link.retryAt ?? 0) > Date.now() && ` Prochain essai vers ${new Date(link.retryAt!).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}.`}</div>}</div></Row>
           <Row><Button small variant="tinted" color="var(--course)" disabled={busy} onClick={() => void sync('garmin')}><Icon name="refresh" size={16} /> {busy ? 'Synchro…' : 'Synchroniser'}</Button><Button small variant="danger" onClick={() => setUnlinking('garmin')}>Délier</Button></Row>
         </>)}
         {personal && state === 'a_renouveler' && (

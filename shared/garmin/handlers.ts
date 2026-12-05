@@ -118,7 +118,30 @@ export async function handleLink(deps: Deps, jwt: string | undefined, req: LinkR
 // ------------------------------------------------------------------ synchronisation
 
 /** `waiting` : sorties vues chez Garmin dont le fichier n'est pas encore prêt (retentées au tour suivant). */
-export interface SyncResult { state: 'liee' | 'a_renouveler' | 'reessai' | 'ignoree'; imported: number; health: number; waiting?: number }
+export interface SyncResult { state: 'liee' | 'a_renouveler' | 'reessai' | 'ignoree'; imported: number; health: number; waiting?: number; message?: string; retryAt?: number }
+
+/** Pause avant le prochain essai automatique : longue si Garmin nous freine (insister prolonge le blocage), courte sinon. */
+export const RETRY_AFTER_429_MS = 60 * 60 * 1000
+export const RETRY_AFTER_ERROR_MS = 15 * 60 * 1000
+/** Clé refusée au moment de demander un jeton : 401, mais aussi 400 ou 403 (clé expirée, révoquée ou remplacée). */
+const keyRefused = (e: unknown) => isUnauthorized(e) || (e instanceof GarminError && (e.status === 400 || e.status === 403))
+const statusOf = (e: unknown) => (e instanceof GarminError ? e.status : -1)
+export function explainGarmin(e: unknown): string {
+  const s = statusOf(e)
+  if (s === 429) return 'Garmin limite les demandes de MIND (code 429)'
+  if (s === 0) return 'Garmin est injoignable'
+  if (s >= 500) return `Garmin est en panne (code ${s})`
+  return `Garmin a répondu une erreur${s > 0 ? ` (code ${s})` : ''}`
+}
+
+/** Garmin ne répond pas ou nous freine : on le dit (code compris), on note quand réessayer, et on ne touche pas à la dernière synchro réussie. */
+async function later(deps: Deps, i: Integration, e: unknown): Promise<SyncResult> {
+  const retryAt = deps.now() + (statusOf(e) === 429 ? RETRY_AFTER_429_MS : RETRY_AFTER_ERROR_MS)
+  const message = `${explainGarmin(e)} : MIND réessaie tout seul.`
+  console.warn(`garmin sync ${i.userId} : ${e instanceof GarminError ? `HTTP ${e.status}` : String(e)}`)
+  await deps.writeLink({ ...linkOf(i.userId, true, 'liee', i, message), retryAt })
+  return { state: 'reessai', imported: 0, health: 0, message, retryAt }
+}
 
 async function renew(deps: Deps, i: Integration, why: string): Promise<SyncResult> {
   const next: Integration = { ...i, status: 'a_renouveler', tokenEnc: undefined, tokenExp: undefined }
@@ -154,37 +177,43 @@ export async function syncUser(deps: Deps, integration: Integration): Promise<Sy
   i = await remind(deps, i, today)
 
   const apiKey = await decryptSecret(i.keyEnc, deps.secret)
+  let tokenErr: unknown
   const freshToken = async (): Promise<string | 'renew' | 'later'> => {
     try {
       const t = await requestToken(apiKey, deps.fetch, deps.now())
       i = { ...i, tokenEnc: await encryptSecret(t.token, deps.secret), tokenExp: t.expiresAt }
       await deps.saveIntegration(i)
       return t.token
-    } catch (e) { return isUnauthorized(e) ? 'renew' : 'later' }
+    } catch (e) {
+      // Avant, seul le 401 menait au renouvellement : une clé expirée refusée en 400/403 donnait « Garmin est lent » pour toujours.
+      if (keyRefused(e)) { console.warn(`garmin token ${i.userId} : clé refusée (HTTP ${statusOf(e)})`); return 'renew' }
+      tokenErr = e
+      return 'later'
+    }
   }
   let token: string
   if (i.tokenEnc && (i.tokenExp ?? 0) > now + TOKEN_REUSE_MARGIN_MS) token = await decryptSecret(i.tokenEnc, deps.secret)
   else {
     const t = await freshToken()
     if (t === 'renew') return renew(deps, i, 'Garmin a refusé ta clé (expirée ou remplacée).')
-    if (t === 'later') return { state: 'reessai', imported: 0, health: 0 }
+    if (t === 'later') return later(deps, i, tokenErr)
     token = t
   }
 
   /** Appel avec un seul nouvel essai de jeton sur 401 ; jamais d'autre nouvelle tentative. */
   let renewed = false
-  const guard = async <T>(fn: (tk: string) => Promise<T>): Promise<{ ok: true; v: T } | { ok: false; res: SyncResult; limited?: boolean }> => {
+  const guard = async <T>(fn: (tk: string) => Promise<T>): Promise<{ ok: true; v: T } | { ok: false; res: SyncResult; limited?: boolean; err?: unknown }> => {
     try { return { ok: true, v: await fn(token) } } catch (e) {
       if (isUnauthorized(e) && !renewed) {
         renewed = true
         const t = await freshToken()
         if (t === 'renew') return { ok: false, res: await renew(deps, i, 'Garmin a refusé ta clé (expirée ou remplacée).') }
-        if (t === 'later') return { ok: false, res: { state: 'reessai', imported: 0, health: 0 } }
+        if (t === 'later') return { ok: false, res: { state: 'reessai', imported: 0, health: 0 }, err: tokenErr }
         token = t
         return guard(fn)
       }
       if (isUnauthorized(e)) return { ok: false, res: await renew(deps, i, 'Garmin a refusé ta clé (expirée ou remplacée).') }
-      if (isRetryLater(e)) return { ok: false, res: { state: 'reessai', imported: 0, health: 0 }, limited: e instanceof GarminError && e.status === 429 }
+      if (isRetryLater(e)) return { ok: false, res: { state: 'reessai', imported: 0, health: 0 }, limited: e instanceof GarminError && e.status === 429, err: e }
       throw e
     }
   }
@@ -198,7 +227,7 @@ export async function syncUser(deps: Deps, integration: Integration): Promise<Sy
   const allowed = true
 
   const list = await guard((tk) => listActivities(tk, deps.fetch, range))
-  if (!list.ok) return list.res
+  if (!list.ok) return list.res.state === 'reessai' ? later(deps, i, list.err) : list.res
   const wanted = list.v.filter((a) => { const t = typeFromKey(a.typeKey); return t === undefined || isRunType(t) }) // type connu et pas de la course : on ne télécharge rien
   const known = await deps.existingRunIds(i.userId, wanted.map((a) => runIdOf(`garmin:${a.id}`)))
   for (const ref of wanted) {

@@ -73,6 +73,8 @@ export interface GarminLink {
   message?: string
   /** Sorties vues chez Garmin dont le fichier n'est pas encore prêt : l'app relance la synchro toute seule. */
   waiting?: number
+  /** Garmin a refusé ou n'a pas répondu (429, panne) : pas de nouvel essai automatique avant ce moment (ms). Le bouton « Synchroniser » passe outre. */
+  retryAt?: number
 }
 
 /** Réglage du client, modifiable par lui et par le coach : sa FC max (zones cardio). */
