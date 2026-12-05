@@ -18,6 +18,7 @@ import { NutritionGroup } from '@/ui/nutrition'
 import { StepGoalSheet } from '@/ui/recovery'
 import { lastNight } from '@/engine/recovery'
 import { fmtSleep, fmtSteps } from '@/engine/runs'
+import { recordsSummary } from '@/ui/records'
 
 function InstallGuide({ open, onClose, onGranted }: { open: boolean; onClose: () => void; onGranted: () => void }) {
   const standalone = isStandalone()
@@ -94,6 +95,10 @@ export function ProfileView({ userId }: { userId: string }) {
           <Row onClick={() => setSwitching(true)}><RowIcon name="edit" color="var(--muscu)" /><div className="flex-1"><div className="font-semibold">Passer en mode libre</div><div className="text-[13px] text-muted">J'ai déjà mon programme de musculation</div></div><Icon name="chevron" size={18} color="var(--faint)" /></Row>
         </Group>}
       </>)}
+
+      <Group header="Performances">
+        <Row onClick={() => nav('/records')}><RowIcon name="trophy" color="#FF9F0A" /><div className="flex-1 min-w-0"><div className="font-semibold">Records</div><div className="text-[13px] text-muted truncate">{recordsSummary(db, userId)}</div></div><Icon name="chevron" size={18} color="var(--faint)" /></Row>
+      </Group>
 
       <Group header="Santé" footer="Sommeil et pas viennent de ta montre (Garmin ou Fitbit).">
         <Row onClick={() => nav('/recovery')}><RowIcon name="moon" color="var(--sleep)" /><div className="flex-1 min-w-0"><div className="font-semibold">Récupération</div><div className="text-[13px] text-muted truncate">{night ? `Sommeil et pas · dernière nuit ${fmtSleep(night.sleepMinutes!)}` : 'Sommeil et pas'}</div></div><Icon name="chevron" size={18} color="var(--faint)" /></Row>

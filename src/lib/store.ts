@@ -22,10 +22,11 @@ import type {
   Questionnaire, RunBlock, RunData, RunLog, RunReason, RunRespect, Session, SessionExercise, SessionTemplate, SetFormat, SetLog, Zone,
 } from '@/engine/types'
 import type { CustomFood, FoodEntry, Meal, NutritionDay, NutritionSettings, Recipe } from '@/engine/nutrition'
+import { liftEntries, liftRecords, liftsOf, recordKey, repRecordsBeaten, runRecords, vmaFromRecord, RECORD_LABEL, type LiftRecords, type ManualRecord, type RecordSettings, type RunRecordLine } from '@/engine/records'
 import { defaultSettings } from '@/engine/nutrition'
 import { attachRun, detachRun, manualRun, pendingRuns, plannedMeasures, runIdOf } from '@/engine/runs'
 import { roundRunPlan, vmaFromRecent } from '@/engine/running'
-import { addDays, fmtKm, mondayOf, todayISO, uid, weekday } from '@/engine/utils'
+import { addDays, fmtKm, fmtTime, mondayOf, todayISO, uid, weekday } from '@/engine/utils'
 import { skipRest } from './rest'
 import { REMOTE } from './supabase'
 
@@ -78,6 +79,10 @@ export interface DB {
   nutritionDays: NutritionDay[]
   recipes: Recipe[]
   customFoods: CustomFood[]
+  /** Records saisis à la main (chronos de course, séries de muscu). */
+  manualRecords: ManualRecord[]
+  /** Mouvements de musculation suivis dans la rubrique Records. */
+  recordSettings: RecordSettings[]
   sessionUserId: string | null
   seeded: boolean
   lastJobs: Record<string, string>
@@ -87,7 +92,7 @@ export interface DB {
 const KEY = REMOTE ? 'mind.db.remote.v1' : 'mind.db.v2'
 const empty = (): DB => ({
   v: 1, users: [], profiles: [], questionnaires: [], drafts: {}, programs: [], checkins: [], adaptations: [],
-  edits: [], comments: [], records: [], notifications: [], analyses: [], importedRuns: [], health: [], garminSettings: [], garminLinks: [], googleLinks: [], weights: [], modules: [], nutritionSettings: [], nutritionDays: [], recipes: [], customFoods: [], sessionUserId: null, seeded: false, lastJobs: {},
+  edits: [], comments: [], records: [], notifications: [], analyses: [], importedRuns: [], health: [], garminSettings: [], garminLinks: [], googleLinks: [], weights: [], modules: [], nutritionSettings: [], nutritionDays: [], recipes: [], customFoods: [], manualRecords: [], recordSettings: [], sessionUserId: null, seeded: false, lastJobs: {},
 })
 
 function load(): DB {
@@ -222,6 +227,8 @@ export function purgeClient(d: DB, clientId: string): void {
   d.nutritionDays = mine(d.nutritionDays)
   d.recipes = mine(d.recipes)
   d.customFoods = mine(d.customFoods)
+  d.manualRecords = mine(d.manualRecords)
+  d.recordSettings = mine(d.recordSettings)
   d.notifications = d.notifications.filter((n) => n.userId !== clientId && n.link !== link)
 }
 
@@ -679,7 +686,11 @@ export function unlogSet(programId: string, sessionId: string, seId: string, n: 
   })
 }
 
-export interface Recap { tonnage: number; prs: { exerciseId: string; kg: number; reps: number }[]; minutes: number; sets: number }
+export interface Recap {
+  tonnage: number; prs: { exerciseId: string; kg: number; reps: number }[]; minutes: number; sets: number
+  /** Records de répétitions (1RM, 3RM, 5RM, 10RM) battus sur les mouvements suivis dans la rubrique Records. */
+  repRecords?: { exerciseId: string; n: number; kg: number }[]
+}
 
 export function finishStrength(programId: string, sessionId: string, feeling: number, minutes: number, today = todayISO()): Recap {
   const recap: Recap = { tonnage: 0, prs: [], minutes, sets: 0 }
@@ -693,10 +704,18 @@ export function finishStrength(programId: string, sessionId: string, feeling: nu
     s.doneAt = new Date().toISOString()
     for (const g of s.groups ?? []) if (isTimedKind(g.kind) && g.result) recap.sets += 1 // un EMOM, un AMRAP ou un chrono compte pour un bloc
     const timedMembers = new Set((s.groups ?? []).filter((g) => isTimedKind(g.kind)).flatMap((g) => g.exerciseIds))
+    const tracked = new Set(liftsOf(d.recordSettings.find((r) => r.clientId === p.clientId)))
+    const history = clientSessions(d, p.clientId).filter((x) => x.id !== s.id && x.date <= s.date)
+    const seen = new Set<string>()
     for (const e of s.exercises ?? []) {
       for (const l of e.logs) recap.tonnage += l.kg * l.reps
       if (!timedMembers.has(e.id)) recap.sets += doneSetsOf(e)
       if (!e.logs.length) continue
+      if (tracked.has(e.exerciseId) && !seen.has(e.exerciseId)) {
+        seen.add(e.exerciseId)
+        const before = liftEntries(history, d.manualRecords.filter((m) => m.clientId === p.clientId && m.date <= s.date), e.exerciseId)
+        for (const r of repRecordsBeaten(s, before, e.exerciseId)) (recap.repRecords ??= []).push({ exerciseId: e.exerciseId, ...r })
+      }
       const best = e.logs.reduce((a, b) => (epley(b.kg, b.reps) > epley(a.kg, a.reps) ? b : a))
       const e1 = epley(best.kg, best.reps)
       const prev = Math.max(0, ...clientSessions(d, p.clientId).filter((x) => x.status === 'faite' && x.id !== s.id && x.date <= s.date)
@@ -728,7 +747,7 @@ export function logRun(programId: string, sessionId: string, run: Omit<RunLog, '
     s.status = 'faite'
     s.doneAt = new Date().toISOString()
     s.feeling = run.feeling
-    suggestion = proposeVma(d, p, today)
+    suggestion = proposeVma(d, p, today) ?? proposeRecordPaces(d, p.clientId, today)
   })
   return { suggestion }
 }
@@ -832,6 +851,8 @@ export function runDailyJobs(today = todayISO()): void {
   if (stamp === today) return
   mutate((d) => {
     d.lastJobs['daily'] = today
+    // un record arrivé pendant que l'app était fermée (synchro montre) : proposer les allures qui vont avec
+    for (const cid of new Set(d.programs.filter((x) => x.status === 'actif' && (!REMOTE || x.clientId === d.sessionUserId)).map((x) => x.clientId))) proposeRecordPaces(d, cid, today)
     // en ligne, chacun ne gère que son propre programme (le coach ne rejoue pas les tâches de ses clients)
     for (const p of d.programs.filter((x) => x.status === 'actif' && (!REMOTE || x.clientId === d.sessionUserId))) {
       if (isLibre(p)) {
@@ -1125,6 +1146,7 @@ export function attachPendingRuns(today = todayISO()): number {
       const r = d.importedRuns.find((x) => x.id === r0.id)
       if (r) relinkInDb(d, r, today)
     }
+    for (const cid of new Set(ready.map((r) => r.clientId))) proposeRecordPaces(d, cid, today)
   })
   return ready.length + orphans.length
 }
@@ -1152,6 +1174,7 @@ export function importRun(clientId: string, data: RunData, source: ImportSource,
   mutate((d) => {
     d.importedRuns.push(run)
     attachInDb(d, d.importedRuns[d.importedRuns.length - 1], today, { forceSessionId: opts.sessionId })
+    proposeRecordPaces(d, clientId, today)
   })
   const saved = db.importedRuns.find((r) => r.id === id)!
   return { run: saved, duplicate: false, sessionId: saved.matchedSessionId }
@@ -1164,7 +1187,7 @@ export function logPlannedRun(programId: string, sessionId: string, today = toda
   if (!p || !s) return undefined
   const { km, seconds } = plannedMeasures(s)
   if (!km || !seconds) return undefined
-  return importRun(p.clientId, manualRun({ clientId: p.clientId, externalId: `manuel:${s.id}`, startAt: startOf(s, today), km, seconds }), 'manuel', { externalId: `manuel:${s.id}`, sessionId, today })
+  return importRun(p.clientId, { ...manualRun({ clientId: p.clientId, externalId: `manuel:${s.id}`, startAt: startOf(s, today), km, seconds }), asPlanned: true }, 'manuel', { externalId: `manuel:${s.id}`, sessionId, today })
 }
 
 /** Saisie rapide : distance + temps, l'allure est calculée. */
@@ -1350,3 +1373,74 @@ export const maxHrSettingOf = (d: DB, clientId: string): number | undefined => d
 /** Date locale pour les tests et le seed. */
 export { todayISO, weekday }
 void pendingRuns
+
+// ------------------------------------------------------------------ records (course et musculation)
+
+export const recordSettingsOf = (d: DB, clientId: string): RecordSettings | undefined => d.recordSettings.find((r) => r.clientId === clientId)
+export const manualRecordsOf = (d: DB, clientId: string): ManualRecord[] => d.manualRecords.filter((m) => m.clientId === clientId)
+
+/** Records de course du client : 3 km, 5 km, 10 km, semi, marathon (sorties importées, saisies, records à la main). */
+export function runRecordsOf(d: DB, clientId: string): RunRecordLine[] {
+  return runRecords({ runs: runsOf(d, clientId), sessions: clientSessions(d, clientId), manual: manualRecordsOf(d, clientId) })
+}
+
+/** Records d'un mouvement : 1RM, 3RM, 5RM, 10RM et 1RM estimé. */
+export function liftRecordsOf(d: DB, clientId: string, exerciseId: string): LiftRecords {
+  return liftRecords(exerciseId, liftEntries(clientSessions(d, clientId), manualRecordsOf(d, clientId), exerciseId))
+}
+
+/** Ajoute ou modifie un record saisi à la main. Renvoie l'id. */
+export function saveManualRecord(r: Omit<ManualRecord, 'id'> & { id?: string }, today = todayISO()): string {
+  const id = r.id ?? uid('rk')
+  mutate((d) => {
+    const rec: ManualRecord = { ...r, id }
+    const i = d.manualRecords.findIndex((x) => x.id === id)
+    if (i >= 0) d.manualRecords[i] = rec
+    else d.manualRecords.push(rec)
+    if (rec.sport === 'course') proposeRecordPaces(d, rec.clientId, today)
+  })
+  return id
+}
+export function deleteManualRecord(id: string): void {
+  mutate((d) => { d.manualRecords = d.manualRecords.filter((x) => x.id !== id) })
+}
+
+/** Mouvements suivis (ordre conservé). */
+export function setRecordLifts(clientId: string, lifts: string[]): void {
+  mutate((d) => {
+    const cur = d.recordSettings.find((r) => r.clientId === clientId)
+    if (cur) cur.lifts = [...lifts]
+    else d.recordSettings.push({ id: clientId, clientId, lifts: [...lifts] })
+  })
+}
+
+/** Gain de VMA en dessous duquel un record ne mérite pas de recalculer les allures. */
+const RECORD_VMA_STEP = 0.2
+/** Un record plus vieux que ça ne dit plus grand-chose de la forme du moment. */
+const RECORD_FRESH_DAYS = 60
+
+/**
+ * Un record de course récent suppose une VMA plus haute que celle du plan de course MIND : proposer (jamais appliquer) le recalcul
+ * des allures. Une seule proposition par record, même refusée ; une seule proposition d'allures en attente à la fois.
+ */
+function proposeRecordPaces(d: DB, clientId: string, today: string): string | undefined {
+  if (REMOTE && clientId !== d.sessionUserId) return undefined // en ligne, seul le client lui-même crée ses propositions
+  const p = programOf(d, clientId)
+  // plan de course MIND seulement : programme généré avec de la course, ou muscu libre + course MIND (type « mixte » en mode libre)
+  if (!p?.paces || p.status !== 'actif' || p.type === 'muscu' || (isLibre(p) && p.type !== 'mixte')) return undefined
+  if (hasPendingPaces(d, p)) return undefined
+  const known = new Set(d.adaptations.filter((a) => a.clientId === clientId && a.kind === 'allures').map((a) => (a.payload as { recordKey?: string } | undefined)?.recordKey).filter(Boolean))
+  const from = addDays(today, -RECORD_FRESH_DAYS)
+  let pick: { vma: number; key: string; text: string } | undefined
+  for (const line of runRecordsOf(d, clientId)) {
+    const b = line.best
+    if (!b || b.date < from || b.date > today || known.has(recordKey(b))) continue
+    const vma = vmaFromRecord(b.distance, b.seconds)
+    if (vma < p.paces.vma + RECORD_VMA_STEP || (pick && vma <= pick.vma)) continue
+    pick = { vma, key: recordKey(b), text: `Nouveau record sur ${RECORD_LABEL[b.distance]} (${fmtTime(b.seconds)}) : ta VMA passerait de ${fmtKm(p.paces.vma)} à ${fmtKm(vma)} km/h. Recalculer toutes les allures futures ?` }
+  }
+  if (!pick) return undefined
+  d.adaptations.unshift({ id: uid('ad'), clientId, programId: p.id, date: today, kind: 'allures', status: 'propose', text: pick.text, payload: { vma: pick.vma, recordKey: pick.key } })
+  notify(d, clientId, 'Nouveau record !', pick.text, '/app/today')
+  return pick.text
+}

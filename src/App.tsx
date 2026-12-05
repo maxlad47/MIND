@@ -15,6 +15,7 @@ import { useAuthFlow, useBoot, useHydrations } from './lib/remote'
 import ResetPassword from './pages/ResetPassword'
 const RecoveryPage = lazy(() => import('./pages/Recovery'))
 const WeightPage = lazy(() => import('./pages/Weight'))
+const RecordsPage = lazy(() => import('./pages/Records'))
 const NutritionPage = lazy(() => import('./pages/Nutrition'))
 
 export default function App() {
@@ -52,6 +53,7 @@ export default function App() {
         <Route path="/coach/*" element={me.role === 'coach' ? <CoachShell /> : <Navigate to="/app/today" replace />} />
         <Route path="/diete/:id?" element={<PagePush><Suspense fallback={<div className="max-w-xl mx-auto px-4 pt-24"><PageSkeleton /></div>}><NutritionPage /></Suspense></PagePush>} />
         <Route path="/poids/:id?" element={<PagePush><Suspense fallback={<div className="max-w-xl mx-auto px-4 pt-24"><PageSkeleton /></div>}><WeightPage /></Suspense></PagePush>} />
+        <Route path="/records/:id?" element={<PagePush><Suspense fallback={<div className="max-w-xl mx-auto px-4 pt-24"><PageSkeleton /></div>}><RecordsPage /></Suspense></PagePush>} />
         <Route path="/recovery/:id?" element={<PagePush><Suspense fallback={<div className="max-w-xl mx-auto px-4 pt-24"><PageSkeleton /></div>}><RecoveryPage /></Suspense></PagePush>} />
         <Route path="/session/:id" element={<PagePush><SessionPage /></PagePush>} />
         <Route path="*" element={<Navigate to={home} replace />} />

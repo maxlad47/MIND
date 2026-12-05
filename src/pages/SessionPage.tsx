@@ -739,10 +739,11 @@ export default function SessionPage() {
               <div className="bg-surface2 rounded-[16px] py-3.5"><div className="text-[24px] font-extrabold num">{recap.minutes}</div><div className="text-[12px] text-muted">min</div></div>
               <div className="bg-surface2 rounded-[16px] py-3.5"><div className="text-[24px] font-extrabold num">{recap.sets}</div><div className="text-[12px] text-muted">séries</div></div>
             </div>
-            {recap.prs.length > 0 && (
+            {recap.prs.length + (recap.repRecords?.length ?? 0) > 0 && (
               <div className="rounded-xl p-3" style={{ background: 'color-mix(in srgb, #FF9F0A 16%, transparent)' }}>
-                <div className="font-bold flex items-center gap-1.5" style={{ color: '#FF9F0A' }}><Icon name="trophy" size={18} /> {recap.prs.length > 1 ? 'Records battus' : 'Record battu'}</div>
+                <div className="font-bold flex items-center gap-1.5" style={{ color: '#FF9F0A' }}><Icon name="trophy" size={18} /> {recap.prs.length + (recap.repRecords?.length ?? 0) > 1 ? 'Records battus' : 'Record battu'}</div>
                  {recap.prs.map((p) => <div key={p.exerciseId} className="text-[15px] mt-1">{exerciseOf(p.exerciseId).name} : {fmtKm(p.kg)} kg × {p.reps}</div>)}
+                 {recap.repRecords?.map((r) => <div key={`${r.exerciseId}-${r.n}`} className="text-[15px] mt-1">{exerciseOf(r.exerciseId).name} : nouveau {r.n}RM à {fmtKm(r.kg)} kg</div>)}
               </div>
             )}
             <Button full onClick={() => { setRecap(null); leave() }}>Super</Button>

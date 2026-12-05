@@ -45,6 +45,8 @@ export interface ImportedRun {
   note?: string
   /** Date d'origine de la séance déplacée par le rattachement (veille ou lendemain) : sert à annuler. */
   movedFromDate?: string
+  /** « Fait comme prévu » : distance et temps du plan, pas une mesure (ne compte pas pour les records). */
+  asPlanned?: boolean
 }
 
 /** Santé du jour : écrite par la synchro Garmin, un record par client et par jour. */

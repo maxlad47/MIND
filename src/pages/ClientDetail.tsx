@@ -15,6 +15,7 @@ import { Button, Card, Chip, Cover, Group, Icon, Page, Row, Segmented, SectionTi
 import { FreeSessionsView } from '@/ui/free'
 import { statusLabel } from '@/ui/parts'
 import { WEIGHT } from '@/ui/weight'
+import { RecordsCard } from '@/ui/records'
 import { DIET } from '@/ui/nutrition'
 import { targetFor } from '@/lib/nutrition'
 import { totalOf } from '@/engine/nutrition'
@@ -97,6 +98,7 @@ export default function ClientDetail() {
         <Card className="p-4 mb-3"><div className="font-bold text-[17px] mb-1">Effort perçu</div><div className="text-[13px] text-muted mb-2">Sorties de course des 8 dernières semaines</div>
           <Suspense fallback={<div className="skeleton h-36 rounded-2xl" />}><RpeChart points={rpePoints} /></Suspense></Card>
       )}
+      {tab === 'seances' && <RecordsCard db={db} clientId={id} />}
       {tab === 'seances' && week.length > 0 && (
         <Card className="p-4 mb-3" onClick={() => nav(`/recovery/${id}`)}><div className="flex items-center justify-between mb-2"><div className="font-bold text-[17px]">Pas et sommeil · 7 jours</div><span className="flex items-center gap-0.5 text-[14px] font-semibold" style={{ color: 'var(--accent)' }}>Tout voir<Icon name="chevron" size={16} /></span></div>
           <Suspense fallback={<div className="skeleton h-40 rounded-2xl" />}><HealthBars days={week} /></Suspense></Card>

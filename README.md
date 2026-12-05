@@ -129,6 +129,15 @@ supabase/functions/garmin-*   fonctions ; supabase/garmin.sql   tables `integrat
 - **Pas d'IA** : les activités Garmin / .fit et la santé du jour sont retirées de toute entrée envoyée à Claude (`shared/garmin/ai-filter.ts`, appliqué dans `handleAI`).
 - **Tests** : `npm test` (Vitest, réponses Garmin simulées), `npm run test:deno` (lecture .fit, chiffrement et liaison sous Deno, l'environnement des Edge Functions), `node scripts/e2e7.mjs` (parcours navigateur ; `scripts/make-fit-fixture.mjs` fabrique le .fit d'exemple).
 
+### Records
+
+Profil → **Records** (`/records`, et `/records/:id` en lecture seule depuis la fiche client du coach) : deux onglets.
+
+- **Course** : 3 km, 5 km, 10 km, semi, marathon. Les records se calculent à la volée (`src/engine/records.ts`) depuis toutes les sorties : une sortie entière dont la distance colle (−1 % à +8 %, temps ramené à la distance exacte), ou le meilleur enchaînement de kilomètres consécutifs (splits de la montre) dans une sortie plus longue. « Fait comme prévu » (`ImportedRun.asPlanned`) et les allures sous 2:30/km ne comptent pas. Chrono saisi à la main possible, avec l'étiquette « Course officielle ». Touche une distance : la progression du record.
+- **Musculation** : le client choisit ses mouvements (par défaut développé couché, squat, soulevé de terre, développé militaire ; exercices perso compris). Pour chacun : 1RM, 3RM, 5RM, 10RM (charge la plus lourde sur au moins N répétitions), 1RM estimé (Epley, séries de 1 à 12 répétitions) et sa courbe. Tout vient du carnet ; une perf peut être ajoutée à la main. Fin de séance : « nouveau 5RM à … kg » pour les mouvements suivis.
+- **Allures** : un record de course de moins de 60 jours qui suppose une VMA plus haute d'au moins 0,2 km/h que celle du plan de course MIND crée une **suggestion** (« Recalculer toutes les allures futures ? »), jamais appliquée seule. Une seule fois par record, même refusée.
+- **Données** : deux nouveaux `kind` dans `records`, `rk` (records saisis à la main) et `rs` (mouvements suivis). Aucune migration SQL.
+
 ### La couche IA (Claude)
 
 L'IA personnalise le programme (note du coach pour chaque semaine, remplacements d'exercices) et produit l'analyse du dimanche avec des suggestions que le client ou le coach **accepte ou refuse**.

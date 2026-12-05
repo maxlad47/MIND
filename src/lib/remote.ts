@@ -15,8 +15,9 @@ import {
 } from './store'
 import { supabase } from './supabase'
 import type { CustomFood, NutritionDay, NutritionSettings, Recipe } from '@/engine/nutrition'
+import type { ManualRecord, RecordSettings } from '@/engine/records'
 
-type Kind = 'q' | 'p' | 'ck' | 'ad' | 'ed' | 'c' | 'pr' | 'an' | 'dr' | 'n' | 'profile' | 'ir' | 'hd' | 'gs' | 'gl' | 'gh' | 'wt' | 'ms' | 'nu' | 'nd' | 'rc' | 'nf'
+type Kind = 'q' | 'p' | 'ck' | 'ad' | 'ed' | 'c' | 'pr' | 'an' | 'dr' | 'n' | 'profile' | 'ir' | 'hd' | 'gs' | 'gl' | 'gh' | 'wt' | 'ms' | 'nu' | 'nd' | 'rc' | 'nf' | 'rk' | 'rs'
 
 interface Ent { key: string; kind: Kind; id: string; owner: string; data: unknown }
 
@@ -101,6 +102,9 @@ const COLL: Record<Exclude<Kind, 'dr'>, Coll> = {
   nd: { list: (d) => d.nutritionDays, owner: (x: NutritionDay) => x.clientId, sort: asc('date') },
   rc: { list: (d) => d.recipes, owner: (x: Recipe) => x.clientId },
   nf: { list: (d) => d.customFoods, owner: (x: CustomFood) => x.clientId },
+  // records : saisis à la main, et mouvements suivis
+  rk: { list: (d) => d.manualRecords, owner: (x: ManualRecord) => x.clientId, sort: asc('date') },
+  rs: { list: (d) => d.recordSettings, owner: (x: RecordSettings) => x.clientId },
   n: { list: (d) => d.notifications, owner: (x: AppNotification) => x.userId, sort: desc('at') },
   profile: { list: (d) => d.profiles, owner: (x: Profile) => x.id },
 }
