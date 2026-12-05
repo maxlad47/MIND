@@ -2,7 +2,8 @@
 // Le domaine github.io est partagé avec d'autres projets : on ne touche qu'aux caches « mind-… ».
 const CACHE = 'mind-v3'
 const scope = (path) => new URL(path, self.registration.scope).href
-const precache = (self.__WB_MANIFEST || []).map((e) => scope(e.url))
+// sans doublons : les icônes figurent deux fois dans la liste et Cache.addAll refuse alors tout (service worker jamais installé)
+const precache = [...new Set((self.__WB_MANIFEST || []).map((e) => scope(e.url)))]
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(precache)).then(() => self.skipWaiting()))
@@ -14,8 +15,14 @@ self.addEventListener('fetch', (e) => {
   const req = e.request
   const url = new URL(req.url)
   if (req.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return
+  // version.json dit à l'app si une mise à jour existe : toujours lu sur le serveur, jamais mis en cache
+  if (url.pathname.endsWith('/version.json')) return
   if (req.mode === 'navigate') {
-    e.respondWith(fetch(req).catch(() => caches.open(CACHE).then((c) => c.match(scope('index.html')))))
+    // la page est toujours revalidée auprès du serveur (sinon iOS garde l'ancienne version jusqu'à 10 min) ;
+    // hors ligne, on retombe sur la copie en cache
+    e.respondWith(fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' })
+      .then((res) => (res.redirected ? fetch(req) : res))
+      .catch(() => caches.open(CACHE).then((c) => c.match(scope('index.html')))))
     return
   }
   e.respondWith(caches.open(CACHE).then((c) => c.match(req)).then((hit) => hit || fetch(req).then((res) => {

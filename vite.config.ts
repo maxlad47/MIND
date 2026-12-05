@@ -29,22 +29,38 @@ function aiDev(apiKey: string | undefined): Plugin {
   }
 }
 
+/** Écrit version.json à chaque build : l'app compare ce fichier (lu sur le serveur) à sa propre version pour proposer la mise à jour. */
+function versionFile(version: string, builtAt: string): Plugin {
+  return {
+    name: 'mind-version',
+    apply: 'build',
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ version, builtAt }) })
+    },
+  }
+}
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
+  // identifiant de la version : le commit publié (GitHub Actions), sinon l'heure du build
+  const builtAt = new Date().toISOString()
+  const version = process.env.GITHUB_SHA?.slice(0, 12) || builtAt
   return {
-    base: './', // chemins relatifs : marche sur GitHub Pages (sous-dossier) comme en local
+    base: './',
+    define: { __APP_VERSION__: JSON.stringify(version), __APP_BUILT_AT__: JSON.stringify(builtAt) }, // chemins relatifs : marche sur GitHub Pages (sous-dossier) comme en local
     resolve: { alias: { '@': path.resolve(import.meta.dirname, 'src') } },
     server: { host: true, port: 5180 },
     plugins: [
       react(),
       tailwindcss(),
       aiDev(env.ANTHROPIC_API_KEY),
+      versionFile(version, builtAt),
       VitePWA({
         strategies: 'injectManifest',
         srcDir: 'src',
         filename: 'sw.ts',
         injectManifest: { globPatterns: ['**/*.{js,css,html,svg,png,ico}'] },
-        registerType: 'autoUpdate',
+        injectRegister: false, // enregistré à la main dans src/lib/update.ts (pas de rechargement surprise en pleine séance)
         includeAssets: ['apple-touch-icon.png', 'icon.svg'],
         manifest: {
           name: 'MIND',

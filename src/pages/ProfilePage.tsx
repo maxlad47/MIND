@@ -19,6 +19,7 @@ import { StepGoalSheet } from '@/ui/recovery'
 import { lastNight } from '@/engine/recovery'
 import { fmtSleep, fmtSteps } from '@/engine/runs'
 import { recordsSummary } from '@/ui/records'
+import { applyUpdate, checkForUpdate, useUpdate, versionLabel } from '@/lib/update'
 
 function InstallGuide({ open, onClose, onGranted }: { open: boolean; onClose: () => void; onGranted: () => void }) {
   const standalone = isStandalone()
@@ -196,6 +197,8 @@ export function ProfileView({ userId }: { userId: string }) {
         </Group>
       )}
 
+      <UpdateGroup />
+
       <Group>
         <Row onClick={async () => { await signOut(); nav('/') }}><RowIcon name="logout" color="#FF453A" /><div className="flex-1 font-semibold" style={{ color: '#FF453A' }}>Se déconnecter</div></Row>
         {!REMOTE && (        <Row onClick={() => { if (confirm('Réinitialiser toutes les données locales et recréer la démo ?')) { resetDB(); ensureSeed(); nav('/') } }}><RowIcon name="refresh" color="#8E8E93" /><div className="flex-1 text-muted">Réinitialiser les données de démo</div></Row>)}
@@ -211,6 +214,32 @@ export function ProfileView({ userId }: { userId: string }) {
       <StepGoalSheet open={goalSheet} onClose={() => setGoalSheet(false)} clientId={userId} />
       <InstallGuide open={guide} onClose={() => setGuide(false)} onGranted={() => updateProfile(me.id, { notifications: true })} />
     </div>
+  )
+}
+
+/** Version installée + « Rechercher une mise à jour » (le bandeau s'affiche aussi tout seul quand une version sort). */
+function UpdateGroup() {
+  const { available, applying } = useUpdate()
+  const [checking, setChecking] = useState(false)
+  const label = versionLabel()
+  const onTap = async () => {
+    if (available) return void applyUpdate()
+    setChecking(true)
+    const found = await checkForUpdate()
+    setChecking(false)
+    if (!found) toast('MIND est à jour')
+  }
+  return (
+    <Group header="Application">
+      <Row onClick={applying || checking ? undefined : () => void onTap()}>
+        <RowIcon name={available ? 'sparkle' : 'refresh'} color={available ? 'var(--accent)' : '#8E8E93'} />
+        <div className="flex-1 min-w-0">
+          <div className="font-semibold">{available ? 'Installer la nouvelle version' : 'Rechercher une mise à jour'}</div>
+          <div className="text-[13px] text-muted">{applying ? 'Mise à jour…' : checking ? 'Recherche…' : available ? 'Une nouvelle version de MIND est disponible' : label ? `Version du ${label}` : 'Version de développement'}</div>
+        </div>
+        {available && <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: 'var(--accent)' }} />}
+      </Row>
+    </Group>
   )
 }
 

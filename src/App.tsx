@@ -4,6 +4,7 @@ import { currentUser, runDailyJobs, useDB } from './lib/store'
 import { useLook } from './ui/look'
 import { PageSkeleton, Toaster } from './ui/kit'
 import { RestBanner } from './ui/rest'
+import { UpdateBanner } from './ui/update'
 import { PagePush, Splash } from './ui/motion'
 import Auth from './pages/Auth'
 import Onboarding from './pages/Onboarding'
@@ -41,7 +42,7 @@ export default function App() {
   if (boot === 'booting') return (<><div className="min-h-[100dvh] bg-bg" /><Splash /></>)
   // lien « Mot de passe oublié » ouvert : la session vient du lien, on choisit d'abord le nouveau mot de passe
   if (recovery && me) return (<><ResetPassword /><Toaster /></>)
-  if (!me) return (<><Routes><Route path="*" element={<Auth />} /></Routes><Toaster /><Splash /></>)
+  if (!me) return (<><Routes><Route path="*" element={<Auth />} /></Routes><UpdateBanner /><Toaster /><Splash /></>)
 
   const home = me.role === 'coach' ? '/coach' : me.onboarded ? '/app/today' : '/onboarding'
   return (
@@ -59,6 +60,7 @@ export default function App() {
         <Route path="*" element={<Navigate to={home} replace />} />
       </Routes>
       <RestBanner />
+      <UpdateBanner />
       <Toaster />
       <Splash />
     </>
