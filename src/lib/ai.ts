@@ -8,18 +8,22 @@ import { personalizeSchema, weeklySchema } from '../../shared/ai-core'
 import { addSuggestions, applyAIPersonalization, getDB, mutate, setAnalysis } from './store'
 import { isLibre, weekRecap } from '@/engine/libre'
 import { uid, todayISO } from '@/engine/utils'
+import { supabase } from './supabase'
 
 const base = (import.meta.env.VITE_SUPABASE_URL as string | undefined)
 const anon = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)
 
 async function post<T>(route: 'personalize' | 'weekly', body: unknown, schema: z.ZodType<T>): Promise<T | null> {
   try {
+    let headers: Record<string, string> = { 'content-type': 'application/json' }
+    if (base) {
+      // Les fonctions IA exigent la session de l'utilisateur : la clé publique seule ne suffit pas (elle est dans le site).
+      const token = supabase ? (await supabase.auth.getSession()).data.session?.access_token : undefined
+      if (!token) return null // pas connecté : le moteur de règles prend le relais
+      headers = { ...headers, authorization: `Bearer ${token}`, ...(anon ? { apikey: anon } : {}) }
+    }
     const url = base ? `${base}/functions/v1/ai-${route === 'weekly' ? 'weekly-analysis' : 'personalize'}` : `/api/ai/${route}`
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', ...(base && anon ? { authorization: `Bearer ${anon}` } : {}) },
-      body: JSON.stringify(body),
-    })
+    const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body) })
     if (!res.ok) return null
     const parsed = schema.safeParse(await res.json())
     return parsed.success ? parsed.data : null

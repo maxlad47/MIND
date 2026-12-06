@@ -5,18 +5,29 @@ import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import path from 'node:path'
 import { handleAI, type AIRoute } from './shared/ai-core'
+import { AI_MAX_BODY } from './shared/ai-guard'
 
-/** Serveur de dev : relaie /api/ai/* vers Claude avec la clé lue côté serveur (.env.local). Jamais exposée au navigateur. */
+/** Serveur de dev : relaie /api/ai/* vers Claude avec la clé lue côté serveur (.env.local). Jamais exposée au navigateur.
+ *  Le serveur écoute sur le réseau (`--host`) : le relais, lui, ne répond qu'à cet ordinateur, sinon tout appareil
+ *  du même Wi-Fi pourrait utiliser la clé. Taille limitée comme en production (shared/ai-guard.ts). */
 function aiDev(apiKey: string | undefined): Plugin {
+  const local = (ip: string | undefined) => !!ip && /^(127\.|::1$|::ffff:127\.)/.test(ip)
   return {
     name: 'mind-ai-dev',
     configureServer(server) {
       server.middlewares.use('/api/ai', (req, res) => {
         const route = (req.url ?? '').replace(/^\//, '').split('?')[0] as AIRoute
         if (req.method !== 'POST' || !['personalize', 'weekly'].includes(route)) { res.statusCode = 404; res.end(); return }
+        if (!local(req.socket.remoteAddress)) { res.statusCode = 403; res.end(); return }
         let raw = ''
-        req.on('data', (c) => (raw += c))
+        let size = 0
+        req.on('data', (c: Buffer) => {
+          size += c.length
+          if (size > AI_MAX_BODY) { res.statusCode = 413; res.end(); req.destroy(); return }
+          raw += c
+        })
         req.on('end', async () => {
+          if (res.writableEnded) return
           let body: unknown = {}
           try { body = JSON.parse(raw || '{}') } catch { /* corps vide */ }
           const out = await handleAI(route, body, apiKey)

@@ -143,6 +143,8 @@ Profil → **Records** (`/records`, et `/records/:id` en lecture seule depuis la
 L'IA personnalise le programme (note du coach pour chaque semaine, remplacements d'exercices) et produit l'analyse du dimanche avec des suggestions que le client ou le coach **accepte ou refuse**.
 
 - Elle est appelée **uniquement côté serveur** : jamais de clé dans le navigateur.
+- Les fonctions IA exigent la **session d'un compte connecté** (la clé publique du site ne suffit pas), refusent les requêtes de plus de 32 Ko et appliquent un quota : 20 appels par compte et 300 au total sur 24 h (`shared/ai-guard.ts`, table `ai_calls` créée par `supabase/ia.sql`). `daily-cron` n'accepte que la tâche planifiée (clé `service_role`).
+- En local, le relais IA du serveur de développement ne répond qu'à l'ordinateur lui-même, pas aux autres appareils du Wi-Fi.
 - Ses réponses sont validées par un schéma (Zod) puis par les garde-fous du moteur. Si elle échoue, le résultat du moteur de règles est conservé.
 - En local, crée un fichier `.env.local` à la racine avec `ANTHROPIC_API_KEY=sk-ant-...` : le serveur de développement relaie les appels à Claude (modèle `claude-sonnet-5-5`). Sans clé, l'app marche normalement avec le moteur de règles.
 
@@ -159,8 +161,9 @@ L'IA personnalise le programme (note du coach pour chaque semaine, remplacements
    supabase login
    supabase link --project-ref <PROJECT_REF>
    supabase secrets set ANTHROPIC_API_KEY=sk-ant-... VAPID_PUBLIC_KEY=... VAPID_PRIVATE_KEY=... COACH_EMAIL=ton@email.com
-   supabase functions deploy ai-personalize ai-weekly-analysis daily-cron
+   supabase functions deploy ai-personalize ai-weekly-analysis daily-cron --import-map supabase/functions/deno.json
    ```
+   Avant ce déploiement, exécute `supabase/ia.sql` dans le SQL Editor (table des quotas de l'IA).
    Les clés VAPID se génèrent avec `npx web-push generate-vapid-keys`.
 6. Active les tâches planifiées avec `supabase/migrations/0003_cron.sql` (rappels de séance, analyse du dimanche soir).
 

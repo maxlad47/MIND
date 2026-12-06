@@ -16,6 +16,8 @@ Deno.serve(async (req) => {
     // Diagnostic sans secret : ce que Garmin répond à CE serveur (fausse clé, faux jeton). 401 attendu ; autre chose = Garmin bloque le serveur.
     // À appeler avec ?forceFunctionRegion=<région> pour comparer les régions (voir GARMIN_REGION dans src/lib/garmin.ts).
     if (body.reason === 'probe') {
+      // réservé à un compte connecté : la clé publique du site ne suffit pas
+      if (!token || !(await deps.userFromJwt(token))) return Response.json({ error: 'unauthorized' }, { status: 401, headers: cors })
       const base = 'https://personal.connectapi.garmin.com'
       const probe = async (path: string, init: RequestInit) => {
         try {

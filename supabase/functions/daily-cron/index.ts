@@ -5,12 +5,17 @@
 import { createClient } from '@supabase/supabase-js'
 import webpush from 'web-push'
 import { handleAI } from '../../../shared/ai-core.ts'
+import { sameSecret } from '../../../shared/ai-guard.ts'
 
 const url = Deno.env.get('SUPABASE_URL')!
 const service = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
 webpush.setVapidDetails(`mailto:${Deno.env.get('COACH_EMAIL') ?? 'coach@example.com'}`, Deno.env.get('VAPID_PUBLIC_KEY')!, Deno.env.get('VAPID_PRIVATE_KEY')!)
 
 Deno.serve(async (req) => {
+  // Réservée à la tâche planifiée (pg_cron), qui présente la clé service_role : sinon n'importe qui pourrait lancer
+  // l'analyse IA de tous les programmes (crédit Anthropic) ou envoyer des notifications à tous les clients.
+  const token = req.headers.get('authorization')?.replace(/^Bearer\s+/i, '')
+  if (!sameSecret(token, service)) return new Response('unauthorized', { status: 401 })
   const task = new URL(req.url).searchParams.get('task')
   const db = createClient(url, service)
   const today = new Date().toISOString().slice(0, 10)
