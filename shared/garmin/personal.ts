@@ -8,7 +8,8 @@
 //   - liste d'activités : GET /activitylist-service/activities/search/activities?start&limit&startDate&endDate (dates AAAA-MM-JJ) ;
 //   - fichier de l'activité : GET /download-service/files/activity/{id} → ZIP contenant le .fit original ;
 //   - pas : GET /usersummary-service/stats/steps/daily/{début}/{fin} ;
-//   - sommeil : GET /sleep-service/sleep/dailySleepSummariesByDate?startDate&endDate.
+//   - sommeil : GET /sleep-service/sleep/dailySleepSummariesByDate?startDate&endDate ;
+//   - résumé du jour : GET /usersummary-service/v2/dailysummaries?startDate&endDate (dépense en kcal attendue dedans : NON VÉRIFIÉ).
 // NON VÉRIFIÉ : les NOMS DE CHAMPS des réponses JSON (liste d'activités, pas, sommeil) et les limites d'appels ne sont pas publiés.
 //   Les lecteurs ci-dessous sont donc tolérants (plusieurs noms plausibles) : chaque endroit est marqué TODO(garmin) et
 //   le détail d'une activité vient du .fit (format normalisé), pas du JSON.
@@ -67,6 +68,8 @@ export interface ActivityRef {
   typeKey?: string
   /** Début local `YYYY-MM-DDTHH:MM:SS`, s'il est connu. */
   startLocal?: string
+  /** Calories de l'activité (kcal), si la liste les donne. */
+  kcal?: number
 }
 
 const pick = (o: Record<string, unknown>, keys: string[]): unknown => { for (const k of keys) if (o[k] !== undefined && o[k] !== null) return o[k]; return undefined }
@@ -83,7 +86,8 @@ export function parseActivityList(json: unknown): ActivityRef[] {
     const t = pick(o, ['activityType', 'type'])
     const typeKey = typeof t === 'string' ? t : t && typeof t === 'object' ? (pick(t as Record<string, unknown>, ['typeKey', 'key', 'name']) as string | undefined) : undefined
     const st = pick(o, ['startTimeLocal', 'startLocal'])
-    out.push({ id: String(id), typeKey, startLocal: typeof st === 'string' ? st.replace(' ', 'T').slice(0, 19) : undefined })
+    const kcal = pick(o, ['calories', 'activeKilocalories', 'activeCalories', 'kilocalories'])
+    out.push({ id: String(id), typeKey, startLocal: typeof st === 'string' ? st.replace(' ', 'T').slice(0, 19) : undefined, kcal: typeof kcal === 'number' && Number.isFinite(kcal) && kcal > 0 ? Math.round(kcal) : undefined })
   }
   return out
 }
@@ -102,11 +106,21 @@ export function typeFromKey(key?: string): ActivityType | undefined {
   return 'autre'
 }
 
-export async function listActivities(token: string, fetcher: Fetch, range: { startDate: string; endDate: string }, pageSize = 20, maxPages = 5): Promise<ActivityRef[]> {
+/** Noms des champs du premier élément d'une réponse (diagnostic : jamais les valeurs). */
+export function fieldsOf(json: unknown): string[] {
+  const list = Array.isArray(json) ? json : json && typeof json === 'object' ? Object.values(json as Record<string, unknown>).find(Array.isArray) ?? [json] : []
+  const first = (list as unknown[]).find((x) => x && typeof x === 'object') as Record<string, unknown> | undefined
+  if (!first) return []
+  return Object.keys(first).flatMap((k) => (first[k] && typeof first[k] === 'object' && !Array.isArray(first[k]) ? [k, ...Object.keys(first[k] as object).map((x) => `${k}.${x}`)] : [k])).slice(0, 80)
+}
+
+export async function listActivities(token: string, fetcher: Fetch, range: { startDate: string; endDate: string }, pageSize = 20, maxPages = 5, onFields?: (f: string[]) => void): Promise<ActivityRef[]> {
   const all: ActivityRef[] = []
   for (let page = 0; page < maxPages; page++) { // séquentiel, jamais en parallèle
     const qs = new URLSearchParams({ start: String(page * pageSize), limit: String(pageSize), startDate: range.startDate, endDate: range.endDate })
-    const list = parseActivityList(await (await call(fetcher, token, `/activitylist-service/activities/search/activities?${qs}`)).json())
+    const json = await (await call(fetcher, token, `/activitylist-service/activities/search/activities?${qs}`)).json()
+    if (page === 0) onFields?.(fieldsOf(json))
+    const list = parseActivityList(json)
     all.push(...list)
     if (list.length < pageSize) break
   }
@@ -160,12 +174,60 @@ export function parseSleep(json: unknown): Pick<HealthDay, 'date' | 'sleepMinute
   return out
 }
 
-export async function fetchHealth(token: string, fetcher: Fetch, clientId: string, range: { startDate: string; endDate: string }): Promise<HealthDay[]> {
+export interface DailyKcal { date: string; kcalTotal?: number; kcalActive?: number }
+
+/**
+ * TODO(garmin) : noms de champs non publiés. Résumé du jour : on essaie `calendarDate`, `totalKilocalories`, `activeKilocalories`,
+ * `bmrKilocalories` (et quelques variantes, y compris un objet `calories` imbriqué). Active absente mais totale et repos connues → active = totale − repos.
+ */
+export function parseDailySummaries(json: unknown): DailyKcal[] {
+  const list = Array.isArray(json) ? json : json && typeof json === 'object'
+    ? (Object.values(json as Record<string, unknown>).find(Array.isArray) as unknown[] | undefined) ?? [json]
+    : []
+  const out: DailyKcal[] = []
+  for (const raw of list) {
+    if (!raw || typeof raw !== 'object') continue
+    const o = raw as Record<string, unknown>
+    const date = dateOf(pick(o, ['calendarDate', 'summaryDate', 'date', 'startDate', 'startGMT']))
+    if (!date) continue
+    const c = o.calories && typeof o.calories === 'object' ? o.calories as Record<string, unknown> : {}
+    const total = num(pick(o, ['totalKilocalories', 'totalCalories', 'kilocalories'])) ?? num(pick(c, ['total', 'totalKilocalories']))
+    const bmr = num(pick(o, ['bmrKilocalories', 'bmrCalories', 'restingKilocalories', 'restingCalories'])) ?? num(pick(c, ['bmr', 'resting', 'bmrKilocalories']))
+    let active = num(pick(o, ['activeKilocalories', 'activeCalories', 'wellnessActiveKilocalories'])) ?? num(pick(c, ['active', 'activeKilocalories']))
+    if (active === undefined && total !== undefined && bmr !== undefined) active = total - bmr
+    if (total === undefined && active === undefined) continue
+    out.push({ date, kcalTotal: total !== undefined ? Math.round(total) : undefined, kcalActive: active !== undefined ? Math.max(0, Math.round(active)) : undefined })
+  }
+  return out
+}
+
+/** Résumé du jour (dépense en kcal). Le diagnostic renvoie les noms des champs reçus, jamais les valeurs. */
+export async function fetchDailyKcal(token: string, fetcher: Fetch, range: { startDate: string; endDate: string }): Promise<{ days: DailyKcal[]; fields: string[] }> {
+  const json = await (await call(fetcher, token, `/usersummary-service/v2/dailysummaries?${new URLSearchParams(range)}`)).json()
+  return { days: parseDailySummaries(json), fields: fieldsOf(json) }
+}
+
+/** Activités par jour (date locale de début) : calories cumulées et types. */
+export function sportsByDay(acts: ActivityRef[]): Map<string, { kcal?: number; types: ActivityType[] }> {
+  const out = new Map<string, { kcal?: number; types: ActivityType[] }>()
+  for (const a of acts) {
+    const date = dateOf(a.startLocal)
+    if (!date) continue
+    const d = out.get(date) ?? (out.set(date, { types: [] }), out.get(date)!)
+    if (a.kcal !== undefined) d.kcal = (d.kcal ?? 0) + a.kcal
+    d.types.push(typeFromKey(a.typeKey) ?? 'autre')
+  }
+  return out
+}
+
+export async function fetchHealth(token: string, fetcher: Fetch, clientId: string, range: { startDate: string; endDate: string }, extra: { kcal?: DailyKcal[]; activities?: ActivityRef[] } = {}): Promise<HealthDay[]> {
   const steps = parseSteps(await (await call(fetcher, token, `/usersummary-service/stats/steps/daily/${range.startDate}/${range.endDate}`)).json())
   const sleep = parseSleep(await (await call(fetcher, token, `/sleep-service/sleep/dailySleepSummariesByDate?${new URLSearchParams(range)}`)).json())
   const byDate = new Map<string, HealthDay>()
   const get = (date: string) => byDate.get(date) ?? (byDate.set(date, { id: `${clientId}-${date}`, clientId, date }), byDate.get(date)!)
   for (const s of steps) get(s.date).steps = s.steps
   for (const s of sleep) Object.assign(get(s.date), { sleepMinutes: s.sleepMinutes, sleepScore: s.sleepScore, sleepPhases: s.sleepPhases })
+  for (const k of extra.kcal ?? []) Object.assign(get(k.date), { kcalTotal: k.kcalTotal, kcalActive: k.kcalActive })
+  for (const [date, sp] of sportsByDay(extra.activities ?? [])) if (date >= range.startDate && date <= range.endDate) Object.assign(get(date), { sportKcal: sp.kcal, sports: sp.types })
   return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date))
 }

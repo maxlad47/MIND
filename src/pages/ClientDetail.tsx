@@ -111,7 +111,7 @@ export default function ClientDetail() {
         const goal = { maintien: 'Maintien', seche: 'Sèche', prise: 'Prise de masse', reverse: 'Reverse diet' }[t.settings.goal]
         return (
           <Card className="p-4 mb-3" onClick={() => nav(`/diete/${id}`)}><div className="flex items-center justify-between mb-1"><div className="font-bold text-[17px]">Diète · {goal}</div><span className="flex items-center gap-0.5 text-[14px] font-semibold" style={{ color: 'var(--accent)' }}>Tout voir<Icon name="chevron" size={16} /></span></div>
-            <div className="text-[13.5px] text-muted">Objectif {t.target ? `${t.target.kcal.toLocaleString('fr-FR')} kcal · P ${t.target.p} g` : 'non calculé'}{t.plan?.customKcal ? ' (choisi par le client)' : ''}</div>
+            <div className="text-[13.5px] text-muted">Objectif {t.target ? `${t.target.kcal.toLocaleString('fr-FR')} kcal · P ${t.target.p} g` : 'non calculé'}{t.plan?.customKcal ? ' (choisi par le client)' : ''}{t.spend ? ` · selon sa dépense${t.spend.bonus > 0 ? ` (+${t.spend.bonus} kcal aujourd'hui)` : ''}` : ''}</div>
             {days.length ? <div className="text-[14px] mt-1"><span className="font-bold num" style={{ color: DIET }}>{avg('kcal')!.toLocaleString('fr-FR')} kcal</span> <span className="text-muted">· P {avg('p')} g en moyenne sur {days.length} jour{days.length > 1 ? 's' : ''} noté{days.length > 1 ? 's' : ''} (7 derniers jours)</span></div>
               : <div className="text-[14px] mt-1 text-muted">Aucun repas noté ces 7 derniers jours.</div>}
             {t.suggestion && <div className="text-[13px] mt-1" style={{ color: DIET }}>Proposition en attente : {t.suggestion.title.toLowerCase()} ({t.suggestion.delta > 0 ? '+' : ''}{t.suggestion.delta} kcal)</div>}

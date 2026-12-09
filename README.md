@@ -129,6 +129,16 @@ supabase/functions/garmin-*   fonctions ; supabase/garmin.sql   tables `integrat
 - **Pas d'IA** : les activités Garmin / .fit et la santé du jour sont retirées de toute entrée envoyée à Claude (`shared/garmin/ai-filter.ts`, appliqué dans `handleAI`).
 - **Tests** : `npm test` (Vitest, réponses Garmin simulées), `npm run test:deno` (lecture .fit, chiffrement et liaison sous Deno, l'environnement des Edge Functions), `node scripts/e2e7.mjs` (parcours navigateur ; `scripts/make-fit-fixture.mjs` fabrique le .fit d'exemple).
 
+### Diète « selon ma dépense » (maintien seulement)
+
+Interrupteur dans Diète → Objectifs → Calories, proposé en **maintien** quand une montre envoie des données (sèche, prise de masse et reverse gardent un objectif fixe). Il remplace « Varier selon les jours ».
+
+- **Calcul** (`spendBonus`, `src/engine/nutrition.ts`) : bonus du jour = (activité du jour jusqu'ici − activité habituelle des 14 jours d'avant) × 50 %, entre 0 et +400 kcal, **en direct** (l'objectif monte dans la journée). Il ne descend jamais sous 0 (le matin, la journée commence à peine) ; à la place, la base baisse de la moyenne des bonus passés, pour que la semaine reste au maintien. Il faut 5 jours de données, sinon objectif fixe.
+- **Activité d'un jour** : la dépense active de la montre (`kcalActive`) ; à défaut, une estimation pas + calories des activités (`sportKcal`).
+- **Garmin** : la synchro lit aussi le résumé du jour (`/usersummary-service/v2/dailysummaries`, **point d'accès et noms de champs non vérifiés**) et les calories de chaque activité de la liste (tous sports). La santé est relue sur 15 jours à chaque synchro (`HEALTH_DAYS`), pour l'historique ; les courses ne sont téléchargées que sur la période habituelle. Un échec n'arrête rien. Le serveur écrit un diagnostic sans valeur (`GarminLink.kcalProbe` : statut + noms des champs reçus), visible sous l'interrupteur tant que les kcal de la montre ne sont pas lues.
+- **Jours d'entraînement** (mode entraînement / repos) : un sport vu par la montre (padel, vélo, muscu… pas la marche) compte désormais comme un jour d'entraînement.
+- **Tests** : `npm test`, `node scripts/e2e10.mjs` (navigateur, mode local).
+
 ### Records
 
 Profil → **Records** (`/records`, et `/records/:id` en lecture seule depuis la fiche client du coach) : deux onglets.

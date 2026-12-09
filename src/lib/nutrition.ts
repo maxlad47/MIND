@@ -2,8 +2,8 @@
 // séances (programme), journal. Aussi : table Ciqual (chargée à la demande) et produits Open Food Facts (code-barres, recherche).
 import { allSessions } from '@/engine/adapt'
 import {
-  fromCiqual, fromOff, kcalFor, macrosFor, plan, sessionKcal, weeklySuggestion,
-  type ActivityInput, type Body, type CiqualRow, type Macros, type NutritionSettings, type Plan, type Suggestion,
+  fromCiqual, fromOff, kcalFor, macrosFor, plan, sessionKcal, spendBonus, spendMode, weeklySuggestion,
+  type ActivityInput, type Body, type CiqualRow, type Macros, type NutritionSettings, type Plan, type SpendBonus, type Suggestion,
 } from '@/engine/nutrition'
 import { addDays, ageFrom, mondayOf } from '@/engine/utils'
 import { summarize, weightsOf } from '@/engine/weight'
@@ -41,13 +41,22 @@ export function activityOf(d: DB, clientId: string, today: string, kg: number): 
   return { stepsAvg: steps.length >= 5 ? steps.reduce((a, b) => a + b, 0) / steps.length : undefined, trainingWeekKcal: weekKcal, trainingDays }
 }
 
-/** Jour d'entraînement : une séance prévue ou faite ce jour-là (pas sautée), ou une sortie importée. */
+/** Jour d'entraînement : une séance prévue ou faite ce jour-là (pas sautée), une sortie importée, ou un sport vu par la montre (padel, vélo… ; pas la marche). */
 export function isTrainingDay(d: DB, clientId: string, date: string): boolean {
   return sessionsOf(d, clientId).some((s) => s.date === date && s.status !== 'sautee' && s.status !== 'manquee')
     || d.importedRuns.some((r) => r.clientId === clientId && r.startAt?.slice(0, 10) === date && r.status !== 'ignoree')
+    || d.health.some((h) => h.clientId === clientId && h.date === date && !!h.sports?.some((t) => t !== 'marche'))
 }
 
-export interface DayTarget { settings: NutritionSettings; body?: Body; missing: string[]; plan?: Plan; activity?: ActivityInput; trainingDay: boolean; target?: Macros; suggestion?: Suggestion }
+/** Montre qui envoie des données (pas ou dépense) sur les 14 derniers jours : condition pour proposer « selon ma dépense ». */
+export const hasWatchData = (d: DB, clientId: string, today: string): boolean =>
+  d.health.some((h) => h.clientId === clientId && h.date > addDays(today, -14) && h.date <= today && (h.steps !== undefined || h.kcalActive !== undefined))
+
+export interface DayTarget {
+  settings: NutritionSettings; body?: Body; missing: string[]; plan?: Plan; activity?: ActivityInput; trainingDay: boolean; target?: Macros; suggestion?: Suggestion
+  /** Mode « selon ma dépense » (maintien) : bonus du jour et base ajustée. `undefined` si le mode est coupé ou s'il manque des données. */
+  spend?: SpendBonus
+}
 
 export function targetFor(d: DB, clientId: string, date: string, today: string): DayTarget {
   const settings = nutritionSettingsOf(d, clientId, today)
@@ -56,9 +65,10 @@ export function targetFor(d: DB, clientId: string, date: string, today: string):
   if (!body) return { settings, missing, trainingDay }
   const activity = activityOf(d, clientId, today, body.weightKg)
   const p = plan(settings, body, activity)
-  const kcal = kcalFor(p, trainingDay)
+  const spend = spendMode(settings) ? spendBonus(d.health.filter((h) => h.clientId === clientId), date, body.weightKg) : undefined
+  const kcal = spend ? p.base - spend.reduction + spend.bonus : kcalFor(p, trainingDay)
   const suggestion = date === today ? weeklySuggestion(settings, weightsOf(d.weights, clientId), today, p.tdee, p.base) : undefined
-  return { settings, body, missing, plan: p, activity, trainingDay, target: macrosFor(settings, body.weightKg, kcal), suggestion }
+  return { settings, body, missing, plan: p, activity, trainingDay, target: macrosFor(settings, body.weightKg, kcal), suggestion, spend }
 }
 
 // ------------------------------------------------------------------ bases d'aliments

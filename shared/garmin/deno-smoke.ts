@@ -34,7 +34,7 @@ Deno.test('liaison + première synchro sous Deno', async () => {
     fetch: async (url, init) => {
       const p = url.replace(BASE_URL, '')
       if (p === TOKEN_PATH) return init?.headers?.Authorization === 'ApiKey CLE-DE-TEST-123' ? res(200, jwt) : res(401, '')
-      if (p.startsWith('/activitylist-service')) return res(200, [{ activityId: 12345678901, activityType: { typeKey: 'running' }, startTimeLocal: '2026-11-22 08:30:00' }])
+      if (p.startsWith('/activitylist-service')) return res(200, [{ activityId: 12345678901, activityType: { typeKey: 'running' }, startTimeLocal: `${new Date(Date.now() - 86400000).toISOString().slice(0, 10)} 08:30:00` }]) // hier : dans la période de la première synchro
       if (p.startsWith('/download-service')) return res(200, '', zip)
       return res(200, [])
     },

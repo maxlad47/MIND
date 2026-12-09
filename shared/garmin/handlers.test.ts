@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { decryptSecret, encryptSecret } from './crypto'
 import { FIRST_SYNC_DAYS, handleLink, handleSync, syncAll, syncUser, type Deps, type Integration, type Notif } from './handlers'
-import { BASE_URL, TOKEN_PATH, jwtExp, parseActivityList, parseSleep, parseSteps, typeFromKey, type Fetch } from './personal'
+import { BASE_URL, TOKEN_PATH, fieldsOf, jwtExp, parseActivityList, parseDailySummaries, parseSleep, parseSteps, sportsByDay, typeFromKey, type Fetch } from './personal'
 import type { GarminLink, HealthDay, ImportedRun } from './types'
 import { stripWatchData } from './ai-filter'
 
@@ -225,7 +225,7 @@ describe('synchronisation', () => {
     const g = fakeGarmin()
     const { mem } = await linked(g)
     const list = listCalls(g)[0]
-    expect(qs(list.url, 'startDate')).toBe('2026-11-09')
+    expect(qs(list.url, 'startDate')).toBe('2026-11-08') // 15 jours : historique de santé (« selon ma dépense ») ; les courses, elles, sur 14 jours
     expect(qs(list.url, 'endDate')).toBe('2026-11-24') // demain : Garmin date en heure locale, `today` est en UTC
     expect(FIRST_SYNC_DAYS).toBe(14)
     const tok = g.calls.find((c) => c.url === TOKEN_PATH)!
@@ -253,10 +253,12 @@ describe('synchronisation', () => {
     const { deps, mem } = await linked(g, () => t)
     t += 30 * 60 * 1000
     g.activities.push({ activityId: 777, activityType: { typeKey: 'running' }, startTimeLocal: '2026-11-23 07:00:00' })
+    g.activities.push({ activityId: 555, activityType: { typeKey: 'running' }, startTimeLocal: '2026-11-15 07:00:00' }) // vieille sortie jamais reçue
     g.calls.length = 0
     const r = await syncUser(deps, mem.integrations.get('u1')!)
     expect(r).toMatchObject({ state: 'liee', imported: 1 })
-    expect(qs(listCalls(g)[0].url, 'startDate')).toBe('2026-11-21') // au moins 2 jours en arrière (veille de la dernière synchro sinon)
+    expect(qs(listCalls(g)[0].url, 'startDate')).toBe('2026-11-08') // liste sur 15 jours pour la santé…
+    expect(g.calls.filter((c) => c.url.includes('/activity/555'))).toHaveLength(0) // …mais les courses seulement depuis 2 jours (veille de la dernière synchro sinon)
     expect(g.calls.filter((c) => c.url.startsWith('/download-service'))).toHaveLength(1) // seulement la nouvelle
     expect(g.calls.filter((c) => c.url.includes('/12345678901'))).toHaveLength(0)
     expect(mem.runs.size).toBe(2)
@@ -513,6 +515,31 @@ describe('synchronisation', () => {
     const empty = fakeDeps(fakeGarmin())
     expect((await handleSync(empty.deps, 'jwt-user')).status).toBe(404)
   })
+
+  it('dépense du jour : kcal du résumé quotidien et sports du jour (padel compris) rangés par date, diagnostic sans valeur', async () => {
+    const g = fakeGarmin()
+    g.activities = [...g.activities, { activityId: 777, activityType: { typeKey: 'padel' }, startTimeLocal: '2026-11-23 18:00:00', calories: 650 } as Garmin['activities'][number]]
+    const base = g.fetch
+    g.fetch = async (url, init) => url.includes('/usersummary-service/v2/dailysummaries')
+      ? { ok: true, status: 200, json: async () => [{ calendarDate: '2026-11-23', totalKilocalories: 3900, activeKilocalories: 1600, bmrKilocalories: 2300 }], text: async () => '', arrayBuffer: async () => new ArrayBuffer(0) }
+      : base(url, init)
+    const { mem } = await linked(g)
+    expect(mem.health.get('u1-2026-11-23')).toMatchObject({ steps: 1200, kcalTotal: 3900, kcalActive: 1600, sportKcal: 650, sports: ['autre'] })
+    expect(mem.health.get('u1-2026-11-22')).toMatchObject({ steps: 8412, sports: ['route'] })
+    const probe = mem.links.get('u1')!.kcalProbe!
+    expect(probe).toMatch(/1 jour\(s\) avec kcal ; champs : calendarDate, totalKilocalories/)
+    expect(probe).toMatch(/kcal sur 1\/2/)
+    expect(probe).not.toMatch(/3900|1600/)
+  })
+
+  it('résumé quotidien absent (404) : pas, sommeil et courses passent, le diagnostic le dit', async () => {
+    const g = fakeGarmin()
+    const { mem } = await linked(g)
+    expect(mem.runs.size).toBe(1)
+    expect(mem.health.get('u1-2026-11-22')?.steps).toBe(8412)
+    expect(mem.links.get('u1')).toMatchObject({ state: 'liee', kcalProbe: expect.stringMatching(/résumé du jour : HTTP 404/) })
+    expect(mem.links.get('u1')!.message).toBeUndefined()
+  })
 })
 
 describe('lecteurs de réponses Garmin (champs non publiés : lecture tolérante)', () => {
@@ -570,5 +597,31 @@ describe('pas d\'IA : aucune donnée de montre vers Claude', () => {
       for (const k of ['importedRuns', 'hrSeries', 'health', 'sleepMinutes', 'garmin']) expect(seen[0]).not.toContain(k)
       expect(seen[0]).toContain('weekN')
     } finally { globalThis.fetch = real }
+  })
+})
+
+describe('lecture de la dépense (champs non publiés : lecture tolérante)', () => {
+  it('résumé du jour : plusieurs formes possibles, active = totale − repos si absente', () => {
+    expect(parseDailySummaries([{ calendarDate: '2026-12-09', totalKilocalories: 3000.4, activeKilocalories: 800 }])).toEqual([{ date: '2026-12-09', kcalTotal: 3000, kcalActive: 800 }])
+    expect(parseDailySummaries({ dailySummaries: [{ summaryDate: '2026-12-09T00:00:00', totalKilocalories: 3000, bmrKilocalories: 2100 }] })).toEqual([{ date: '2026-12-09', kcalTotal: 3000, kcalActive: 900 }])
+    expect(parseDailySummaries({ calendarDate: '2026-12-09', calories: { total: 2500, active: 400 } })).toEqual([{ date: '2026-12-09', kcalTotal: 2500, kcalActive: 400 }])
+    expect(parseDailySummaries([{ calendarDate: '2026-12-09', totalSteps: 9000 }, null, 'x'])).toEqual([])
+    expect(parseDailySummaries('oups')).toEqual([])
+  })
+  it('activités : calories lues, regroupées par jour local', () => {
+    const acts = parseActivityList([
+      { activityId: 1, activityType: { typeKey: 'padel' }, startTimeLocal: '2026-12-09 18:00:00', calories: 650.6 },
+      { activityId: 2, activityType: { typeKey: 'strength_training' }, startTimeLocal: '2026-12-09 07:00:00', calories: 300 },
+      { activityId: 3, activityType: { typeKey: 'walking' }, startTimeLocal: '2026-12-08 12:00:00' },
+    ])
+    expect(acts[0].kcal).toBe(651)
+    const days = sportsByDay(acts)
+    expect(days.get('2026-12-09')).toEqual({ kcal: 951, types: ['autre', 'muscu'] })
+    expect(days.get('2026-12-08')).toEqual({ types: ['marche'] })
+  })
+  it('diagnostic : noms des champs seulement, objets imbriqués compris', () => {
+    expect(fieldsOf([{ a: 1, calories: { total: 3 } }])).toEqual(['a', 'calories', 'calories.total'])
+    expect(fieldsOf({ list: [{ b: 2 }] })).toEqual(['b'])
+    expect(fieldsOf(null)).toEqual([])
   })
 })

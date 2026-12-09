@@ -1,7 +1,7 @@
 // Liaison et synchronisation de la clé personnelle Garmin. Toute la logique est ici, avec des dépendances injectées
 // (base de données, réseau, horloge, secret) : l'Edge Function n'est qu'un mince branchement, et les tests tournent sans Garmin ni Supabase.
 import { decryptSecret, encryptSecret } from './crypto.ts'
-import { fetchActivity, fetchHealth, GarminError, isRetryLater, isUnauthorized, listActivities, requestToken, typeFromKey, type Fetch } from './personal.ts'
+import { fetchActivity, fetchDailyKcal, fetchHealth, GarminError, isRetryLater, isUnauthorized, listActivities, requestToken, typeFromKey, type Fetch } from './personal.ts'
 import { runIdOf } from './analysis.ts'
 import { isRunType, type GarminLink, type HealthDay, type ImportedRun } from './types.ts'
 
@@ -56,6 +56,8 @@ export const FIRST_SYNC_DAYS = 14
 export const OPEN_SYNC_MIN_GAP_MS = 60 * 1000
 /** Fenêtre minimale relue à chaque synchro : une sortie dont le fichier n'était pas prêt est retentée pendant ce temps. */
 export const LOOKBACK_DAYS = 2
+/** Jours de santé relus à chaque synchro (pas, sommeil, dépense) : l'historique du mode « selon ma dépense » (14 jours + aujourd'hui). */
+export const HEALTH_DAYS = 15
 const TOKEN_REUSE_MARGIN_MS = 60 * 60 * 1000
 
 export interface Reply { status: number; body: Record<string, unknown> }
@@ -229,9 +231,15 @@ export async function syncUser(deps: Deps, integration: Integration): Promise<Sy
   let imported = 0, health = 0, waiting = 0
   const allowed = true
 
-  const list = await guard((tk) => listActivities(tk, deps.fetch, range))
+  // Santé (pas, sommeil, dépense, sports du jour) : toujours HEALTH_DAYS jours, pour que « selon ma dépense » ait son historique.
+  // Même nombre d'appels (une page d'activités suffit d'habitude) ; seules les sorties de `range` sont téléchargées.
+  const healthStart = addDays(today, -HEALTH_DAYS)
+  const healthRange = { startDate: range.startDate < healthStart ? range.startDate : healthStart, endDate: range.endDate }
+  let actFields: string[] = []
+  const list = await guard((tk) => listActivities(tk, deps.fetch, healthRange, undefined, undefined, (f) => { actFields = f }))
   if (!list.ok) return list.res.state === 'reessai' ? later(deps, i, list.err) : list.res
-  const wanted = list.v.filter((a) => { const t = typeFromKey(a.typeKey); return t === undefined || isRunType(t) }) // type connu et pas de la course : on ne télécharge rien
+  const inRange = (a: { startLocal?: string }) => !a.startLocal || a.startLocal.slice(0, 10) >= range.startDate
+  const wanted = list.v.filter((a) => { const t = typeFromKey(a.typeKey); return inRange(a) && (t === undefined || isRunType(t)) }) // type connu et pas de la course : on ne télécharge rien
   const known = await deps.existingRunIds(i.userId, wanted.map((a) => runIdOf(`garmin:${a.id}`)))
   for (const ref of wanted) {
     if (known.has(runIdOf(`garmin:${ref.id}`))) continue // déjà reçue : on ne retélécharge pas
@@ -255,16 +263,30 @@ export async function syncUser(deps: Deps, integration: Integration): Promise<Sy
   }
 
   // santé du jour : un échec ici (point d'accès non vérifié) ne bloque pas les courses
+  // dépense du jour (résumé quotidien, point d'accès et champs NON VÉRIFIÉS) : un échec ici ne bloque rien, on garde un diagnostic sans valeur
+  let kcal: Awaited<ReturnType<typeof fetchDailyKcal>> | undefined, kcalStatus = 'ok'
+  try {
+    const k = await guard((tk) => fetchDailyKcal(tk, deps.fetch, healthRange))
+    if (k.ok) kcal = k.v
+    else if (k.res.state === 'a_renouveler') return k.res
+    else kcalStatus = 'réessai'
+  } catch (e) { kcalStatus = e instanceof GarminError ? `HTTP ${e.status}` : 'illisible' }
+  const withKcal = list.v.filter((a) => a.kcal !== undefined).length
+  const kcalProbe = [
+    `résumé du jour : ${kcal ? `${kcal.days.length} jour(s) avec kcal ; champs : ${kcal.fields.join(', ') || 'aucun'}` : kcalStatus}`,
+    `activités : kcal sur ${withKcal}/${list.v.length} ; champs : ${actFields.join(', ') || 'aucun'}`,
+  ].join(' | ')
+
   let message: string | undefined
   try {
-    const h = await guard((tk) => fetchHealth(tk, deps.fetch, i.userId, range))
+    const h = await guard((tk) => fetchHealth(tk, deps.fetch, i.userId, healthRange, { kcal: kcal?.days, activities: list.v }))
     if (!h.ok) { if (h.res.state === 'a_renouveler') return h.res; message = 'Pas et sommeil momentanément indisponibles.' } else { await deps.upsertHealth(h.v); health = h.v.length }
   } catch { message = 'Pas et sommeil momentanément indisponibles.' }
 
   if (waiting) message = `${waiting > 1 ? `${waiting} sorties vues` : 'Sortie vue'} chez Garmin : détails en préparation, nouvel essai automatique.${message ? ' ' + message : ''}`
   i = { ...i, lastSync: new Date(now).toISOString(), status: 'liee' }
   await deps.saveIntegration(i)
-  await deps.writeLink({ ...linkOf(i.userId, allowed, 'liee', i, message), ...(waiting ? { waiting } : {}) })
+  await deps.writeLink({ ...linkOf(i.userId, allowed, 'liee', i, message), ...(waiting ? { waiting } : {}), kcalProbe })
   return { state: 'liee', imported, health, ...(waiting ? { waiting } : {}) }
 }
 

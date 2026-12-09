@@ -1,7 +1,7 @@
 // Diète : dépense, objectif, calories variables, macros, ajustement hebdomadaire, recettes, recherche.
 import { describe, expect, it } from 'vitest'
 import {
-  bmr, cookState, cookTwin, defaultSettings, fromOff, kcalFor, macrosFor, plan, recipeFood, searchFoods, sessionKcal, stepsKcal, totalOf, validEan, weeklySuggestion,
+  bmr, cookState, cookTwin, defaultSettings, fromOff, kcalFor, macrosFor, plan, recipeFood, searchFoods, sessionKcal, spendBonus, spendMode, stepsKcal, totalOf, validEan, weeklySuggestion,
   type Body, type NutritionSettings,
 } from './nutrition'
 import { addDays } from './utils'
@@ -171,5 +171,47 @@ describe('cru / cuit et code-barres', () => {
     expect(validEan('3017620422004')).toBe(false)
     expect(validEan('96385074')).toBe(true)
     expect(validEan('12345')).toBe(false)
+  })
+})
+
+describe('selon ma dépense (maintien)', () => {
+  const D = '2026-12-11' // vendredi
+  // 14 jours d'avant : dépense active habituelle 1 000 kcal, un jour à 2 000
+  const past = Array.from({ length: 14 }, (_, i) => ({ date: addDays(D, -(i + 1)), kcalActive: i === 3 ? 2000 : 1000 }))
+  const usual = (13 * 1000 + 2000) / 14
+
+  it('maintien seulement', () => {
+    expect(spendMode(S({ goal: 'maintien', adaptive: true }))).toBe(true)
+    expect(spendMode(S({ goal: 'seche', adaptive: true }))).toBe(false)
+    expect(spendMode(S({ goal: 'maintien' }))).toBe(false)
+  })
+  it('journée calme ou matin : pas de bonus, base un peu baissée pour équilibrer la semaine', () => {
+    const b = spendBonus([...past, { date: D, kcalActive: 150 }], D, 77)!
+    expect(b).toMatchObject({ bonus: 0, source: 'montre', today: 150, usual: Math.round(usual) })
+    expect(b.reduction).toBe(Math.round(((2000 - usual) * 0.5) / 14 / 10) * 10)
+    expect(spendBonus(past, D, 77)!.bonus).toBe(0) // pas encore de données aujourd'hui
+  })
+  it('padel + 20 000 pas : moitié de l\'écart, plafonnée à 400', () => {
+    expect(spendBonus([...past, { date: D, kcalActive: 1500 }], D, 77)!.bonus).toBe(Math.round(((1500 - usual) * 0.5) / 10) * 10)
+    expect(spendBonus([...past, { date: D, kcalActive: 3000 }], D, 77)!.bonus).toBe(400)
+  })
+  it('sans kcal de la montre : estimation avec les pas et les sports', () => {
+    const p2 = past.map((d) => ({ date: d.date, steps: 8000 }))
+    const b = spendBonus([...p2, { date: D, steps: 20000, sportKcal: 600 }], D, 77)!
+    expect(b.source).toBe('pas')
+    expect(b.bonus).toBe(400) // (stepsKcal(20000) + 600 − stepsKcal(8000)) / 2 = (493 + 600 − 123) / 2 ≈ 485 → plafond
+  })
+  it('moins de 5 jours de données : pas de mode (objectif fixe)', () => {
+    expect(spendBonus(past.slice(0, 4), D, 77)).toBeUndefined()
+  })
+  it('la semaine reste au maintien : moyenne des objectifs ≈ base', () => {
+    const days = Array.from({ length: 28 }, (_, i) => ({ date: addDays(D, -27 + i), kcalActive: [900, 1000, 1800, 950, 1100, 2400, 1000][i % 7] }))
+    const last7 = days.slice(-7).map((d) => { const b = spendBonus(days, d.date, 77)!; return b.bonus - b.reduction })
+    expect(Math.abs(last7.reduce((a, b) => a + b, 0) / 7)).toBeLessThanOrEqual(15)
+  })
+  it('le mode coupe les calories entraînement / repos', () => {
+    const p = plan(S({ goal: 'maintien', adaptive: true, cycling: true }), me, { trainingWeekKcal: 2000, trainingDays: 4 })
+    expect(p.train).toBeUndefined()
+    expect(kcalFor(p, true)).toBe(p.base)
   })
 })

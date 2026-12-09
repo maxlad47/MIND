@@ -58,6 +58,12 @@ export interface HealthDay {
   sleepMinutes?: number
   sleepScore?: number
   sleepPhases?: { deepMin?: number; lightMin?: number; remMin?: number; awakeMin?: number }
+  /** Dépense du jour selon la montre (kcal) : totale, et active (au-dessus du métabolisme de base). Garmin seulement ; mise à jour à chaque synchro. */
+  kcalTotal?: number
+  kcalActive?: number
+  /** Activités enregistrées ce jour-là, tous sports (padel, vélo, muscu, course…) : calories cumulées (si Garmin les donne) et types. */
+  sportKcal?: number
+  sports?: ActivityType[]
 }
 
 /**
@@ -77,6 +83,8 @@ export interface GarminLink {
   waiting?: number
   /** Garmin a refusé ou n'a pas répondu (429, panne) : pas de nouvel essai automatique avant ce moment (ms). Le bouton « Synchroniser » passe outre. */
   retryAt?: number
+  /** Diagnostic sans donnée personnelle : ce que Garmin a répondu pour les calories (statut, noms des champs reçus). Sert à régler la lecture. */
+  kcalProbe?: string
 }
 
 /** Réglage du client, modifiable par lui et par le coach : sa FC max (zones cardio). */

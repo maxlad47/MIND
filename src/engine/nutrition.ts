@@ -53,6 +53,8 @@ export interface NutritionSettings {
   rate?: number
   /** Calories différentes les jours d'entraînement et de repos. */
   cycling: boolean
+  /** Maintien seulement : l'objectif suit la dépense du jour (montre). Remplace `cycling`. */
+  adaptive?: boolean
   /** Chiffres choisis par le client : ils remplacent la proposition. */
   custom?: { kcal?: number; trainKcal?: number; restKcal?: number; proteinG?: number; fatG?: number }
   /** Somme des ajustements hebdomadaires acceptés (kcal/jour). */
@@ -174,20 +176,67 @@ export function plan(s: NutritionSettings, b: Body, a: ActivityInput): Plan {
   // calories variables : même total sur la semaine, plus les jours d'entraînement
   let proposedTrain: number | undefined, proposedRest: number | undefined
   const n = Math.min(6, Math.max(0, a.trainingDays))
-  if (s.cycling && n > 0) {
+  const cycling = s.cycling && !spendMode(s)
+  if (cycling && n > 0) {
     const diff = Math.min(600, Math.max(200, Math.round((proposed * 0.18) / 50) * 50))
     proposedTrain = round10(proposed + (diff * (7 - n)) / 7)
     proposedRest = round10(proposed - (diff * n) / 7)
   }
   const c = s.custom ?? {}
-  const customKcal = s.cycling ? c.trainKcal !== undefined || c.restKcal !== undefined : c.kcal !== undefined
-  const train = s.cycling ? c.trainKcal ?? proposedTrain : undefined
-  const rest = s.cycling ? c.restKcal ?? proposedRest : undefined
-  const base = s.cycling && train !== undefined && rest !== undefined ? round10((train * n + rest * (7 - n)) / 7) : c.kcal ?? proposed
+  const customKcal = cycling ? c.trainKcal !== undefined || c.restKcal !== undefined : c.kcal !== undefined
+  const train = cycling ? c.trainKcal ?? proposedTrain : undefined
+  const rest = cycling ? c.restKcal ?? proposedRest : undefined
+  const base = cycling && train !== undefined && rest !== undefined ? round10((train * n + rest * (7 - n)) / 7) : c.kcal ?? proposed
   return {
     bmr: Math.round(B), tdee: round10(tdee), parts, proposed, proposedTrain, proposedRest, base, train, rest,
     customKcal, customMacros: c.proteinG !== undefined || c.fatG !== undefined, goalNote,
   }
+}
+
+// ------------------------------------------------------------------ selon ma dépense (maintien)
+
+/** Mode « selon ma dépense » actif : seulement en maintien (en sèche et en prise, on garde un objectif fixe). */
+export const spendMode = (s: Pick<NutritionSettings, 'goal' | 'adaptive'>) => s.goal === 'maintien' && !!s.adaptive
+
+/** Part de l'écart prise en compte (les montres surestiment souvent la dépense), plafond du bonus, jours de recul. */
+export const SPEND_SHARE = 0.5
+export const SPEND_CAP = 400
+export const SPEND_DAYS = 14
+const SPEND_MIN_DAYS = 5
+
+export interface SpendDay { date: string; kcalActive?: number; steps?: number; sportKcal?: number }
+export interface SpendBonus {
+  /** Ajouté à la base, en direct : 0 tant que la journée n'est pas plus active que d'habitude, au plus SPEND_CAP. */
+  bonus: number
+  /** Retiré de la base : la moyenne des bonus passés, pour que le total de la semaine reste celui du maintien. */
+  reduction: number
+  /** `montre` = dépense active Garmin ; `pas` = estimation pas + sports (pas de kcal reçues). */
+  source: 'montre' | 'pas'
+  /** Activité du jour jusqu'ici et activité habituelle (kcal au-dessus du repos). */
+  today: number
+  usual: number
+}
+
+const measure = (h: SpendDay, src: SpendBonus['source'], kg: number): number | undefined =>
+  src === 'montre' ? h.kcalActive : h.steps === undefined && h.sportKcal === undefined ? undefined : stepsKcal(h.steps, kg) + (h.sportKcal ?? 0)
+
+/**
+ * Bonus du jour : (activité du jour − activité habituelle des 14 jours d'avant) × 50 %, entre 0 et 400 kcal.
+ * Il ne descend jamais sous 0 (le matin, la journée vient de commencer) ; à la place, la base baisse de la moyenne des bonus passés,
+ * pour que la semaine reste au maintien. Il faut au moins 5 jours de données, sinon `undefined` (objectif fixe).
+ */
+export function spendBonus(days: SpendDay[], date: string, kg: number): SpendBonus | undefined {
+  const day = days.find((d) => d.date === date)
+  const prev = days.filter((d) => d.date < date && d.date >= addDays(date, -SPEND_DAYS))
+  for (const source of ['montre', 'pas'] as const) {
+    const past = prev.map((d) => measure(d, source, kg)).filter((v): v is number => v !== undefined)
+    if (past.length < SPEND_MIN_DAYS) continue
+    const usual = past.reduce((a, b) => a + b, 0) / past.length
+    const raw = (v: number) => Math.min(SPEND_CAP, Math.max(0, (v - usual) * SPEND_SHARE))
+    const today = (day && measure(day, source, kg)) ?? 0
+    return { bonus: round10(raw(today)), reduction: round10(past.reduce((a, v) => a + raw(v), 0) / past.length), source, today: Math.round(today), usual: Math.round(usual) }
+  }
+  return undefined
 }
 
 /** Calories du jour : jour d'entraînement ou de repos si les calories varient. */

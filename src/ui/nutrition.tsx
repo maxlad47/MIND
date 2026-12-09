@@ -50,7 +50,7 @@ function Bar({ label, value, target, color }: { label: string; value: number; ta
   )
 }
 
-export function MacroSummary({ eaten, target, trainingDay }: { eaten: Macros; target?: Macros; trainingDay?: boolean }) {
+export function MacroSummary({ eaten, target, trainingDay, label, note }: { eaten: Macros; target?: Macros; trainingDay?: boolean; label?: string; note?: string }) {
   const left = target ? Math.round(target.kcal - eaten.kcal) : undefined
   const pct = target ? Math.min(1, eaten.kcal / target.kcal) : 0
   const R = 34, C = 2 * Math.PI * R
@@ -65,9 +65,10 @@ export function MacroSummary({ eaten, target, trainingDay }: { eaten: Macros; ta
         </svg>
         <div className="flex-1 min-w-0">
           {target ? (<>
-            <div className="text-[13px] text-muted font-semibold">{trainingDay === undefined ? 'Objectif' : trainingDay ? 'Jour d\'entraînement' : 'Jour de repos'} · {fmtKcal(target.kcal)}</div>
+            <div className="text-[13px] text-muted font-semibold">{label ?? (trainingDay === undefined ? 'Objectif' : trainingDay ? 'Jour d\'entraînement' : 'Jour de repos')} · {fmtKcal(target.kcal)}</div>
             <div className="text-[24px] font-extrabold tracking-tight num leading-tight">{left! >= 0 ? `${left!.toLocaleString('fr-FR')} kcal` : `+${(-left!).toLocaleString('fr-FR')} kcal`}</div>
             <div className="text-[12.5px] text-muted">{left! >= 0 ? 'restantes' : 'au-dessus de l\'objectif'}</div>
+            {note && <div className="text-[12px] font-semibold mt-0.5" style={{ color: DIET }}>{note}</div>}
           </>) : <div className="text-[14px] text-muted">Règle tes objectifs pour voir ce qu'il te reste.</div>}
         </div>
       </div>
@@ -370,7 +371,7 @@ export function NutritionCard({ clientId }: { clientId: string }) {
       <div className="flex items-center justify-between mb-2"><div className="t-over text-muted">Diète{t.suggestion ? ' · 1 proposition' : ''}</div><Icon name="chevron" size={16} color="var(--faint)" /></div>
       <div className="flex items-end justify-between gap-3">
         <div className="min-w-0"><div className="text-[24px] font-extrabold tracking-tight num leading-tight">{Math.round(eaten.kcal).toLocaleString('fr-FR')}<span className="text-[15px] text-muted font-semibold"> / {target ? target.kcal.toLocaleString('fr-FR') : '—'} kcal</span></div>
-          <div className="text-[12.5px] text-muted">{target ? (t.trainingDay && t.plan?.train !== undefined ? 'jour d\'entraînement' : t.plan?.rest !== undefined ? 'jour de repos' : 'aujourd\'hui') : 'règle tes objectifs'}</div></div>
+          <div className="text-[12.5px] text-muted">{target ? (t.spend ? (t.spend.bonus > 0 ? `selon ta dépense · +${t.spend.bonus} kcal` : 'selon ta dépense') : t.trainingDay && t.plan?.train !== undefined ? 'jour d\'entraînement' : t.plan?.rest !== undefined ? 'jour de repos' : 'aujourd\'hui') : 'règle tes objectifs'}</div></div>
         <span onClick={(e) => e.stopPropagation()}><Button small variant="tinted" color={DIET} onClick={() => nav('/diete?ajout=1')}><Icon name="plus" size={16} /> Ajouter</Button></span>
       </div>
       {target && <div className="grid grid-cols-3 gap-3 mt-3">

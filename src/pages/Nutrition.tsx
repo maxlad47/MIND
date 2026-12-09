@@ -3,13 +3,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import {
-  EQUATIONS, GOALS, MEALS, NAP_LEVELS, defaultRate, macrosFor, proposedMacros, recipeFood, scale, totalOf,
+  EQUATIONS, GOALS, MEALS, NAP_LEVELS, SPEND_CAP, defaultRate, macrosFor, proposedMacros, recipeFood, scale, spendMode, totalOf,
   type FoodEntry, type Goal, type Meal, type Recipe,
 } from '@/engine/nutrition'
 import { addDays, prettyDate, todayISO, uid } from '@/engine/utils'
-import { targetFor } from '@/lib/nutrition'
+import { hasWatchData, targetFor } from '@/lib/nutrition'
 import {
-  addFoodEntries, copyMeal, currentUser, questionnaireOf, deleteRecipe, nutritionDayOf, removeFoodEntry, saveCustomFood, saveRecipe, setNutritionSettings, updateFoodEntry, useDB,
+  addFoodEntries, copyMeal, currentUser, linkOf, questionnaireOf, deleteRecipe, nutritionDayOf, removeFoodEntry, saveCustomFood, saveRecipe, setNutritionSettings, updateFoodEntry, useDB,
 } from '@/lib/store'
 import { Button, Card, Chip, Icon, Page, Segmented, Sheet, Toggle, toast } from '@/ui/kit'
 import { CookBadge, DIET, DishBadge, DishSheet, FoodPicker, MACRO_COLORS, MacroSummary, QuantitySheet, SuggestionCard, fmtKcal, type PickedFood } from '@/ui/nutrition'
@@ -66,7 +66,9 @@ function Journal({ clientId, canEdit, autoAdd }: { clientId: string; canEdit: bo
       {!t.target && t.missing.length > 0 && (
         <Card className="p-4 mb-3"><div className="font-semibold">Il manque {t.missing.join(', ')}</div><div className="text-[13.5px] text-muted">Complète-les dans l'onglet Objectifs pour que MIND calcule tes besoins.</div></Card>
       )}
-      <MacroSummary eaten={eaten} target={t.target} trainingDay={t.plan?.train !== undefined ? t.trainingDay : undefined} />
+      <MacroSummary eaten={eaten} target={t.target} trainingDay={t.plan?.train !== undefined ? t.trainingDay : undefined}
+        label={t.spend ? 'Selon ta dépense' : undefined}
+        note={t.spend ? (t.spend.bonus > 0 ? `+${t.spend.bonus} kcal : journée plus active que d'habitude` : date === today ? 'Monte au fil de la journée si tu bouges plus que d\'habitude.' : undefined) : undefined} />
 
       {MEALS.map((m) => {
         const list = entries.filter((e) => e.meal === m.id)
@@ -143,6 +145,16 @@ function NumField({ label, value, placeholder, onCommit, suffix, disabled }: { l
   )
 }
 
+/** Phase de test : Garmin ne publie pas les noms de ses champs. Si la dépense de la montre n'est pas lue, on montre ce que Garmin a répondu (noms des champs, jamais les valeurs). */
+function SpendProbe({ probe, estimated }: { probe?: string; estimated: boolean }) {
+  return (
+    <details className="mt-2 text-[12px] text-muted">
+      <summary className="cursor-pointer">{estimated ? 'Dépense estimée avec tes pas et tes sports (calories de la montre pas encore lues)' : 'Détails techniques'}</summary>
+      <div className="mt-1 break-words">{probe ?? 'Pas encore de synchronisation Garmin depuis la mise à jour.'}</div>
+    </details>
+  )
+}
+
 function Goals({ clientId, canEdit }: { clientId: string; canEdit: boolean }) {
   const db = useDB()
   const today = todayISO()
@@ -210,7 +222,15 @@ function Goals({ clientId, canEdit }: { clientId: string; canEdit: boolean }) {
       {/* calories */}
       {p && <Card className="p-4">
         <div className="flex items-center justify-between"><div className="font-bold">Calories</div><div className="text-[13px] text-muted">Proposé : <span className="font-bold num" style={{ color: DIET }}>{fmtKcal(p.proposed)}</span></div></div>
-        <div className="flex items-center gap-3 mt-3"><div className="flex-1"><div className="font-semibold text-[15px]">Varier selon les jours</div><div className="text-[12.5px] text-muted">Plus les jours de séance ou de sortie, moins les jours de repos (même total sur la semaine).</div></div>
+        {s.goal === 'maintien' && (s.adaptive || hasWatchData(db, clientId, today)) && <>
+          <div className="flex items-center gap-3 mt-3"><div className="flex-1"><div className="font-semibold text-[15px]">Selon ma dépense</div><div className="text-[12.5px] text-muted">Ton objectif monte au fil de la journée quand tu bouges plus que d'habitude (padel, marche…), jusqu'à +{SPEND_CAP} kcal. Les données viennent de ta montre.</div></div>
+            <Toggle checked={!!s.adaptive} onChange={() => set(s.adaptive ? { adaptive: false } : { adaptive: true, cycling: false })} label="Calories selon ma dépense" /></div>
+          {s.adaptive && (t.spend
+            ? <p className="text-[12.5px] text-muted mt-2">Aujourd'hui : base {fmtKcal(p.base - t.spend.reduction)}{t.spend.bonus > 0 ? `, +${t.spend.bonus} kcal de bonus` : ', pas de bonus pour l\'instant'}. La base est un peu sous ton maintien pour équilibrer les jours actifs : sur la semaine, tu restes au maintien.</p>
+            : <p className="text-[12.5px] mt-2" style={{ color: '#FF9F0A' }}>Il faut au moins 5 jours de données de ta montre : en attendant, l'objectif reste fixe.</p>)}
+          {s.adaptive && t.spend?.source !== 'montre' && <SpendProbe probe={linkOf(db, clientId)?.kcalProbe} estimated={t.spend?.source === 'pas'} />}
+        </>}
+        {!spendMode(s) && <><div className="flex items-center gap-3 mt-3"><div className="flex-1"><div className="font-semibold text-[15px]">Varier selon les jours</div><div className="text-[12.5px] text-muted">Plus les jours de séance ou de sortie, moins les jours de repos (même total sur la semaine).</div></div>
           <Toggle checked={s.cycling} onChange={() => set({ cycling: !s.cycling })} label="Varier les calories selon les jours" /></div>
         {s.cycling
           ? <div className="grid grid-cols-2 gap-2 mt-3">
@@ -219,7 +239,8 @@ function Goals({ clientId, canEdit }: { clientId: string; canEdit: boolean }) {
             </div>
           : <div className="mt-3"><NumField label="Mes calories (vide = la proposition)" suffix="kcal" disabled={!canEdit} value={s.custom?.kcal} placeholder={p.proposed} onCommit={(v) => setCustom('kcal', v)} /></div>}
         {s.cycling && p.proposedTrain !== undefined && <p className="text-[12.5px] text-muted mt-2">Proposé : {fmtKcal(p.proposedTrain)} les jours d'entraînement, {fmtKcal(p.proposedRest!)} les jours de repos. Laisse vide pour suivre la proposition.</p>}
-        {s.cycling && t.activity?.trainingDays === 0 && <p className="text-[12.5px] mt-2" style={{ color: '#FF9F0A' }}>Aucune séance prévue cette semaine : les calories restent les mêmes tous les jours.</p>}
+        {s.cycling && t.activity?.trainingDays === 0 && <p className="text-[12.5px] mt-2" style={{ color: '#FF9F0A' }}>Aucune séance prévue cette semaine : les calories restent les mêmes tous les jours.</p>}</>}
+        {spendMode(s) && <div className="mt-3"><NumField label="Ma base (vide = la proposition)" suffix="kcal" disabled={!canEdit} value={s.custom?.kcal} placeholder={p.proposed} onCommit={(v) => setCustom('kcal', v)} /></div>}
         {p.customKcal && canEdit && <button className="text-[14px] font-semibold mt-2" style={{ color: DIET }} onClick={() => set({ custom: { ...s.custom, kcal: undefined, trainKcal: undefined, restKcal: undefined } })}>Revenir à la proposition de MIND</button>}
       </Card>}
 
@@ -235,7 +256,7 @@ function Goals({ clientId, canEdit }: { clientId: string; canEdit: boolean }) {
           {([['Prot.', macros.p, MACRO_COLORS.p], ['Gluc.', macros.c, MACRO_COLORS.c], ['Lip.', macros.f, MACRO_COLORS.f], ['Fibres', macros.fib, MACRO_COLORS.fib]] as const).map(([l, v, c]) => (
             <div key={l} className="bg-surface2 rounded-[12px] py-2"><div className="text-[17px] font-extrabold num" style={{ color: c }}>{v} g</div><div className="text-[11px] text-muted font-semibold">{l}</div></div>))}
         </div>
-        <p className="text-[12px] text-muted mt-2">Pour {fmtKcal(p!.base)} (moyenne). Les jours d'entraînement, seuls les glucides changent.</p>
+        <p className="text-[12px] text-muted mt-2">Pour {fmtKcal(p!.base)}{spendMode(s) ? '. Quand ton objectif monte avec ta dépense, seuls les glucides changent.' : ' (moyenne). Les jours d\'entraînement, seuls les glucides changent.'}</p>
         {p!.customMacros && canEdit && <button className="text-[14px] font-semibold mt-2" style={{ color: DIET }} onClick={() => set({ custom: { ...s.custom, proteinG: undefined, fatG: undefined } })}>Revenir aux macros proposées</button>}
       </Card>}
     </div>
