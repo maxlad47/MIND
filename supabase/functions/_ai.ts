@@ -1,14 +1,15 @@
-// Branchement Supabase commun aux deux fonctions IA : garde (compte connecté, taille, quotas), puis appel à Claude.
+// Branchement Supabase commun aux deux fonctions IA : garde (comptes autorisés, compte connecté, taille, quotas), puis appel à Claude.
 // Les quotas vivent dans la table `ai_calls` (supabase/ia.sql) : si elle manque, la fonction refuse (jamais d'appel non compté).
 import { createClient } from '@supabase/supabase-js'
 import { handleAI, type AIRoute } from '../../shared/ai-core.ts'
-import { guardAI, type AIGuardDeps } from '../../shared/ai-guard.ts'
+import { guardAI, parseAllowedUsers, type AIGuardDeps } from '../../shared/ai-guard.ts'
 import { cors } from './_cors.ts'
 import { bearer, env } from './_garmin.ts'
 
 function makeDeps(): AIGuardDeps {
   const db = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'), { auth: { persistSession: false } })
   return {
+    allowedUsers: parseAllowedUsers(Deno.env.get('AI_ALLOWED_USERS')), // absent → personne
     async userFromJwt(jwt) { const { data } = await db.auth.getUser(jwt); return data.user ? { id: data.user.id } : null },
     async countCalls(userId, since) {
       let q = db.from('ai_calls').select('id', { count: 'exact', head: true }).gte('at', since)

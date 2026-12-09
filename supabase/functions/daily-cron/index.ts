@@ -5,7 +5,7 @@
 import { createClient } from '@supabase/supabase-js'
 import webpush from 'web-push'
 import { handleAI } from '../../../shared/ai-core.ts'
-import { sameSecret } from '../../../shared/ai-guard.ts'
+import { aiAllowed, parseAllowedUsers, sameSecret } from '../../../shared/ai-guard.ts'
 
 const url = Deno.env.get('SUPABASE_URL')!
 const service = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
@@ -39,9 +39,13 @@ Deno.serve(async (req) => {
   }
 
   if (task === 'weekly') {
+    // Même verrou que les fonctions IA : sans AI_ALLOWED_USERS, aucune analyse IA n'est lancée pour personne.
+    const allowed = parseAllowedUsers(Deno.env.get('AI_ALLOWED_USERS'))
+    if (allowed.length === 0) return Response.json({ analysed: 0, ai: 'disabled' })
     const { data: programs } = await db.from('programs').select('id, client_id').eq('status', 'actif')
     let done = 0
     for (const p of programs ?? []) {
+      if (!aiAllowed(allowed, p.client_id)) continue
       const { data: weeks } = await db.from('program_weeks').select('id, n, phase').eq('program_id', p.id).lte('start_date', today).order('n', { ascending: false }).limit(1)
       const w = weeks?.[0]
       if (!w) continue

@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { AI_GLOBAL_DAY, AI_MAX_BODY, AI_PER_USER_DAY, guardAI, sameSecret, type AIGuardDeps } from './ai-guard'
+import { AI_GLOBAL_DAY, AI_MAX_BODY, AI_PER_USER_DAY, aiAllowed, guardAI, parseAllowedUsers, sameSecret, type AIGuardDeps } from './ai-guard'
 
 const JWT = 'aaa.bbb.ccc'
 const NOW = Date.parse('2026-12-06T12:00:00Z')
 
-function deps(calls: { userId: string; at: number }[] = []): AIGuardDeps & { calls: typeof calls } {
+function deps(calls: { userId: string; at: number }[] = [], allowedUsers: string[] = ['u1']): AIGuardDeps & { calls: typeof calls } {
   return {
+    allowedUsers,
     calls,
     async userFromJwt(jwt) { return jwt === JWT ? { id: 'u1' } : null },
     async countCalls(userId, since) { return calls.filter((c) => (!userId || c.userId === userId) && c.at >= Date.parse(since)).length },
@@ -15,6 +16,28 @@ function deps(calls: { userId: string; at: number }[] = []): AIGuardDeps & { cal
 }
 
 describe('garde des fonctions IA', () => {
+  it('fermée par défaut : sans liste de comptes autorisés, personne (même connecté) et aucun appel noté', async () => {
+    const d = deps([], [])
+    expect(await guardAI(d, JWT, '{}')).toMatchObject({ ok: false, status: 403, error: 'ai_disabled' })
+    expect(await guardAI(d, undefined, '{}')).toMatchObject({ ok: false, status: 403 })
+    expect(d.calls).toHaveLength(0)
+  })
+
+  it('compte connecté mais absent de la liste : refusé', async () => {
+    const d = deps([], ['quelqu-un-d-autre'])
+    expect(await guardAI(d, JWT, '{}')).toMatchObject({ ok: false, status: 403, error: 'ai_disabled' })
+    expect(d.calls).toHaveLength(0)
+  })
+
+  it('lecture du secret AI_ALLOWED_USERS', () => {
+    expect(parseAllowedUsers(undefined)).toEqual([])
+    expect(parseAllowedUsers('  ,  ')).toEqual([])
+    expect(parseAllowedUsers(' a , b ')).toEqual(['a', 'b'])
+    expect(aiAllowed([], 'a')).toBe(false)
+    expect(aiAllowed(['a'], 'a')).toBe(true)
+    expect(aiAllowed(['a'], 'b')).toBe(false)
+  })
+
   it('refuse sans session : ni rien, ni la clé publique du site, ni un jeton inconnu', async () => {
     const d = deps()
     expect(await guardAI(d, undefined, '{}')).toMatchObject({ ok: false, status: 401 })
