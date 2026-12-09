@@ -149,7 +149,7 @@ function NumField({ label, value, placeholder, onCommit, suffix, disabled }: { l
 function SpendProbe({ probe, estimated }: { probe?: string; estimated: boolean }) {
   return (
     <details className="mt-2 text-[12px] text-muted">
-      <summary className="cursor-pointer">{estimated ? 'Dépense estimée avec tes pas et tes sports (calories de la montre pas encore lues)' : 'Détails techniques'}</summary>
+      <summary className="cursor-pointer">{estimated ? 'Calories de la montre non reçues : estimation avec tes pas et tes activités' : 'Détails techniques'}</summary>
       <div className="mt-1 break-words">{probe ?? 'Pas encore de synchronisation Garmin depuis la mise à jour.'}</div>
     </details>
   )
@@ -223,10 +223,10 @@ function Goals({ clientId, canEdit }: { clientId: string; canEdit: boolean }) {
       {p && <Card className="p-4">
         <div className="flex items-center justify-between"><div className="font-bold">Calories</div><div className="text-[13px] text-muted">Proposé : <span className="font-bold num" style={{ color: DIET }}>{fmtKcal(p.proposed)}</span></div></div>
         {s.goal === 'maintien' && (s.adaptive || hasWatchData(db, clientId, today)) && <>
-          <div className="flex items-center gap-3 mt-3"><div className="flex-1"><div className="font-semibold text-[15px]">Selon ma dépense</div><div className="text-[12.5px] text-muted">Ton objectif monte au fil de la journée quand tu bouges plus que d'habitude (padel, marche…), jusqu'à +{SPEND_CAP} kcal. Les données viennent de ta montre.</div></div>
+          <div className="flex items-center gap-3 mt-3"><div className="flex-1"><div className="font-semibold text-[15px]">Selon ma dépense</div><div className="text-[12.5px] text-muted">Ton objectif augmente pendant la journée si tu es plus actif que d'habitude, jusqu'à +{SPEND_CAP} kcal. Calculé avec les données de ta montre.</div></div>
             <Toggle checked={!!s.adaptive} onChange={() => set(s.adaptive ? { adaptive: false } : { adaptive: true, cycling: false })} label="Calories selon ma dépense" /></div>
           {s.adaptive && (t.spend
-            ? <p className="text-[12.5px] text-muted mt-2">Aujourd'hui : base {fmtKcal(p.base - t.spend.reduction)}{t.spend.bonus > 0 ? `, +${t.spend.bonus} kcal de bonus` : ', pas de bonus pour l\'instant'}. La base est un peu sous ton maintien pour équilibrer les jours actifs : sur la semaine, tu restes au maintien.</p>
+            ? <p className="text-[12.5px] text-muted mt-2">Aujourd'hui : {fmtKcal(p.base - t.spend.reduction)} de base{t.spend.bonus > 0 ? ` + ${t.spend.bonus} kcal d'activité` : ', pas de bonus pour l\'instant'}. Ta base est légèrement sous ton maintien pour compenser les jours actifs : sur la semaine, tu restes au maintien.</p>
             : <p className="text-[12.5px] mt-2" style={{ color: '#FF9F0A' }}>Il faut au moins 5 jours de données de ta montre : en attendant, l'objectif reste fixe.</p>)}
           {s.adaptive && t.spend?.source !== 'montre' && <SpendProbe probe={linkOf(db, clientId)?.kcalProbe} estimated={t.spend?.source === 'pas'} />}
         </>}
