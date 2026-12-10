@@ -1,34 +1,20 @@
 // Accord RGPD, demandé une fois à chaque compte client avant d'utiliser MIND (et de nouveau si CONSENT_VERSION augmente).
 // Poids, blessures, sommeil, fréquence cardiaque sont des données de santé : leur traitement exige un accord explicite (art. 9 RGPD).
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { deleteMyAccountLocal, giveConsent, type Profile } from '@/lib/store'
-import { deleteMyAccountRemote, fetchControllerName } from '@/lib/remote'
+import { deleteMyAccountRemote } from '@/lib/remote'
 import { signOut } from '@/lib/auth'
 import { REMOTE } from '@/lib/supabase'
 import { Button, Icon, Sheet, toast } from '@/ui/kit'
 
 export const legalUrl = (page: 'confidentialite' | 'conditions') => `${import.meta.env.BASE_URL}${page}.html`
 
-// Le nom légal du responsable vient du serveur (supabase/responsable.sql), seulement pour un compte connecté :
-// il n'apparaît ni dans le code (dépôt public) ni sur les pages publiques.
-let controllerCache: string | null = null
-export function useControllerName(): string | null {
-  const [name, setName] = useState(controllerCache)
-  useEffect(() => {
-    if (!REMOTE || controllerCache) return
-    let live = true
-    void fetchControllerName().then((n) => { if (n) controllerCache = n; if (live) setName(n) })
-    return () => { live = false }
-  }, [])
-  return name
-}
-export const controllerLabel = (name: string | null) => `${name ?? 'Max'}, développeur de MIND, à titre personnel (pas de société)`
+export const CONTROLLER = 'Max, développeur de MIND, à titre personnel (pas de société)'
 
 export default function Consent({ me }: { me: Profile }) {
   const [ok, setOk] = useState(false)
   const [refusing, setRefusing] = useState(false)
   const [busy, setBusy] = useState(false)
-  const controller = useControllerName()
 
   const onDelete = async () => {
     setBusy(true)
@@ -49,7 +35,7 @@ export default function Consent({ me }: { me: Profile }) {
           <li className="bg-surface rounded-2xl p-3.5"><b>Ce que MIND garde :</b> ton profil et ton formulaire (âge, poids, taille, blessures), tes séances, et si tu les actives ton poids, ta diète et les données de ta montre (sorties, fréquence cardiaque, pas, sommeil). Certaines sont des <b>données de santé</b>.</li>
           <li className="bg-surface rounded-2xl p-3.5"><b>Pourquoi :</b> construire et suivre ton programme, et te montrer ta progression. Jamais de publicité, jamais de vente.</li>
           <li className="bg-surface rounded-2xl p-3.5"><b>Qui les voit :</b> toi, et l'administrateur de MIND (son développeur) pour faire marcher l'app et t'aider. Personne d'autre.</li>
-          <li className="bg-surface rounded-2xl p-3.5"><b>Responsable de tes données :</b> {controllerLabel(controller)}.</li>
+          <li className="bg-surface rounded-2xl p-3.5"><b>Responsable de tes données :</b> {CONTROLLER}.</li>
           <li className="bg-surface rounded-2xl p-3.5"><b>Où :</b> chez Supabase, en Irlande (Union européenne). Seule exception, temporaire : la liaison Garmin par clé personnelle passe par un serveur aux États-Unis. Les données de montre ne vont jamais à une IA.</li>
           <li className="bg-surface rounded-2xl p-3.5"><b>Tes droits :</b> exporter ou supprimer tout, à tout moment, dans Profil → Mes données. Supprimer ton compte retire ton accord.</li>
         </ul>
