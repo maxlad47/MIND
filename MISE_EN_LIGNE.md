@@ -106,13 +106,9 @@ Garmin **envoie** ensuite à MIND, après chaque synchro de la montre avec Garmi
 npx supabase secrets set --env-file .env.garmin.local
 ```
 
-### Avant tout : Garmin accepte-t-il nos serveurs d'Europe ?
-```bash
-npx supabase functions deploy garmin-probe --no-verify-jwt --import-map supabase/functions/deno.json
-```
-Claude appelle ensuite `garmin-probe` région par région (`?forceFunctionRegion=eu-west-1`, `eu-west-3`, `us-east-1`…). Attendu : des
-codes 400/401 (une fausse demande refusée normalement). Un 500, un 403 ou une page HTML depuis l'Europe = Garmin bloque ces serveurs : ne pas
-brancher Starter. Après le test : `npx supabase functions delete garmin-probe`.
+### Garmin accepte nos serveurs d'Europe (vérifié le 10/12/2026)
+Test fait avec une fonction temporaire (`garmin-probe`, supprimée ensuite) : depuis eu-west-1, eu-west-3, eu-central-1 et eu-west-2,
+l'API officielle répond normalement (400 « code invalide » à un faux code, ce qui prouve aussi que les clés d'app sont bonnes), comme depuis us-east-1.
 
 ### Mise en service
 1. SQL Editor : coller le **BLOC 3** de `supabase/garmin.sql` → **Run**.
