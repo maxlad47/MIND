@@ -33,7 +33,7 @@ export default function Consent({ me }: { me: Profile }) {
           <li className="bg-surface rounded-2xl p-3.5"><b>Ce que MIND garde :</b> ton profil et ton formulaire (âge, poids, taille, blessures), tes séances, et si tu les actives ton poids, ta diète et les données de ta montre (sorties, fréquence cardiaque, pas, sommeil). Certaines sont des <b>données de santé</b>.</li>
           <li className="bg-surface rounded-2xl p-3.5"><b>Pourquoi :</b> construire et suivre ton programme, et te montrer ta progression. Jamais de publicité, jamais de vente.</li>
           <li className="bg-surface rounded-2xl p-3.5"><b>Qui les voit :</b> toi, et l'administrateur de MIND (son développeur) pour faire marcher l'app et t'aider. Personne d'autre.</li>
-          <li className="bg-surface rounded-2xl p-3.5"><b>Où :</b> chez Supabase, en Irlande (Union européenne). Les échanges avec Garmin ou Google passent par des serveurs aux États-Unis. Les données de montre ne vont jamais à une IA.</li>
+          <li className="bg-surface rounded-2xl p-3.5"><b>Où :</b> chez Supabase, en Irlande (Union européenne). Seule exception, temporaire : la liaison Garmin par clé personnelle passe par un serveur aux États-Unis. Les données de montre ne vont jamais à une IA.</li>
           <li className="bg-surface rounded-2xl p-3.5"><b>Tes droits :</b> exporter ou supprimer tout, à tout moment, dans Profil → Mes données. Supprimer ton compte retire ton accord.</li>
         </ul>
 

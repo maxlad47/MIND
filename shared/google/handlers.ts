@@ -302,15 +302,25 @@ function sameSecret(a: string, b: string): boolean {
 /**
  * Réception d'une notification Google. Le contrôle d'origine est le secret configuré sur l'abonné (`endpointAuthorization`).
  * Vérification de l'adresse : Google envoie `{type:'verification'}` avec le secret (→ 200) puis sans (→ 401).
- * Renvoie les comptes MIND à synchroniser ; la synchro se fait APRÈS la réponse (Google veut une réponse rapide).
+ * La synchro se fait APRÈS la réponse (Google veut une réponse rapide), en Europe.
  */
 export interface WebhookTarget { userId: string; /** Sortie ou nuit : synchro immédiate, même juste après une autre. */ urgent: boolean }
 
-export async function handleWebhook(deps: Pick<GoogleDeps, 'userByHealthId'>, webhookSecret: string, req: { authorization?: string; body: unknown }): Promise<{ status: number; targets: WebhookTarget[] }> {
-  if (!sameSecret(req.authorization ?? '', webhookSecret)) return { status: 401, targets: [] }
-  if (!Array.isArray(req.body)) return { status: 200, targets: [] } // vérification de l'adresse (ou corps inattendu) : accusé de réception
+/**
+ * Premier temps, sans rien lire en base : contrôle du secret et accusé de réception. Google peut appeler MIND depuis les États-Unis ;
+ * la fonction qui reçoit l'appel tourne alors là-bas. Elle ne fait donc que ce contrôle et passe la liste brute (identifiants Google,
+ * types de données, aucune donnée de santé) à `google-health-sync` forcée en Europe, qui fait tout le reste (voir `targetsFromNotifications`).
+ */
+export function webhookAck(webhookSecret: string, req: { authorization?: string; body: unknown }): { status: number; notifications: unknown[] | null } {
+  if (!sameSecret(req.authorization ?? '', webhookSecret)) return { status: 401, notifications: null }
+  if (!Array.isArray(req.body)) return { status: 200, notifications: null } // vérification de l'adresse (ou corps inattendu) : accusé de réception
+  return { status: 204, notifications: req.body }
+}
+
+/** Second temps, en Europe : comptes MIND à synchroniser d'après les notifications reçues. */
+export async function targetsFromNotifications(deps: Pick<GoogleDeps, 'userByHealthId'>, items: unknown[]): Promise<WebhookTarget[]> {
   const byId = new Map<string, boolean>()
-  for (const item of req.body as { data?: { healthUserId?: unknown; dataType?: unknown } }[]) {
+  for (const item of items as { data?: { healthUserId?: unknown; dataType?: unknown } }[]) {
     const id = item?.data?.healthUserId
     const type = String(item?.data?.dataType ?? '')
     if (typeof id !== 'string' || !id || !['steps', 'sleep', 'exercise'].includes(type)) continue
@@ -318,7 +328,13 @@ export async function handleWebhook(deps: Pick<GoogleDeps, 'userByHealthId'>, we
   }
   const targets: WebhookTarget[] = []
   for (const [id, urgent] of byId) { const u = await deps.userByHealthId(id); if (u) targets.push({ userId: u, urgent }) }
-  return { status: 204, targets }
+  return targets
+}
+
+/** Les deux temps d'un coup (tests). */
+export async function handleWebhook(deps: Pick<GoogleDeps, 'userByHealthId'>, webhookSecret: string, req: { authorization?: string; body: unknown }): Promise<{ status: number; targets: WebhookTarget[] }> {
+  const ack = webhookAck(webhookSecret, req)
+  return { status: ack.status, targets: ack.notifications ? await targetsFromNotifications(deps, ack.notifications) : [] }
 }
 
 /** Synchro déclenchée par une notification. Pas seuls : au plus une par minute (ils arrivent par rafales). Sortie ou nuit : tout de suite. */

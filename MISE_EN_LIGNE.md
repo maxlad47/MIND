@@ -88,7 +88,7 @@ Cette commande lance l'app **en local** mais branchée sur le **vrai Supabase** 
 ### À savoir
 - Les données de montre (courses, FC, pas, sommeil) **ne sont jamais envoyées à l'IA** (un seul filtre, testé). L'analyse par règles reste active.
 - Les noms de champs des réponses Garmin pour les activités, les pas et le sommeil ne sont pas publiés : le détail des courses vient du fichier .FIT (fiable), pas du JSON. Si les pas ou le sommeil n'apparaissent pas, la liaison et les courses fonctionnent quand même (message « Pas et sommeil momentanément indisponibles »). Voir `TODO(garmin)` dans `shared/garmin/personal.ts`.
-- **Accès officiel « Starter »** (liaison en un clic) : écrit et testé avec des réponses simulées, mais **non déployé et masqué** (`VITE_GARMIN_ENABLED` absent). À activer seulement quand Garmin répond, après relecture des `TODO(garmin)` de `shared/garmin/starter.ts`.
+- **Accès officiel « Starter »** (liaison en un clic) : écrit et testé avec des réponses simulées, mais **non déployé et masqué** (`VITE_GARMIN_ENABLED` absent). À activer seulement quand Garmin répond, après relecture des `TODO(garmin)` de `shared/garmin/starter.ts`. Adresse de notification à donner à Garmin : `https://awlpnsqphnmtzhbkadiy.supabase.co/functions/v1/garmin-push?token=<GARMIN_PUSH_SECRET>&forceFunctionRegion=eu-west-1` (la fin garde le traitement en Irlande). Une fois tout le monde passé sur Starter : supprimer les clés personnelles, les fonctions `garmin-personal-*` et la tâche `mind-garmin-sync`, et retirer le paragraphe « Transfert vers les États-Unis » de `public/confidentialite.html`.
 
 ## Google Health (Fitbit, Pixel Watch) : liaison en un clic
 
@@ -123,6 +123,7 @@ Même fonctionnement que Garmin : le client la lie une fois dans **Profil → Mo
 3. **Déployer les fonctions** (les deux dernières sans contrôle de session : c'est Google qui les appelle, elles sont protégées autrement) :
    `npx supabase functions deploy google-health-link google-health-sync --import-map supabase/functions/deno.json`
    `npx supabase functions deploy google-health-callback google-health-webhook --no-verify-jwt --import-map supabase/functions/deno.json`
+   (`google-health-webhook` ne fait que contrôler le secret et relayer vers `google-health-sync` forcée en Irlande : aucune donnée de santé n'est traitée hors d'Europe, même si Google appelle depuis les États-Unis.)
    (avec le CLI Supabase 3.x, `--import-map` est obligatoire, sinon : « Relative import path "@supabase/supabase-js" not prefixed… »)
 4. **Synchro de secours** : SQL Editor → **BLOC 2** de `supabase/google-health.sql` (mêmes remplacements que pour Garmin) → **Run**.
 

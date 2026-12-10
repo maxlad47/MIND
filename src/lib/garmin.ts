@@ -24,11 +24,14 @@ export const expiryFrom = (days: number, today = todayISO()): string => addDays(
 export interface CallResult { ok: boolean; status: number; message?: string; data: Record<string, unknown> }
 
 /**
- * Région imposée aux fonctions Garmin. Depuis le 4 décembre 2026, Garmin répond « 500 » aux demandes de jeton venues des serveurs
- * Supabase d'Europe (et de l'ouest américain), même avec une clé valide ; depuis us-east-1 tout passe. Testé région par région.
+ * Région où tournent les fonctions serveur. Par défaut : l'Irlande (eu-west-1), où est la base : rien ne passe par les États-Unis.
+ * Seule exception, TEMPORAIRE : les fonctions de la clé personnelle Garmin (`garmin-personal-*`). Depuis le 4 décembre 2026, Garmin
+ * répond « 500 » aux demandes de jeton venues des serveurs Supabase d'Europe (et de l'ouest américain), même avec une clé valide ;
+ * depuis us-east-1 tout passe (testé région par région). À retirer avec les clés personnelles, quand l'accès officiel Starter les remplace.
  */
+export const EU_REGION = 'eu-west-1'
 export const GARMIN_REGION = 'us-east-1'
-const regionOf = (fn: string) => (fn.startsWith('garmin-') ? `?forceFunctionRegion=${GARMIN_REGION}` : '')
+export const regionOf = (fn: string) => `?forceFunctionRegion=${fn.startsWith('garmin-personal-') ? GARMIN_REGION : EU_REGION}`
 
 /** Appel d'une Edge Function avec la session de l'utilisateur. */
 export async function callFunction(fn: string, body: object): Promise<CallResult> {

@@ -1,9 +1,12 @@
 // ÉCRITE ET TESTÉE AVEC DES RÉPONSES SIMULÉES — NON DÉPLOYÉE. Retour d'autorisation OAuth Garmin (Starter) : voir shared/garmin/starter.ts.
 import { createClient } from '@supabase/supabase-js'
 import { env, makeDeps } from '../_garmin.ts'
+import { toEurope } from '../_region.ts'
 import { handleCallback } from '../../../shared/garmin/starter.ts'
 
 Deno.serve(async (req) => {
+  const eu = toEurope(req) // si la fonction a démarré hors d'Irlande : renvoi en Irlande avant tout traitement
+  if (eu) return eu
   const params = Object.fromEntries(new URL(req.url).searchParams)
   const db = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'), { auth: { persistSession: false } })
   const deps = {

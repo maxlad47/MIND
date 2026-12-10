@@ -1,5 +1,6 @@
 // ÉCRITE ET TESTÉE AVEC DES RÉPONSES SIMULÉES — NON DÉPLOYÉE. Réception des activités envoyées par Garmin (Starter, mode push).
-// L'adresse configurée chez Garmin contient un secret : https://<projet>.supabase.co/functions/v1/garmin-push?token=<GARMIN_PUSH_SECRET> (TODO(garmin) : contrôle d'origine à confirmer).
+// L'adresse configurée chez Garmin contient un secret et force l'Irlande (sinon la fonction tournerait près des serveurs Garmin, aux États-Unis) :
+// https://<projet>.supabase.co/functions/v1/garmin-push?token=<GARMIN_PUSH_SECRET>&forceFunctionRegion=eu-west-1 (TODO(garmin) : contrôle d'origine à confirmer).
 import { createClient } from '@supabase/supabase-js'
 import { env, makeDeps } from '../_garmin.ts'
 import { handlePush } from '../../../shared/garmin/starter.ts'

@@ -52,6 +52,8 @@ end $$;
 -- (Google prévient déjà MIND à chaque nouveauté ; ceci rattrape une notification perdue.)
 -- À exécuter APRÈS le déploiement des fonctions, en remplaçant <PROJECT_REF> et <SERVICE_ROLE_KEY> (comme pour Garmin).
 select cron.schedule('mind-google-health-sync', '7,37 * * * *', $$
-  select net.http_post(url := 'https://<PROJECT_REF>.supabase.co/functions/v1/google-health-sync',
+  select net.http_post(url := 'https://<PROJECT_REF>.supabase.co/functions/v1/google-health-sync?forceFunctionRegion=eu-west-1',
     headers := jsonb_build_object('Authorization', 'Bearer <SERVICE_ROLE_KEY>', 'Content-Type', 'application/json'), body := '{}'::jsonb);
 $$);
+-- Tâche déjà créée sans la région : la fixer en Irlande (sans effet si c'est déjà fait) :
+-- select cron.alter_job(jobid, command := replace(command, '/google-health-sync''', '/google-health-sync?forceFunctionRegion=eu-west-1''')) from cron.job where jobname = 'mind-google-health-sync' and command not like '%forceFunctionRegion%';

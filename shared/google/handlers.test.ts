@@ -4,7 +4,7 @@ import { decryptSecret, encryptSecret } from '../garmin/crypto'
 import { stripWatchData } from '../garmin/ai-filter'
 import type { GarminLink, HealthDay, ImportedRun } from '../garmin/types'
 import { API, civilToLocal, parseExercise, parseSleepPoints, parseStepRollup, SCOPES, TOKEN_URL, typeFromExercise, type Fetch, type HttpInit } from './api'
-import { handleCallback, handleLink, handleSync, handleWebhook, signState, syncAll, syncFromWebhook, syncUser, verifyState, type GoogleDeps, type GoogleIntegration, type Notif } from './handlers'
+import { handleCallback, handleLink, handleSync, handleWebhook, webhookAck, signState, syncAll, syncFromWebhook, syncUser, verifyState, type GoogleDeps, type GoogleIntegration, type Notif } from './handlers'
 
 const SECRET = btoa(String.fromCharCode(...new Uint8Array(32).map((_, i) => i + 7)))
 const NOW = Date.parse('2026-12-01T10:00:00Z')
@@ -289,6 +289,12 @@ describe('notifications Google (webhook)', () => {
     expect(await syncFromWebhook(s.deps, out.targets[0])).toMatchObject({ state: 'liee', imported: 1 })
     // des pas seuls juste après : on attend la minute
     expect(await syncFromWebhook(s.deps, { userId: CLIENT, urgent: false })).toBeNull()
+  })
+  it('réception (peut tourner aux États-Unis) : contrôle du secret seulement, rien lu en base, notification passée telle quelle', () => {
+    const body = [{ data: { healthUserId: 'HU-42', dataType: 'exercise' } }]
+    expect(webhookAck(HOOK, { authorization: HOOK, body })).toEqual({ status: 204, notifications: body })
+    expect(webhookAck(HOOK, { authorization: 'Bearer faux', body })).toEqual({ status: 401, notifications: null })
+    expect(webhookAck(HOOK, { authorization: HOOK, body: { type: 'verification' } })).toEqual({ status: 200, notifications: null })
   })
 })
 

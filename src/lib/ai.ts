@@ -22,7 +22,7 @@ async function post<T>(route: 'personalize' | 'weekly', body: unknown, schema: z
       if (!token) return null // pas connecté : le moteur de règles prend le relais
       headers = { ...headers, authorization: `Bearer ${token}`, ...(anon ? { apikey: anon } : {}) }
     }
-    const url = base ? `${base}/functions/v1/ai-${route === 'weekly' ? 'weekly-analysis' : 'personalize'}` : `/api/ai/${route}`
+    const url = base ? `${base}/functions/v1/ai-${route === 'weekly' ? 'weekly-analysis' : 'personalize'}?forceFunctionRegion=eu-west-1` : `/api/ai/${route}`
     const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body) })
     if (!res.ok) return null
     const parsed = schema.safeParse(await res.json())
