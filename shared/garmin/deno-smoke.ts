@@ -49,3 +49,13 @@ Deno.test('liaison + première synchro sous Deno', async () => {
 Deno.test('filtre IA', () => {
   ok(!JSON.stringify(stripWatchData({ a: 1, hrSeries: [1], b: { steps: 3, c: 2 } })).includes('hrSeries'), 'filtre')
 })
+
+Deno.test('retour d\'autorisation hors d\'Europe : renvoi en Irlande, à la bonne adresse publique, sans boucle', async () => {
+  const { toEurope } = await import('../../supabase/functions/_region.ts')
+  const S = 'https://projet.supabase.co'
+  const inner = 'http://projet.supabase.co/google-health-callback?code=c&state=s' // req.url vu de l'intérieur d'une fonction
+  if (toEurope(new Request(inner), 'eu-west-3', S) !== null) throw new Error('Paris ne doit pas être renvoyé')
+  const r = toEurope(new Request(inner), 'us-east-1', S)
+  if (r?.status !== 307 || r.headers.get('location') !== `${S}/functions/v1/google-health-callback?code=c&state=s&forceFunctionRegion=eu-west-1`) throw new Error(`mauvais renvoi : ${r?.headers.get('location')}`)
+  if (toEurope(new Request(inner + '&forceFunctionRegion=eu-west-1'), 'us-east-1', S) !== null) throw new Error('boucle')
+})
