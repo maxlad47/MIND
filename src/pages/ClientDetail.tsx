@@ -7,7 +7,7 @@ import { SPLIT_LABEL } from '@/engine/strength'
 import { MUSCLE_LABEL, ZONES } from '@/engine/types'
 import { addDays, ageFrom, fmtTime, prettyDate, shortDate, todayISO } from '@/engine/utils'
 import { acceptAdaptation, deleteClientLocal, usesWeight, usesNutrition, nutritionDayOf, googleLinkOf, linkOf, programOf, questionnaireOf, refuseAdaptation, setMaxHr, summarizeClient, switchToLibre, useDB } from '@/lib/store'
-import { fmtAgo, GARMIN_PERSONAL, GOOGLE_HEALTH } from '@/lib/garmin'
+import { fmtAgo, GARMIN_PERSONAL, GARMIN_STARTER, GOOGLE_HEALTH, isStarterLink } from '@/lib/garmin'
 import { REMOTE } from '@/lib/supabase'
 import { deleteClientRemote } from '@/lib/remote'
 import { maxHrOf, ReviewLine } from '@/ui/runs'
@@ -171,9 +171,9 @@ export default function ClientDetail() {
             {program?.paces && <Row><span className="flex-1 text-muted">VMA</span><span className="font-semibold">{program.paces.vma.toFixed(1).replace('.', ',')} km/h</span></Row>}
           </Group>
         )}
-        {(GARMIN_PERSONAL || GOOGLE_HEALTH || mh) && (
+        {(GARMIN_PERSONAL || GARMIN_STARTER || GOOGLE_HEALTH || mh) && (
           <Group header="Montre" footer={`FC max utilisée pour les zones : ${mh.value} bpm${mh.estimated ? ' (estimation)' : ''}.`}>
-            {GARMIN_PERSONAL && <Row><div className="flex-1"><div className="font-semibold">Garmin</div><div className="text-[13px] text-muted">{link?.state === 'liee' ? `Liée · expire le ${link.expiresAt ? link.expiresAt.split('-').reverse().join('/') : '—'} · synchro ${fmtAgo(link.lastSyncAt)}` : link?.state === 'a_renouveler' ? 'Clé à renouveler : la synchro est arrêtée' : 'Pas liée'}</div></div></Row>}
+            {(GARMIN_PERSONAL || GARMIN_STARTER) && <Row><div className="flex-1"><div className="font-semibold">Garmin</div><div className="text-[13px] text-muted">{isStarterLink(link) ? (link?.state === 'liee' ? `Liée (accès officiel) · dernière réception ${fmtAgo(link.lastSyncAt)}` : link?.state === 'a_renouveler' ? 'À relier : la réception est arrêtée' : 'Pas liée') : link?.state === 'liee' ? `Liée · expire le ${link.expiresAt ? link.expiresAt.split('-').reverse().join('/') : '—'} · synchro ${fmtAgo(link.lastSyncAt)}` : link?.state === 'a_renouveler' ? 'Clé à renouveler : la synchro est arrêtée' : 'Pas liée'}</div></div></Row>}
             {GOOGLE_HEALTH && <Row><div className="flex-1"><div className="font-semibold">Google Health</div><div className="text-[13px] text-muted">{gLink?.state === 'liee' ? `Fitbit liée · synchro ${fmtAgo(gLink.lastSyncAt)}` : gLink?.state === 'a_renouveler' ? 'À reconnecter : la synchro est arrêtée' : 'Pas liée'}</div></div></Row>}
             <Row><span className="flex-1 font-semibold">FC max</span>
               <input inputMode="numeric" aria-label="FC max en battements par minute" placeholder={String(mh.value)} value={hr} onChange={(e) => setHr(e.target.value.replace(/\D/g, '').slice(0, 3))}

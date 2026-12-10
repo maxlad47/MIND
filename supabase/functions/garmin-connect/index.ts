@@ -1,13 +1,18 @@
-// ÉCRITE ET TESTÉE AVEC DES RÉPONSES SIMULÉES — NON DÉPLOYÉE (en attente de la réponse de Garmin pour l'accès Starter).
-// Démarre la liaison OAuth : renvoie l'adresse d'autorisation Garmin. Voir shared/garmin/starter.ts (TODO(garmin)).
+// Accès officiel Garmin (Starter). Actions : { action: 'connect', returnPath } → adresse de l'écran Garmin ;
+// { action: 'unlink', clientId? } → prévient Garmin (désinscription), efface jetons et données Garmin (coach : pour un client).
+// Aucun jeton n'est jamais renvoyé au navigateur. Voir shared/garmin/starter.ts.
 import { cors } from '../_cors.ts'
-import { bearer, env, makeDeps } from '../_garmin.ts'
-import { buildAuthorizeUrl } from '../../../shared/garmin/starter.ts'
+import { bearer, makeStarterDeps, starterConfig } from '../_garmin.ts'
+import { handleConnect, type ConnectRequest } from '../../../shared/garmin/starter.ts'
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
-  const user = await makeDeps().userFromJwt(bearer(req) ?? '')
-  if (!user) return Response.json({ error: 'unauthorized' }, { status: 401, headers: cors })
-  const url = await buildAuthorizeUrl({ clientId: env('GARMIN_CLIENT_ID'), clientSecret: env('GARMIN_CLIENT_SECRET'), redirectUri: env('GARMIN_REDIRECT_URI'), stateSecret: env('GARMIN_KEY_SECRET'), pushSecret: env('GARMIN_PUSH_SECRET') }, user.id)
-  return Response.json({ redirectUrl: url }, { headers: cors })
+  if (req.method !== 'POST') return new Response('method not allowed', { status: 405, headers: cors })
+  try {
+    const out = await handleConnect(makeStarterDeps(), starterConfig(), bearer(req), (await req.json()) as ConnectRequest)
+    return Response.json(out.body, { status: out.status, headers: cors })
+  } catch (e) {
+    console.error('garmin-connect', e instanceof Error ? e.message : String(e))
+    return Response.json({ error: 'server', message: 'Une erreur est survenue. Réessaie dans un instant.' }, { status: 500, headers: cors })
+  }
 })

@@ -88,7 +88,53 @@ Cette commande lance l'app **en local** mais branchée sur le **vrai Supabase** 
 ### À savoir
 - Les données de montre (courses, FC, pas, sommeil) **ne sont jamais envoyées à l'IA** (un seul filtre, testé). L'analyse par règles reste active.
 - Les noms de champs des réponses Garmin pour les activités, les pas et le sommeil ne sont pas publiés : le détail des courses vient du fichier .FIT (fiable), pas du JSON. Si les pas ou le sommeil n'apparaissent pas, la liaison et les courses fonctionnent quand même (message « Pas et sommeil momentanément indisponibles »). Voir `TODO(garmin)` dans `shared/garmin/personal.ts`.
-- **Accès officiel « Starter »** (liaison en un clic) : écrit et testé avec des réponses simulées, mais **non déployé et masqué** (`VITE_GARMIN_ENABLED` absent). À activer seulement quand Garmin répond, après relecture des `TODO(garmin)` de `shared/garmin/starter.ts`. Adresse de notification à donner à Garmin : `https://awlpnsqphnmtzhbkadiy.supabase.co/functions/v1/garmin-push?token=<GARMIN_PUSH_SECRET>&forceFunctionRegion=eu-west-1` (la fin garde le traitement en Irlande). Une fois tout le monde passé sur Starter : supprimer les clés personnelles, les fonctions `garmin-personal-*` et la tâche `mind-garmin-sync`, et retirer le paragraphe « Transfert vers les États-Unis » de `public/confidentialite.html`.
+- **Accès officiel « Starter »** : il remplace la clé personnelle, voir la section suivante.
+
+## Garmin officiel (« Starter ») : liaison en un clic, Garmin envoie les données
+
+Le client touche « Lier ma montre Garmin », accepte sur la page Garmin, et c'est tout : plus de clé à créer ni à renouveler.
+Garmin **envoie** ensuite à MIND, après chaque synchro de la montre avec Garmin Connect : le fichier .FIT de chaque activité
+(même détail qu'avant : tours, km par km, FC), les pas et la dépense du jour, les nuits. Tout est reçu et traité en Irlande.
+- **Délier** dans MIND : Garmin est prévenu (désinscription obligatoire), jetons et données Garmin effacés. Pareil quand un compte est supprimé.
+- **Accès retiré depuis Garmin Connect**, ou une permission décochée : Garmin prévient MIND, qui efface **automatiquement** les données Garmin du compte.
+- Une saisie manuelle dans Garmin Connect (pas de fichier) crée quand même la sortie, à partir de son résumé.
+
+### Clés et secrets (ne jamais les coller dans une conversation)
+`.env.garmin.local` (ignoré par Git) contient `GARMIN_KEY_SECRET` (déjà en ligne), `GARMIN_PUSH_SECRET` (généré) et deux lignes à remplir :
+`GARMIN_CLIENT_ID` et `GARMIN_CLIENT_SECRET` (portail Garmin, page de l'app). Puis :
+```bash
+npx supabase secrets set --env-file .env.garmin.local
+```
+
+### Avant tout : Garmin accepte-t-il nos serveurs d'Europe ?
+```bash
+npx supabase functions deploy garmin-probe --no-verify-jwt --import-map supabase/functions/deno.json
+```
+Claude appelle ensuite `garmin-probe` région par région (`?forceFunctionRegion=eu-west-1`, `eu-west-3`, `us-east-1`…). Attendu : des
+codes 400/401 (une fausse demande refusée normalement). Un 500, un 403 ou une page HTML depuis l'Europe = Garmin bloque ces serveurs : ne pas
+brancher Starter. Après le test : `npx supabase functions delete garmin-probe`.
+
+### Mise en service
+1. SQL Editor : coller le **BLOC 3** de `supabase/garmin.sql` → **Run**.
+2. Déployer :
+```bash
+npx supabase functions deploy garmin-connect --import-map supabase/functions/deno.json
+npx supabase functions deploy garmin-callback --no-verify-jwt --import-map supabase/functions/deno.json
+npx supabase functions deploy garmin-push --no-verify-jwt --import-map supabase/functions/deno.json
+```
+3. Portail Garmin, **Endpoint Configuration** : même adresse pour tous les types utilisés (copiée dans le presse-papier, jamais affichée) :
+```bash
+echo "https://awlpnsqphnmtzhbkadiy.supabase.co/functions/v1/garmin-push?token=$(grep '^GARMIN_PUSH_SECRET=' .env.garmin.local | cut -d= -f2-)&forceFunctionRegion=eu-west-1" | tr -d '\n' | pbcopy
+```
+   Activer : *Activity Files* (ping), *Activities*, *Dailies*, *Sleeps* (push), *Deregistrations*, *User Permissions*. Le reste : désactivé (*on hold*).
+   La fin `&forceFunctionRegion=eu-west-1` garde le traitement en Irlande : ne pas l'enlever.
+4. `VITE_GARMIN_ENABLED=true` dans `.env.production`, puis pousser (l'app se republie).
+5. Chacun : Profil → Montre → « Passer à la liaison officielle Garmin » (ou « Lier ma montre Garmin »), tout accepter sur la page Garmin.
+
+### Après le passage de tout le monde
+Retirer la clé personnelle : fonctions `garmin-personal-*` (`npx supabase functions delete …`), tâche `mind-garmin-sync`
+(`select cron.unschedule('mind-garmin-sync');`), `GARMIN_REGION` et `VITE_GARMIN_PERSONAL`, le paragraphe « Transfert vers les États-Unis »
+de la politique et la phrase « Seule exception… » de l'écran d'accord. Puis supprimer chacun sa clé dans Garmin Connect (Réglages → Personal API).
 
 ## Google Health (Fitbit, Pixel Watch) : liaison en un clic
 

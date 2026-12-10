@@ -8,7 +8,8 @@ import { isRunType, type GarminLink, type HealthDay, type ImportedRun } from './
 /** Ligne de la table `integrations` (inaccessible à l'API publique) : clé et jeton sont chiffrés. */
 export interface Integration {
   userId: string
-  provider: 'garmin_personal'
+  /** `garmin` = accès officiel Starter (voir starter.ts) : jamais synchronisé ici. */
+  provider: 'garmin_personal' | 'garmin'
   keyEnc: string
   tokenEnc?: string
   /** Fin de validité du jeton (ms). */
@@ -181,6 +182,7 @@ async function remind(deps: Deps, i: Integration, today: string): Promise<Integr
 /** Un tour de synchro pour un compte. Appels séquentiels ; `429` ou erreur serveur : on s'arrête et on réessaie au tour suivant (sans boucle). */
 export async function syncUser(deps: Deps, integration: Integration): Promise<SyncResult> {
   let i = integration
+  if (i.provider !== 'garmin_personal') return { state: 'ignoree', imported: 0, health: 0 }
   if (i.status === 'a_renouveler') return { state: 'a_renouveler', imported: 0, health: 0 }
   const now = deps.now()
   const today = isoDay(now)
@@ -312,6 +314,7 @@ export async function handleSync(deps: Deps, jwt: string | undefined, reason: 'o
   if (!user) return reply(401, 'unauthorized', 'Connecte-toi pour continuer.')
   const i = await deps.getIntegration(user.id)
   if (!i) return reply(404, 'not_linked', 'Aucune montre liée.')
+  if (i.provider !== 'garmin_personal') return reply(200, undefined, undefined, { skipped: true, state: 'liee' }) // Starter : Garmin envoie lui-même
   if (reason === 'open' && i.lastSync && deps.now() - Date.parse(i.lastSync) < OPEN_SYNC_MIN_GAP_MS) return reply(200, undefined, undefined, { skipped: true })
   const res = await syncUser(deps, i)
   return reply(200, undefined, undefined, { ...res })

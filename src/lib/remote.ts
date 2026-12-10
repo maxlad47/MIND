@@ -317,10 +317,23 @@ export async function renewInviteCode(): Promise<{ code: string | null; error?: 
   return { code: data as string }
 }
 
+/**
+ * Accès officiel Garmin : Garmin exige d'être prévenu quand un compte lié est supprimé (désinscription). Au mieux : la suppression
+ * continue même si Garmin ne répond pas (le serveur efface de toute façon les jetons avec le compte).
+ */
+async function deregisterGarmin(clientId: string, asCoach: boolean): Promise<void> {
+  try {
+    const { isStarterLink, unlinkGarminStarter } = await import('./garmin')
+    if (!isStarterLink(getDB().garminLinks.find((g) => g.clientId === clientId))) return
+    await unlinkGarminStarter(asCoach ? clientId : undefined)
+  } catch { /* au mieux */ }
+}
+
 /** Le coach supprime définitivement un client (compte et données). Nécessite `supabase/suppression.sql`. */
 export async function deleteClientRemote(clientId: string): Promise<{ ok: boolean; error?: string }> {
   if (!supabase) return { ok: false, error: 'Pas de serveur.' }
   await pushNow().catch(() => undefined) // ce qui attend part avant (sinon un envoi en cours buterait sur le compte effacé)
+  await deregisterGarmin(clientId, true)
   const { error } = await supabase.rpc('delete_client', { target: clientId })
   if (error) {
     console.warn('[sync] delete_client', error.message)
@@ -337,6 +350,8 @@ export async function deleteClientRemote(clientId: string): Promise<{ ok: boolea
 export async function deleteMyAccountRemote(): Promise<{ ok: boolean; error?: string }> {
   if (!supabase) return { ok: false, error: 'Pas de serveur.' }
   if (timer) { clearTimeout(timer); timer = null } // rien à envoyer : tout va être effacé
+  const me = getDB().sessionUserId
+  if (me) await deregisterGarmin(me, false)
   const { error } = await supabase.rpc('delete_my_account')
   if (error) {
     console.warn('[sync] delete_my_account', error.message)

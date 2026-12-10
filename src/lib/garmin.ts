@@ -9,7 +9,7 @@ import { REMOTE, supabase } from './supabase'
 
 /** Liaison par clé personnelle : active dans l'app en ligne quand VITE_GARMIN_PERSONAL=true. */
 export const GARMIN_PERSONAL = import.meta.env.VITE_GARMIN_PERSONAL === 'true'
-/** Accès officiel Starter (OAuth) : préparé, masqué tant que VITE_GARMIN_ENABLED n'est pas « true ». */
+/** Accès officiel Garmin Starter (OAuth, Garmin envoie les données) : actif quand VITE_GARMIN_ENABLED=true. */
 export const GARMIN_STARTER = import.meta.env.VITE_GARMIN_ENABLED === 'true'
 /** Google Health (Fitbit, Pixel Watch) : liaison en un clic, active quand VITE_GOOGLE_HEALTH=true. */
 export const GOOGLE_HEALTH = import.meta.env.VITE_GOOGLE_HEALTH === 'true'
@@ -128,19 +128,20 @@ export function useGarminAuto(userId: string): void {
   const hydrations = useHydrations()
   // après chaque chargement serveur : rattache les nouvelles sorties et répare celles dont la séance a perdu les données
   useEffect(() => { if (hydrations > 0 && hasProgram) attachPendingRuns() }, [pending, hasProgram, hydrations])
-  const garmin = REMOTE && GARMIN_PERSONAL && linkOf(db, userId)?.state === 'liee' && !garminPaused(db, userId)
+  const garmin = REMOTE && GARMIN_PERSONAL && linkOf(db, userId)?.state === 'liee' && !isStarterLink(linkOf(db, userId)) && !garminPaused(db, userId) // Starter : Garmin envoie lui-même
   const google = REMOTE && GOOGLE_HEALTH && googleLinkOf(db, userId)?.state === 'liee'
   const chase = shouldChase(db, userId)
   const active = garmin || google
   const which = { garmin, google }
-  // retour de l'écran Google : message, puis l'adresse redevient propre
+  // retour de l'écran Google ou Garmin : message, puis l'adresse redevient propre
   useEffect(() => {
     const q = new URLSearchParams(window.location.search)
-    const r = q.get('google')
-    if (!r) return
-    q.delete('google')
+    const g = q.get('google'), m = q.get('garmin')
+    if (!g && !m) return
+    q.delete('google'); q.delete('garmin')
     window.history.replaceState(null, '', window.location.pathname + (q.toString() ? `?${q}` : '') + window.location.hash)
-    void import('@/ui/kit').then(({ toast }) => toast(GOOGLE_RETURN[r] ?? GOOGLE_RETURN.erreur))
+    const msg = g ? GOOGLE_RETURN[g] ?? GOOGLE_RETURN.erreur : GARMIN_RETURN[m!] ?? GARMIN_RETURN.erreur
+    void import('@/ui/kit').then(({ toast }) => toast(msg))
   }, [])
   // ouverture, puis chaque retour dans l'app (iPhone : l'app est suspendue en arrière-plan, rien ne tourne pendant ce temps)
   useEffect(() => {
@@ -162,9 +163,22 @@ export function useGarminAuto(userId: string): void {
 /** Moment où l'app est revenue à l'écran (ou a été ouverte). */
 let visibleSince = Date.now()
 
-/** Accès officiel Starter (préparé, masqué) : démarre la liaison OAuth et ouvre la page d'autorisation Garmin. */
+/** Accès officiel Starter : ouvre l'écran d'autorisation Garmin ; Garmin renvoie ensuite sur la même page avec `?garmin=ok|refus|erreur|portees|deja`. */
 export async function startGarminOAuth(): Promise<CallResult> {
-  const r = await callFunction('garmin-connect', {})
+  const r = await callFunction('garmin-connect', { action: 'connect', returnPath: window.location.hash.replace(/^#/, '').split('?')[0] || '/' })
   if (r.ok && typeof r.data.redirectUrl === 'string') window.location.href = r.data.redirectUrl
   return r
+}
+/** Délie l'accès officiel : Garmin est prévenu, jetons et données Garmin effacés. Le coach peut le faire pour un client (avant suppression). */
+export const unlinkGarminStarter = (clientId?: string) => callFunction('garmin-connect', clientId ? { action: 'unlink', clientId } : { action: 'unlink' })
+/** Liaison par l'accès officiel (Garmin envoie les données) plutôt que par clé personnelle. */
+export const isStarterLink = (l: { via?: string } | undefined): boolean => l?.via === 'starter'
+
+/** Message affiché au retour de l'écran Garmin. */
+export const GARMIN_RETURN: Record<string, string> = {
+  ok: 'Garmin liée. Tes sorties, pas et nuits arrivent tout seuls après chaque synchro de ta montre.',
+  refus: 'Liaison annulée sur l\'écran Garmin.',
+  portees: 'Coche au moins le partage des activités sur l\'écran Garmin, puis réessaie.',
+  deja: 'Ce compte Garmin est déjà lié à un autre compte MIND.',
+  erreur: 'La liaison Garmin a échoué. Réessaie dans un instant.',
 }

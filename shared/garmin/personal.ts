@@ -19,7 +19,7 @@ import type { ActivityType, HealthDay, RunData } from './types.ts'
 export const BASE_URL = 'https://personal.connectapi.garmin.com'
 export const TOKEN_PATH = '/personalapitoken-service/personal-api/personal-api-key/token'
 
-export type Fetch = (url: string, init?: { method?: string; headers?: Record<string, string> }) => Promise<{ ok: boolean; status: number; text(): Promise<string>; json(): Promise<unknown>; arrayBuffer(): Promise<ArrayBuffer> }>
+export type Fetch = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }) => Promise<{ ok: boolean; status: number; text(): Promise<string>; json(): Promise<unknown>; arrayBuffer(): Promise<ArrayBuffer> }>
 
 /** Erreur d'appel Garmin ; `status` 0 = réseau. */
 export class GarminError extends Error {

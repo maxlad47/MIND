@@ -45,3 +45,33 @@ $$);
 -- Tâche déjà créée avant le 5 décembre 2026 : impose la région us-east-1 (Garmin répond 500 aux serveurs Supabase d'Europe), sans retaper la clé.
 -- select cron.alter_job(jobid, command := replace(command, '/garmin-personal-sync''', '/garmin-personal-sync?forceFunctionRegion=us-east-1'''))
 --   from cron.job where jobname = 'mind-garmin-sync' and command not like '%forceFunctionRegion%';
+
+-- ============================================================ BLOC 3 : accès officiel Starter (à exécuter AVANT d'activer Starter, sans danger si relancé)
+-- Identifiant Garmin de l'utilisateur : relie une notification Garmin au compte MIND (un compte Garmin = un seul compte MIND).
+alter table public.integrations add column if not exists provider_user_id text;
+create unique index if not exists integrations_garmin_user on public.integrations (provider_user_id) where provider = 'garmin';
+
+-- Santé du jour reçue par notifications séparées (pas, sommeil, sports) : fusion atomique, jamais d'écrasement.
+-- `sportsById` garde chaque activité une seule fois (une notification renvoyée n'est pas comptée deux fois) ;
+-- `sports` et `sportKcal` (lus par l'app) en sont recalculés.
+create or replace function public.garmin_merge_health(p_id text, p_client uuid, p_date text, p_patch jsonb)
+returns void language plpgsql security definer set search_path = public as $$
+declare d jsonb; s jsonb;
+begin
+  insert into public.records (id, client_id, kind, data, updated_at)
+    values ('hd:' || p_id, p_client, 'hd', jsonb_build_object('id', p_id, 'clientId', p_client, 'date', p_date), now())
+    on conflict (id) do nothing;
+  select data into d from public.records where id = 'hd:' || p_id and client_id = p_client for update;
+  if d is null then raise exception 'garmin_merge_health : enregistrement % introuvable', p_id; end if;
+  s := coalesce(d -> 'sportsById', '{}'::jsonb) || coalesce(p_patch -> 'sportsById', '{}'::jsonb);
+  d := d || (p_patch - 'sportsById');
+  if s <> '{}'::jsonb then
+    d := d || jsonb_strip_nulls(jsonb_build_object(
+      'sportsById', s,
+      'sports', (select jsonb_agg(v -> 't') from jsonb_each(s) as e(k, v)),
+      'sportKcal', (select sum((v ->> 'k')::numeric) from jsonb_each(s) as e(k, v) where v ? 'k')));
+  end if;
+  update public.records set data = d, updated_at = now() where id = 'hd:' || p_id;
+end $$;
+revoke all on function public.garmin_merge_health(text, uuid, text, jsonb) from public, anon, authenticated;
+grant execute on function public.garmin_merge_health(text, uuid, text, jsonb) to service_role;
