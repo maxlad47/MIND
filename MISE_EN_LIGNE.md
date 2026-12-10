@@ -1,6 +1,6 @@
 # Mettre MIND en ligne (GitHub Pages + Supabase)
 
-Résultat : une adresse `https://maxlad47.github.io/MIND/` que ton frère et ta copine ouvrent sur leur iPhone.
+Résultat : une adresse `https://<ton-compte>.github.io/MIND/` que les utilisateurs ouvrent sur leur iPhone.
 Ils créent un compte, et tu vois leurs programmes et leurs séances dans ton espace coach, en temps réel.
 
 ## 1. Supabase (la base de données et les comptes) — 10 min
@@ -11,8 +11,8 @@ Ils créent un compte, et tu vois leurs programmes et leurs séances dans ton es
 4. **Project Settings → API** : copie **Project URL** et la clé **anon public**.
    (Ne copie jamais la clé `service_role`.)
 5. **Sécurité (inscription sur invitation)** : **SQL Editor → New query**, colle tout `supabase/securite.sql`, **Run**. Ensuite, seules les personnes qui ont ton **code d'invitation** (onglet Clients de l'app coach, bouton « Inviter quelqu'un ») peuvent créer un compte. Le script protège aussi la boîte de notifications et les enregistrements (voir l'en-tête du fichier).
-6. **Mails de l'app** (confirmation d'inscription, mot de passe oublié) : **Authentication → URL Configuration** → *Site URL* = `https://maxlad47.github.io/MIND/`, et ajoute la même adresse dans *Redirect URLs*. Puis **Authentication → Providers → Email** : active **« Confirm email »** (chaque nouvel inscrit valide son adresse par un lien) et, si proposé, une longueur minimale de mot de passe de **8**.
-7. **Supprimer des profils** (bouton « Supprimer le profil » de la fiche client) : **SQL Editor → New query**, colle tout `supabase/suppression.sql`, **Run** → *« Success. No rows returned »*. Une seule fois ; sans ça, l'app affiche « Suppression pas encore activée sur le serveur ».
+6. **Mails de l'app** (confirmation d'inscription, mot de passe oublié) : **Authentication → URL Configuration** → *Site URL* = `https://<ton-compte>.github.io/MIND/`, et ajoute la même adresse dans *Redirect URLs*. Puis **Authentication → Providers → Email** : active **« Confirm email »** (chaque nouvel inscrit valide son adresse par un lien) et, si proposé, une longueur minimale de mot de passe de **8**.
+7. **Supprimer des profils** (bouton « Supprimer le profil » de la fiche client) : **SQL Editor → New query**, colle tout `supabase/suppression.sql`, **Run** → *« Success. No rows returned »*. Une seule fois ; sans ça, l'app affiche « Suppression pas encore activée sur le serveur ». Le même fichier active aussi **« Supprimer mon compte »** (Profil → Mes données) pour chaque client : si tu l'avais déjà exécuté avant le 10 décembre 2026, relance-le une fois.
 
 ## 2. Brancher le site — 2 min
 
@@ -37,7 +37,7 @@ Ces deux valeurs sont publiques par conception : la protection des données vien
 ## 4. Premier lancement
 
 1. Ouvre l'adresse dans **Safari** sur ton iPhone, **crée ton compte avec l'email coach** : tu arrives dans l'espace coach.
-2. Envoie l'adresse à ton frère et ta copine. Ils créent leur compte, remplissent le formulaire, et apparaissent dans ta liste de clients.
+2. Envoie l'adresse aux personnes qui vont utiliser l'app. Elles créent leur compte, remplissent le formulaire, et apparaissent dans ta liste de clients.
 3. Sur iPhone : Partager → **Sur l'écran d'accueil**.
 
 ## Ce qui est inclus / pas encore
@@ -50,7 +50,7 @@ Ces deux valeurs sont publiques par conception : la protection des données vien
 
 ## Garmin : les courses arrivent toutes seules (clé API personnelle)
 
-Chacun (toi, ton frère, ta compagne) crée **sa propre clé** dans Garmin Connect et la colle **une seule fois** dans MIND. La clé est stockée **chiffrée sur le serveur** (jamais sur le téléphone) ; MIND va chercher les nouvelles courses **toutes les 30 minutes**, à l'ouverture de l'app et au bouton « Synchroniser ». Chaque course est rattachée à la séance prévue ce jour-là ; il reste au client deux réponses : séance respectée ? effort (RPE) ?
+Chaque utilisateur crée **sa propre clé** dans Garmin Connect et la colle **une seule fois** dans MIND. La clé est stockée **chiffrée sur le serveur** (jamais sur le téléphone) ; MIND va chercher les nouvelles courses **toutes les 30 minutes**, à l'ouverture de l'app et au bouton « Synchroniser ». Chaque course est rattachée à la séance prévue ce jour-là ; il reste au client deux réponses : séance respectée ? effort (RPE) ?
 
 > **Rien de tout ça n'est nécessaire pour tester l'app** : « Fait comme prévu », la saisie rapide et l'import d'un fichier .FIT marchent déjà, sans liaison.
 
@@ -83,7 +83,7 @@ Cette commande lance l'app **en local** mais branchée sur le **vrai Supabase** 
 - MIND prévient le client **10 jours puis 2 jours** avant l'expiration de sa clé (et toi aussi). Pour renouveler : créer une nouvelle clé chez Garmin et la coller dans MIND (l'ancienne devient invalide).
 - Clé refusée ou expirée : statut **« à renouveler »**, la synchro de ce compte s'arrête, le client et toi êtes prévenus. Jamais d'erreur silencieuse.
 - Garmin ralentit ou refuse (429, erreur serveur) : MIND s'arrête pour ce compte et réessaie au tour suivant, sans insister.
-- **Délier** (Profil → Montre) supprime la clé du serveur ; pense à la supprimer aussi dans Garmin Connect.
+- **Délier** (Profil → Montre) supprime la clé du serveur **et les données reçues de Garmin** (activités, pas, sommeil, kcal ; les séances faites gardent distance et temps, les .fit importés à la main restent) ; pense à supprimer aussi la clé dans Garmin Connect. Après une mise à jour de ce comportement, redéploie : `npx supabase functions deploy garmin-personal-link --import-map supabase/functions/deno.json`.
 
 ### À savoir
 - Les données de montre (courses, FC, pas, sommeil) **ne sont jamais envoyées à l'IA** (un seul filtre, testé). L'analyse par règles reste active.
@@ -102,7 +102,7 @@ Même fonctionnement que Garmin : le client la lie une fois dans **Profil → Mo
 ### 1. Côté Google (une seule fois, ~15 min) — sur https://console.cloud.google.com
 1. **Nouveau projet** : nom `MIND`. Note son **numéro de projet** (tableau de bord du projet, « Project number » : des chiffres).
 2. **API et services → Bibliothèque** : cherche **Google Health API** → **Activer**.
-3. **Google Auth Platform → Branding** : nom de l'app `MIND`, ton e-mail, page de confidentialité `https://maxlad47.github.io/MIND/confidentialite.html`.
+3. **Google Auth Platform → Branding** : nom de l'app `MIND`, ton e-mail, page de confidentialité `https://<ton-compte>.github.io/MIND/confidentialite.html`.
 4. **Audience** : type **Externe**, puis **Publier l'application** (statut « En production »). ⚠️ Important : en mode « Test », Google coupe l'accès **tous les 7 jours** et chacun devrait se relier chaque semaine.
 5. **Accès aux données → Ajouter des champs d'application** : coche les trois en **lecture seule** :
    `googlehealth.activity_and_fitness.readonly`, `googlehealth.sleep.readonly`, `googlehealth.health_metrics_and_measurements.readonly`.
@@ -116,7 +116,7 @@ Même fonctionnement que Garmin : le client la lie une fois dans **Profil → Mo
    GOOGLE_HEALTH_CLIENT_ID=<ID client de l'étape 1.6>
    GOOGLE_HEALTH_CLIENT_SECRET=<code secret de l'étape 1.6>
    GOOGLE_HEALTH_WEBHOOK_SECRET=Bearer <résultat de : openssl rand -hex 32>
-   APP_URL=https://maxlad47.github.io/MIND/
+   APP_URL=https://<ton-compte>.github.io/MIND/
    ```
    puis `npx supabase secrets set --env-file .env.google.local` → *« Finished supabase secrets set. »* (le secret de chiffrement `GARMIN_KEY_SECRET` déjà envoyé sert aussi à Google).
 2. **Créer les tables** : SQL Editor → colle le **BLOC 1** de `supabase/google-health.sql` → **Run**.

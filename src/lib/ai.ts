@@ -3,7 +3,7 @@
 
 import { z } from 'zod'
 import { alternativesFor, EXERCISE_BY_ID } from '@/engine/exercises'
-import { allSessions, ruleBasedWeeklyAnalysis, weekStats } from '@/engine/adapt'
+import { allSessions, ruleBasedWeeklyAnalysis, weekStatsForAI } from '@/engine/adapt'
 import { personalizeSchema, weeklySchema } from '../../shared/ai-core'
 import { addSuggestions, applyAIPersonalization, getDB, mutate, setAnalysis } from './store'
 import { isLibre, weekRecap } from '@/engine/libre'
@@ -78,7 +78,7 @@ export async function analyzeWeek(programId: string, weekN: number): Promise<'ia
   }
   const today = todayISO()
   const rules = ruleBasedWeeklyAnalysis(p, weekN, today)
-  const out = await post('weekly', { weekN, next: weekN + 1, stats: weekStats(p, weekN), phase: p.weeks.find((w) => w.n === weekN + 1)?.phase }, weeklySchema)
+  const out = await post('weekly', { weekN, next: weekN + 1, stats: weekStatsForAI(p, weekN), phase: p.weeks.find((w) => w.n === weekN + 1)?.phase }, weeklySchema)
   if (!out) {
     setAnalysis(programId, weekN, rules.summary, 'regles')
     addSuggestions(rules.suggestions)

@@ -28,7 +28,7 @@ Deno.test('liaison + première synchro sous Deno', async () => {
   const res = (status: number, body: unknown, bin?: Uint8Array) => ({ ok: status < 300, status, text: async () => String(body), json: async () => body, arrayBuffer: async () => (bin ?? new Uint8Array()).slice().buffer as ArrayBuffer })
   const deps: Deps = {
     userFromJwt: async () => ({ id: 'u1', role: 'coach' }), getIntegration: async (id) => store.get(id) ?? null, saveIntegration: async (i) => { store.set(i.userId, i) },
-    deleteIntegration: async () => {}, listIntegrations: async () => [], isAllowed: async () => true, setAllowed: async () => {},
+    deleteIntegration: async () => {}, deleteGarminData: async () => {}, listIntegrations: async () => [], isAllowed: async () => true, setAllowed: async () => {},
     insertRunsIfMissing: async (r) => { runs.push(...r.map((x) => x.id)) }, existingRunIds: async () => new Set(), upsertHealth: async () => {}, writeLink: async () => {},
     coachIds: async () => [], firstName: async () => 'Léa', notify: async () => {}, secret,
     fetch: async (url, init) => {

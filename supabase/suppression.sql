@@ -22,3 +22,26 @@ end $$;
 
 revoke all on function public.delete_client(uuid) from public, anon;
 grant execute on function public.delete_client(uuid) to authenticated;
+
+-- ------------------------------------------------------------------------------------------------
+-- Chaque utilisateur supprime lui-même son compte (Profil → « Supprimer mon compte »).
+-- Même cascade que ci-dessus : profil, enregistrements, boîte de réception, clés Garmin / Google chiffrées.
+-- Refusé pour un compte coach (il administre les autres comptes).
+
+create or replace function public.delete_my_account() returns void
+language plpgsql security definer set search_path = public, auth as $$
+declare me uuid := auth.uid();
+begin
+  if me is null then
+    raise exception 'Connexion requise' using errcode = '42501';
+  end if;
+  if exists (select 1 from public.profiles where id = me and role = 'coach') then
+    raise exception 'Un compte coach ne peut pas être supprimé ici' using errcode = '42501';
+  end if;
+  delete from public.inbox where data ->> 'link' = '/coach/client/' || me::text;
+  delete from auth.users where id = me;
+  delete from public.profiles where id = me;
+end $$;
+
+revoke all on function public.delete_my_account() from public, anon;
+grant execute on function public.delete_my_account() to authenticated;

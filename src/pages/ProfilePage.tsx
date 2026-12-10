@@ -1,8 +1,11 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { isLibre } from '@/engine/libre'
-import { programOf, questionnaireOf, resetDB, stepGoalOf, setSuggestLoads, switchToLibre, updateProfile, useDB } from '@/lib/store'
+import { deleteMyAccountLocal, exportMyData, googleLinkOf, programOf, questionnaireOf, resetDB, stepGoalOf, setSuggestLoads, switchToLibre, updateProfile, useDB } from '@/lib/store'
 import { signOut } from '@/lib/auth'
+import { deleteMyAccountRemote } from '@/lib/remote'
+import { unlinkGoogleHealth } from '@/lib/garmin'
+import { legalUrl } from './Consent'
 import { REMOTE } from '@/lib/supabase'
 import { ensureSeed } from '@/lib/seed'
 import { isIOS, isStandalone, pushState, requestPush, testNotification } from '@/lib/push'
@@ -198,6 +201,7 @@ export function ProfileView({ userId }: { userId: string }) {
       )}
 
       <UpdateGroup />
+      <MyDataGroup userId={userId} />
 
       <Group>
         <Row onClick={async () => { await signOut(); nav('/') }}><RowIcon name="logout" color="#FF453A" /><div className="flex-1 font-semibold" style={{ color: '#FF453A' }}>Se déconnecter</div></Row>
@@ -215,6 +219,61 @@ export function ProfileView({ userId }: { userId: string }) {
       <InstallGuide open={guide} onClose={() => setGuide(false)} onGranted={() => updateProfile(me.id, { notifications: true })} />
     </div>
   )
+}
+
+/** « Mes données » : exporter tout (JSON) et, pour un client, supprimer son compte lui-même. */
+function MyDataGroup({ userId }: { userId: string }) {
+  const db = useDB()
+  const nav = useNavigate()
+  const me = db.profiles.find((p) => p.id === userId)!
+  const [deleting, setDeleting] = useState(false)
+  const [busy, setBusy] = useState(false)
+
+  const onExport = async () => {
+    const json = JSON.stringify(exportMyData(db, userId), null, 2)
+    const name = `mind-mes-donnees-${todayISO()}.json`
+    const blob = new Blob([json], { type: 'application/json' })
+    const download = () => {
+      const a = document.createElement('a')
+      a.href = URL.createObjectURL(blob); a.download = name
+      document.body.appendChild(a); a.click(); a.remove()
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000)
+    }
+    const file = new File([blob], name, { type: 'application/json' })
+    if (navigator.canShare?.({ files: [file] })) {
+      try { await navigator.share({ files: [file] }) } catch (e) { if ((e as Error).name !== 'AbortError') download() }
+    } else download()
+  }
+
+  const onDelete = async () => {
+    setBusy(true)
+    if (REMOTE && googleLinkOf(db, userId)) await unlinkGoogleHealth().catch(() => undefined) // retire aussi l'accès chez Google
+    const r = REMOTE ? await deleteMyAccountRemote() : { ok: deleteMyAccountLocal(), error: 'Suppression impossible.' }
+    setBusy(false)
+    if (!r.ok) { toast(r.error ?? 'Suppression impossible.'); return }
+    setDeleting(false)
+    toast('Compte supprimé')
+    nav('/', { replace: true })
+  }
+
+  return (<>
+    <Group header="Mes données" footer={me.role === 'client' ? 'L\'export contient tout ce que MIND garde sur toi, dans un fichier lisible (JSON). Supprimer ton compte retire aussi ton accord.' : undefined}>
+      <Row onClick={() => void onExport()}><RowIcon name="share" color="#0A84FF" /><div className="flex-1 font-semibold">Exporter mes données</div><Icon name="chevron" size={18} color="var(--faint)" /></Row>
+      <Row onClick={() => window.open(legalUrl('confidentialite'), '_blank')}><RowIcon name="alert" color="#8E8E93" /><div className="flex-1 font-semibold">Politique de confidentialité</div><Icon name="chevron" size={18} color="var(--faint)" /></Row>
+      <Row onClick={() => window.open(legalUrl('conditions'), '_blank')}><RowIcon name="edit" color="#8E8E93" /><div className="flex-1 font-semibold">Conditions d'utilisation</div><Icon name="chevron" size={18} color="var(--faint)" /></Row>
+      {me.role === 'client' && (
+        <Row onClick={() => setDeleting(true)}><RowIcon name="trash" color="#FF453A" /><div className="flex-1 font-semibold" style={{ color: '#FF453A' }}>Supprimer mon compte</div></Row>
+      )}
+    </Group>
+    <Sheet open={deleting} onClose={() => { if (!busy) setDeleting(false) }} title="Supprimer mon compte ?">
+      <div className="flex flex-col gap-3">
+        <p className="text-[14.5px] text-muted leading-snug">Ton compte ({me.email}) et toutes tes données sont effacés définitivement : formulaire, programmes, séances, charges, commentaires, sorties, poids, diète, et données de montre (Garmin, Google Health). Impossible de revenir en arrière.</p>
+        <p className="text-[13px] text-muted leading-snug">Pense à exporter tes données avant si tu veux les garder. Si tu as créé une clé Garmin personnelle, supprime-la aussi dans Garmin Connect.</p>
+        <Button full variant="danger" disabled={busy} onClick={() => void onDelete()}>{busy ? 'Suppression…' : 'Supprimer définitivement'}</Button>
+        <Button full variant="secondary" disabled={busy} onClick={() => setDeleting(false)}>Annuler</Button>
+      </div>
+    </Sheet>
+  </>)
 }
 
 /** Version installée + « Rechercher une mise à jour » (le bandeau s'affiche aussi tout seul quand une version sort). */

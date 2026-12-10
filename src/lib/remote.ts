@@ -10,14 +10,14 @@ import { useSyncExternalStore } from 'react'
 import type { Adaptation, Checkin, GarminLink, GarminSettings, HealthDay, ImportedRun, ModuleSettings, Program, WeightEntry } from '@/engine/types'
 import {
   emptyDB, getDB, purgeClient, replaceDB, setChangeHook,
-  type AppNotification, type Comment, type DB, type Draft, type EditEntry, type Analysis, type PersonalRecord,
+  type AppNotification, type Comment, type Consent, type DB, type Draft, type EditEntry, type Analysis, type PersonalRecord,
   type Profile, type QuestionnaireRow,
 } from './store'
 import { supabase } from './supabase'
 import type { CustomFood, NutritionDay, NutritionSettings, Recipe } from '@/engine/nutrition'
 import type { ManualRecord, RecordSettings } from '@/engine/records'
 
-type Kind = 'q' | 'p' | 'ck' | 'ad' | 'ed' | 'c' | 'pr' | 'an' | 'dr' | 'n' | 'profile' | 'ir' | 'hd' | 'gs' | 'gl' | 'gh' | 'wt' | 'ms' | 'nu' | 'nd' | 'rc' | 'nf' | 'rk' | 'rs'
+type Kind = 'q' | 'p' | 'ck' | 'ad' | 'ed' | 'c' | 'pr' | 'an' | 'dr' | 'n' | 'profile' | 'ir' | 'hd' | 'gs' | 'gl' | 'gh' | 'wt' | 'ms' | 'nu' | 'nd' | 'rc' | 'nf' | 'rk' | 'rs' | 'cs'
 
 interface Ent { key: string; kind: Kind; id: string; owner: string; data: unknown }
 
@@ -105,6 +105,8 @@ const COLL: Record<Exclude<Kind, 'dr'>, Coll> = {
   // records : saisis à la main, et mouvements suivis
   rk: { list: (d) => d.manualRecords, owner: (x: ManualRecord) => x.clientId, sort: asc('date') },
   rs: { list: (d) => d.recordSettings, owner: (x: RecordSettings) => x.clientId },
+  // accord RGPD (date + version du texte accepté)
+  cs: { list: (d) => d.consents, owner: (x: Consent) => x.clientId },
   n: { list: (d) => d.notifications, owner: (x: AppNotification) => x.userId, sort: desc('at') },
   profile: { list: (d) => d.profiles, owner: (x: Profile) => x.id },
 }
@@ -328,6 +330,22 @@ export async function deleteClientRemote(clientId: string): Promise<{ ok: boolea
     return { ok: false, error: error.message || 'Suppression impossible. Réessaie.' }
   }
   forgetClient(clientId)
+  return { ok: true }
+}
+
+/** L'utilisateur supprime son propre compte (et tout ce qui lui appartient). Nécessite `supabase/suppression.sql`. */
+export async function deleteMyAccountRemote(): Promise<{ ok: boolean; error?: string }> {
+  if (!supabase) return { ok: false, error: 'Pas de serveur.' }
+  if (timer) { clearTimeout(timer); timer = null } // rien à envoyer : tout va être effacé
+  const { error } = await supabase.rpc('delete_my_account')
+  if (error) {
+    console.warn('[sync] delete_my_account', error.message)
+    if (missingFn(error)) return { ok: false, error: 'Suppression pas encore activée sur le serveur (supabase/suppression.sql).' }
+    if (/fetch|network/i.test(error.message)) return { ok: false, error: 'Pas de connexion : réessaie dans un instant.' }
+    return { ok: false, error: error.message || 'Suppression impossible. Réessaie.' }
+  }
+  await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined) // le compte n'existe plus côté serveur
+  await endSession()
   return { ok: true }
 }
 

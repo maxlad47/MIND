@@ -247,3 +247,38 @@ describe('programme remplacé par une copie plus ancienne (autre appareil) : la 
     expect(sess(c, me, ef.id).runLog?.km).toBe(9)
   })
 })
+
+describe('délier Garmin', () => {
+  let c: Ctx
+  beforeEach(async () => { c = await fresh() })
+
+  it('efface les activités Garmin, pas et sommeil ; garde les .fit et la distance des séances faites', () => {
+    const { me } = setup(c)
+    const [a, b] = courses(c, me.id).filter((s) => s.kind === 'ef')
+    c.s.importRun(me.id, data(`${a.date}T08:00:00`, 8, { externalId: 'garmin:42', avgHr: 150 }), 'garmin', { today: a.date })
+    c.s.importRun(me.id, data(`${b.date}T08:00:00`, 6), 'fit', { today: b.date })
+    c.s.mutate((d) => { d.health.push({ id: `${me.id}-${a.date}`, clientId: me.id, date: a.date, steps: 9000, sleepMinutes: 420 }) })
+
+    c.s.forgetGarminData(me.id)
+
+    const d = c.s.getDB()
+    expect(d.importedRuns.map((r) => r.source)).toEqual(['fit'])
+    expect(d.health).toHaveLength(0)
+    const done = sess(c, me, a.id)
+    expect(done.status).toBe('faite')
+    expect(done.runLog).toMatchObject({ km: 8, source: 'garmin' })
+    expect(done.runLog!.importedRunId).toBeUndefined()
+    expect(sess(c, me, b.id).runLog!.importedRunId).toBe(d.importedRuns[0].id) // le .fit reste rattaché
+    expect(c.s.attachPendingRuns(a.date)).toBe(0) // rien à « réparer » ensuite
+  })
+
+  it('garde pas et sommeil si Google Health est lié', () => {
+    const { me } = setup(c)
+    c.s.mutate((d) => {
+      d.health.push({ id: `${me.id}-2026-01-05`, clientId: me.id, date: '2026-01-05', steps: 9000 })
+      d.googleLinks.push({ id: me.id, clientId: me.id, allowed: true, state: 'liee' } as never)
+    })
+    c.s.forgetGarminData(me.id)
+    expect(c.s.getDB().health).toHaveLength(1)
+  })
+})

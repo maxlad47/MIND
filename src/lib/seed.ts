@@ -10,7 +10,7 @@ import { epley } from '@/engine/strength'
 import { attachRun, extraIdOf, intervalBlocks, runIdOf, targetPaceOf } from '@/engine/runs'
 import type { HrPoint, ImportedLap, ImportedRun, LibrePlanning, Program, Questionnaire, Session, SessionExercise, SessionTemplate } from '@/engine/types'
 import { addDays, hash, mondayOf, todayISO, uid } from '@/engine/utils'
-import { COACH_EMAIL, getDB, hashPw, mutate, type DB, type Profile } from './store'
+import { COACH_EMAIL, CONSENT_VERSION, getDB, hasConsent, hashPw, mutate, type DB, type Profile } from './store'
 
 export const DEMO_PASSWORD = 'mind1234'
 export const DEMO_ACCOUNTS = {
@@ -384,8 +384,16 @@ export function ensureSeed(): void {
       const prog = cam && d.programs.find((p) => p.clientId === cam.id && p.status === 'actif')
       if (cam && prog) addCamilleRun(d, prog, cam.id, todayISO())
     })
+    consentDemo()
     return
   }
   const seeded = buildSeed()
   mutate((d) => { Object.assign(d, seeded) })
+  consentDemo()
+}
+
+/** Comptes de démo : l'accord RGPD est réputé donné (seuls les vrais comptes et les nouveaux comptes de démo le voient). */
+function consentDemo(): void {
+  const missing = getDB().profiles.filter((p) => p.role === 'client' && p.email.endsWith('@demo.mind') && !hasConsent(getDB(), p.id))
+  if (missing.length) mutate((d) => { for (const p of missing) d.consents.push({ id: p.id, clientId: p.id, version: CONSENT_VERSION, at: new Date().toISOString() }) })
 }

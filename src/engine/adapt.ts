@@ -302,6 +302,19 @@ export function weekStats(p: Program, weekN: number): WeekStats {
   }
 }
 
+/** Sources de course venues d'une montre (Garmin, Google Health, fichier .fit). */
+const WATCH_SOURCES = new Set(['garmin', 'google', 'fit'])
+
+/**
+ * Statistiques de la semaine pour l'IA : les séances remplies par une montre sont retirées AVANT le calcul,
+ * sinon leurs km (données Garmin / Google) partiraient vers Claude dans un total que le filtre `stripWatchData` ne peut plus voir.
+ */
+export function weekStatsForAI(p: Program, weekN: number): WeekStats {
+  const q = clone(p)
+  for (const w of q.weeks) w.sessions = w.sessions.filter((s) => !(s.runLog && WATCH_SOURCES.has(s.runLog.source)))
+  return weekStats(q, weekN)
+}
+
 export interface Suggestion { type: 'scale_week'; weekN: number; factor: number }
 
 export function applyScale(program: Program, weekN: number, factor: number): Program {

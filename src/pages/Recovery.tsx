@@ -6,7 +6,7 @@ import { allSessions } from '@/engine/adapt'
 import { healthDays, lastNight, mean, rollingAvg, scoreLabel, sleepStats, stepStats, trainingLinks, weekdayProfile, weekly, type Pair } from '@/engine/recovery'
 import { fmtSleep, fmtSteps, healthOn } from '@/engine/runs'
 import { addDays, DAY_NAMES, shortDate, todayISO, weekday } from '@/engine/utils'
-import { currentUser, stepGoalOf, useDB } from '@/lib/store'
+import { currentUser, googleLinkOf, linkOf, stepGoalOf, useDB } from '@/lib/store'
 import { Button, Card, Chip, EmptyState, Icon, Page, Ring, SectionTitle, Segmented, StatTile } from '@/ui/kit'
 import { nightLabel, PhaseBar, PHASES, SLEEP, STEPS, StepGoalSheet } from '@/ui/recovery'
 
@@ -49,6 +49,12 @@ export default function RecoveryPage() {
       <RecoveryView clientId={clientId} canEdit={clientId === me.id} />
     </Page>
   )
+}
+
+/** Attribution de la source (exigée par Garmin pour toute donnée affichée qui vient de ses appareils). */
+function sourceLine(garmin: boolean, google: boolean): string {
+  const src = garmin && google ? 'Garmin et Google Health' : garmin ? 'Garmin' : google ? 'Google Health' : ''
+  return src ? `Données : ${src}, synchronisées automatiquement.` : 'Données de ta montre (Garmin ou Google Health).'
 }
 
 export function RecoveryView({ clientId, canEdit }: { clientId: string; canEdit: boolean }) {
@@ -211,7 +217,7 @@ export function RecoveryView({ clientId, canEdit }: { clientId: string; canEdit:
         )}
       </>)}
 
-      <p className="text-center text-[12px] text-faint mt-6 px-4 leading-snug">Données de ta montre (Garmin ou Google Health), synchronisées automatiquement. Une nuit porte la date du réveil.</p>
+      <p className="text-center text-[12px] text-faint mt-6 px-4 leading-snug">{sourceLine(linkOf(db, clientId)?.state === 'liee', googleLinkOf(db, clientId)?.state === 'liee')} Une nuit porte la date du réveil.</p>
       {canEdit && <StepGoalSheet open={goalSheet} onClose={() => setGoalSheet(false)} clientId={clientId} />}
     </div>
   )

@@ -29,6 +29,11 @@ export interface Deps {
   getIntegration(userId: string): Promise<Integration | null>
   saveIntegration(i: Integration): Promise<void>
   deleteIntegration(userId: string): Promise<void>
+  /**
+   * Efface les données reçues de Garmin : courses importées par la synchro (source « garmin ») et santé du jour (pas, sommeil, kcal).
+   * La santé est gardée si Google Health est lié (elle vient aussi de Google). Les .fit importés à la main restent.
+   */
+  deleteGarminData(userId: string): Promise<void>
   listIntegrations(): Promise<Integration[]>
   isAllowed(userId: string): Promise<boolean>
   setAllowed(userId: string, allowed: boolean): Promise<void>
@@ -91,6 +96,7 @@ export async function handleLink(deps: Deps, jwt: string | undefined, req: LinkR
 
   if (req.action === 'unlink') {
     await deps.deleteIntegration(user.id) // la clé disparaît du serveur
+    await deps.deleteGarminData(user.id) // et les données reçues de Garmin avec elle
     await deps.writeLink(linkOf(user.id, allowed, 'non_liee'))
     return reply(200)
   }

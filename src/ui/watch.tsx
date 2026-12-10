@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { fmtKm } from '@/engine/utils'
 import { connectGoogleHealth, DURATIONS, expiryFrom, fmtAgo, GARMIN_PERSONAL, GARMIN_STARTER, GOOGLE_HEALTH, linkGarmin, startGarminOAuth, syncGarmin, syncGoogleHealth, unlinkGarmin, unlinkGoogleHealth, type CallResult } from '@/lib/garmin'
-import { googleLinkOf, linkOf, setMaxHr, useDB } from '@/lib/store'
+import { forgetGarminData, googleLinkOf, linkOf, setMaxHr, useDB } from '@/lib/store'
 import { REMOTE } from '@/lib/supabase'
 import { Button, Chip, Group, Icon, Row, RowIcon, Sheet, toast } from './kit'
 import { FitImportSheet, maxHrOf } from './runs'
@@ -128,8 +128,13 @@ export function WatchGroup({ userId, canEditMaxHr = true }: { userId: string; ca
         <div className="flex flex-col gap-3">
           <p className="text-[14.5px] text-muted leading-snug">{unlinking === 'google'
             ? 'MIND retire son accès à ton compte Google Health et ne synchronise plus. Tes sorties, pas et nuits déjà importés restent.'
-            : 'MIND supprime ta clé de son serveur et ne synchronise plus. Tes sorties déjà importées restent. Pense à supprimer aussi la clé dans Garmin Connect (Réglages → Personal API).'}</p>
-          <Button full variant="danger" onClick={async () => { const r = unlinking === 'google' ? await unlinkGoogleHealth() : await unlinkGarmin(); setUnlinking(null); toast(r.ok ? 'Montre déliée' : r.message ?? 'Impossible de délier') }}>Délier</Button>
+            : 'MIND supprime ta clé et les données reçues de Garmin (détail des sorties, fréquence cardiaque, pas, sommeil, calories) et ne synchronise plus. Tes séances faites gardent leur distance et leur temps. Pense à supprimer aussi la clé dans Garmin Connect (Réglages → Personal API).'}</p>
+          <Button full variant="danger" onClick={async () => {
+            const google = unlinking === 'google'
+            const r = google ? await unlinkGoogleHealth() : await unlinkGarmin()
+            if (r.ok && !google) forgetGarminData(userId)
+            setUnlinking(null); toast(r.ok ? 'Montre déliée' : r.message ?? 'Impossible de délier')
+          }}>Délier</Button>
           <Button full variant="secondary" onClick={() => setUnlinking(null)}>Annuler</Button>
         </div>
       </Sheet>

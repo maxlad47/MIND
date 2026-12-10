@@ -1,7 +1,21 @@
 # MIND
 
-Application web (PWA) de **génération et de suivi de programmes sportifs** : musculation, course à pied, ou les deux.
+Application web (PWA) qui réunit **l'entraînement et tout son suivi au même endroit** : programmes de musculation, de course à pied, des deux ou d'aucun, puis le poids, la diète, la récupération et les records.
 Elle s'installe sur l'écran d'accueil de l'iPhone et s'utilise comme une app native. Interface 100 % en français (kg, km, min/km).
+
+## Pourquoi MIND
+
+**D'où elle vient.** MIND est né d'un besoin simple : avoir un programme prêt avant chaque séance, et un seul endroit où ranger tout le reste (musculation, course, pesée quotidienne, diète) au lieu de plusieurs apps et notes. D'autres personnes avec le même besoin l'utilisent depuis, et leurs retours font évoluer l'app.
+
+**L'objectif.** N'importe qui doit pouvoir utiliser MIND pour :
+- se faire construire un programme de course, de muscu ou des deux, ou suivre son propre programme (mode libre) ;
+- suivre tout le reste au même endroit : poids, diète, récupération, records, montre.
+
+**Le compte « coach » est une vue d'administrateur, pas du coaching.** Il ne sert pas à faire des retours aux utilisateurs. Il permet de voir ce que font les comptes et d'aider quelqu'un quand quelque chose bloque. Dans le code et dans ce README, « coach » et « client » désignent seulement ces deux rôles.
+
+**Où en est le projet.** MIND est utilisé par un petit groupe de personnes et continue d'évoluer. L'ambition est d'en faire le meilleur produit possible. Les étapes envisagées pour l'ouvrir plus largement sont une app sur l'App Store et un accès Garmin officiel pour tout le monde, sans clé personnelle. Ce n'est pas pour tout de suite.
+
+**Confidentialité (RGPD).** Chaque client accepte un écran d'accord avant d'utiliser l'app (`src/pages/Consent.tsx`, record `cs`, `CONSENT_VERSION` à augmenter si le texte change sur le fond). Profil → Mes données : export JSON, suppression du compte (`supabase/suppression.sql`), liens vers `public/confidentialite.html` et `public/conditions.html`. Délier Garmin efface les données reçues. Aucune donnée de montre vers l'IA, même en total (`weekStatsForAI`). Toute nouvelle donnée ou nouveau prestataire doit apparaître dans la politique et dans l'écran d'accord.
 
 > **Deux modes.** Sans clés Supabase : mode local (démo, données sur l'appareil). Avec `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` : comptes et données en ligne, avec synchronisation (`src/lib/remote.ts`) et vue coach en temps réel.
 > **Pour publier : suis [MISE_EN_LIGNE.md](MISE_EN_LIGNE.md)** (GitHub Pages + Supabase, `supabase/setup.sql`).
@@ -28,7 +42,7 @@ Sur l'écran de connexion, deux boutons ouvrent la démo :
 
 | Compte | Email | Mot de passe |
 |---|---|---|
-| Coach (Max) | `coach@mind.app` | `mind1234` |
+| Coach (administrateur) | `coach@mind.app` | `mind1234` |
 | Client (Camille, muscu + semi-marathon) | `camille@demo.mind` | `mind1234` |
 | Client en **mode libre** (Nina, PPL 4×/semaine en rotation) | `nina@demo.mind` | `mind1234` |
 

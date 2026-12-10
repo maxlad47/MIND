@@ -76,6 +76,10 @@ function fakeDeps(g: Garmin, role: 'coach' | 'client' = 'client', now = () => NO
     getIntegration: async (id) => mem.integrations.get(id) ?? null,
     saveIntegration: async (i) => { mem.integrations.set(i.userId, structuredClone(i)) },
     deleteIntegration: async (id) => { mem.integrations.delete(id) },
+    deleteGarminData: async (id) => {
+      for (const [k, r] of mem.runs) if (r.clientId === id && r.source === 'garmin') mem.runs.delete(k)
+      for (const [k, h] of mem.health) if (h.clientId === id) mem.health.delete(k)
+    },
     listIntegrations: async () => [...mem.integrations.values()].map((x) => structuredClone(x)),
     isAllowed: async (id) => mem.allowed.get(id) ?? false,
     setAllowed: async (id, a) => { mem.allowed.set(id, a) },
@@ -193,13 +197,18 @@ describe('liaison', () => {
     expect(mem.integrations.get('u1')!.expiresAt).toBe('2027-11-23')
   })
 
-  it('délier : la clé disparaît du serveur', async () => {
+  it('délier : la clé et les données reçues de Garmin disparaissent du serveur', async () => {
     const g = fakeGarmin()
     const { deps, mem } = fakeDeps(g)
     mem.allowed.set('u1', true)
     await link(deps)
+    const run = (id: string, source: ImportedRun['source'], clientId = 'u1') => ({ id, clientId, source, externalId: id, startAt: '2026-11-20T08:00:00', km: 10, seconds: 3000, avgPaceSec: 300, activityType: 'route', status: 'rattachee' }) as ImportedRun
+    mem.runs.set('g1', run('g1', 'garmin')); mem.runs.set('f1', run('f1', 'fit')); mem.runs.set('o1', run('o1', 'garmin', 'u2'))
+    mem.health.set('u1-2026-11-20', { id: 'u1-2026-11-20', clientId: 'u1', date: '2026-11-20', steps: 9000 })
     expect((await handleLink(deps, 'jwt-user', { action: 'unlink' })).status).toBe(200)
     expect(mem.integrations.size).toBe(0)
+    expect([...mem.runs.keys()].sort()).toEqual(['f1', 'o1']) // le .fit importé à la main et les données des autres restent
+    expect(mem.health.size).toBe(0)
     expect(mem.links.get('u1')!.state).toBe('non_liee')
   })
 

@@ -38,6 +38,17 @@ export interface Profile {
   id: string; role: Role; firstName: string; email: string; reminderTime: string
   theme: 'auto' | 'clair' | 'sombre'; notifications: boolean; createdAt: string; onboarded: boolean
 }
+/** Accord RGPD : `version` = version du texte accepté (CONSENT_VERSION). Retirer son accord = supprimer son compte. */
+export interface Consent { id: string; clientId: string; version: number; at: string }
+/** À augmenter si le texte de l'accord change sur le fond : chacun doit alors le relire et l'accepter de nouveau. */
+export const CONSENT_VERSION = 1
+export const hasConsent = (d: DB, clientId: string): boolean => d.consents.some((c) => c.clientId === clientId && c.version >= CONSENT_VERSION)
+export function giveConsent(clientId: string): void {
+  mutate((d) => {
+    d.consents = d.consents.filter((c) => c.clientId !== clientId)
+    d.consents.push({ id: clientId, clientId, version: CONSENT_VERSION, at: new Date().toISOString() })
+  })
+}
 export interface EditEntry { id: string; programId: string; clientId: string; by: Role; byName: string; text: string; at: string }
 export interface Comment { id: string; sessionId: string; clientId: string; authorId: string; authorRole: Role; authorName: string; text: string; parentId?: string; at: string }
 export interface AppNotification { id: string; userId: string; title: string; body: string; link?: string; at: string; read: boolean }
@@ -83,6 +94,8 @@ export interface DB {
   manualRecords: ManualRecord[]
   /** Mouvements de musculation suivis dans la rubrique Records. */
   recordSettings: RecordSettings[]
+  /** Accord donné à l'ouverture (RGPD : données de santé), avec sa date et la version du texte accepté. */
+  consents: Consent[]
   sessionUserId: string | null
   seeded: boolean
   lastJobs: Record<string, string>
@@ -92,7 +105,7 @@ export interface DB {
 const KEY = REMOTE ? 'mind.db.remote.v1' : 'mind.db.v2'
 const empty = (): DB => ({
   v: 1, users: [], profiles: [], questionnaires: [], drafts: {}, programs: [], checkins: [], adaptations: [],
-  edits: [], comments: [], records: [], notifications: [], analyses: [], importedRuns: [], health: [], garminSettings: [], garminLinks: [], googleLinks: [], weights: [], modules: [], nutritionSettings: [], nutritionDays: [], recipes: [], customFoods: [], manualRecords: [], recordSettings: [], sessionUserId: null, seeded: false, lastJobs: {},
+  edits: [], comments: [], records: [], notifications: [], analyses: [], importedRuns: [], health: [], garminSettings: [], garminLinks: [], googleLinks: [], weights: [], modules: [], nutritionSettings: [], nutritionDays: [], recipes: [], customFoods: [], manualRecords: [], recordSettings: [], consents: [], sessionUserId: null, seeded: false, lastJobs: {},
 })
 
 function load(): DB {
@@ -229,6 +242,7 @@ export function purgeClient(d: DB, clientId: string): void {
   d.customFoods = mine(d.customFoods)
   d.manualRecords = mine(d.manualRecords)
   d.recordSettings = mine(d.recordSettings)
+  d.consents = mine(d.consents)
   d.notifications = d.notifications.filter((n) => n.userId !== clientId && n.link !== link)
 }
 
@@ -238,6 +252,69 @@ export function deleteClientLocal(clientId: string): boolean {
   if (!target || target.role === 'coach' || currentUser()?.role !== 'coach') return false
   mutate((d) => purgeClient(d, clientId))
   return true
+}
+
+/** Mode démo : l'utilisateur supprime son propre compte (jamais un coach). En ligne : `deleteMyAccountRemote`. */
+export function deleteMyAccountLocal(): boolean {
+  const me = currentUser()
+  if (!me || me.role === 'coach') return false
+  mutate((d) => { purgeClient(d, me.id); d.sessionUserId = null })
+  return true
+}
+
+/**
+ * Toutes les données d'une personne, pour « Exporter mes données » (droit d'accès et de portabilité).
+ * Sans mot de passe (même haché) ni secret : les clés de montre restent chiffrées sur le serveur et ne sont jamais ici.
+ */
+export function exportMyData(d: DB, userId: string): Record<string, unknown> {
+  const mine = <T extends { clientId: string }>(xs: T[]) => xs.filter((x) => x.clientId === userId)
+  const profile = d.profiles.find((p) => p.id === userId)
+  return {
+    app: 'MIND',
+    exportedAt: new Date().toISOString(),
+    profile,
+    questionnaires: mine(d.questionnaires),
+    draft: d.drafts[userId] ?? null,
+    programs: mine(d.programs),
+    checkins: mine(d.checkins),
+    adaptations: mine(d.adaptations),
+    edits: mine(d.edits),
+    comments: mine(d.comments),
+    records: mine(d.records),
+    analyses: mine(d.analyses),
+    importedRuns: mine(d.importedRuns),
+    health: mine(d.health),
+    watchSettings: mine(d.garminSettings),
+    garminLink: mine(d.garminLinks),
+    googleHealthLink: mine(d.googleLinks),
+    weights: mine(d.weights),
+    modules: mine(d.modules),
+    nutritionSettings: mine(d.nutritionSettings),
+    nutritionDays: mine(d.nutritionDays),
+    recipes: mine(d.recipes),
+    customFoods: mine(d.customFoods),
+    manualRecords: mine(d.manualRecords),
+    recordSettings: mine(d.recordSettings),
+    consents: mine(d.consents),
+    notifications: d.notifications.filter((n) => n.userId === userId),
+  }
+}
+
+/**
+ * La montre Garmin est déliée : retire de la copie locale ce que Garmin a envoyé (le serveur l'a déjà effacé, voir `deleteGarminData`).
+ * Les séances déjà faites gardent distance et temps dans le carnet, sans lien vers l'activité supprimée.
+ * Pas et sommeil restent si Google Health est lié (ils viennent aussi de Google). Les .fit importés à la main restent.
+ */
+export function forgetGarminData(clientId: string): void {
+  mutate((d) => {
+    const gone = new Set(d.importedRuns.filter((r) => r.clientId === clientId && r.source === 'garmin').map((r) => r.id))
+    d.importedRuns = d.importedRuns.filter((r) => !gone.has(r.id))
+    if (googleLinkOf(d, clientId)?.state !== 'liee') d.health = d.health.filter((h) => h.clientId !== clientId)
+    for (const p of d.programs) {
+      if (p.clientId !== clientId) continue
+      for (const s of allSessions(p)) if (s.runLog?.importedRunId && gone.has(s.runLog.importedRunId)) delete s.runLog.importedRunId
+    }
+  })
 }
 
 // ------------------------------------------------------------------ sélecteurs

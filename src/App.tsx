@@ -1,6 +1,8 @@
 import { lazy, Suspense, useEffect } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
-import { currentUser, runDailyJobs, useDB } from './lib/store'
+import { currentUser, hasConsent, runDailyJobs, useDB } from './lib/store'
+import { REMOTE } from './lib/supabase'
+import Consent from './pages/Consent'
 import { useLook } from './ui/look'
 import { PageSkeleton, Toaster } from './ui/kit'
 import { RestBanner } from './ui/rest'
@@ -43,6 +45,9 @@ export default function App() {
   // lien « Mot de passe oublié » ouvert : la session vient du lien, on choisit d'abord le nouveau mot de passe
   if (recovery && me) return (<><ResetPassword /><Toaster /></>)
   if (!me) return (<><Routes><Route path="*" element={<Auth />} /></Routes><UpdateBanner /><Toaster /><Splash /></>)
+
+  // accord RGPD : en ligne, on attend les données du serveur (sinon l'écran s'afficherait à tort avant leur arrivée)
+  if (me.role === 'client' && (!REMOTE || hydrations > 0) && !hasConsent(db, me.id)) return (<><Consent me={me} /><Toaster /></>)
 
   const home = me.role === 'coach' ? '/coach' : me.onboarded ? '/app/today' : '/onboarding'
   return (

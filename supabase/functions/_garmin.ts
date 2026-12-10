@@ -40,6 +40,14 @@ export function makeDeps(): Deps {
       if (error) throw new Error('integrations: ' + error.message)
     },
     async deleteIntegration(userId) { await db.from('integrations').delete().eq('user_id', userId) },
+    async deleteGarminData(userId) {
+      const runs = await db.from('records').delete().eq('client_id', userId).eq('kind', 'ir').eq('data->>source', 'garmin')
+      if (runs.error) throw new Error('records: ' + runs.error.message)
+      const { data: google } = await db.from('google_health_integrations').select('user_id').eq('user_id', userId).maybeSingle()
+      if (google) return // pas et sommeil viennent aussi de Google Health : on les garde
+      const health = await db.from('records').delete().eq('client_id', userId).eq('kind', 'hd')
+      if (health.error) throw new Error('records: ' + health.error.message)
+    },
     async listIntegrations() {
       const { data } = await db.from('integrations').select('*').eq('provider', 'garmin_personal').eq('status', 'liee')
       return ((data ?? []) as Row[]).map(fromRow)

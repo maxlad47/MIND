@@ -170,6 +170,7 @@ export function RunReport({ run, session, maxHr }: { run: ImportedRun; session: 
           )}
         </Block>
       )}
+      {run.source !== 'manuel' && <p className="text-[12px] text-faint mt-2 px-1">{run.source === 'garmin' ? 'Données : Garmin' : run.source === 'google' ? 'Données : Google Health' : 'Données : fichier .fit de ta montre'}</p>}
     </>
   )
 }
