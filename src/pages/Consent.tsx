@@ -9,7 +9,7 @@ import { Button, Icon, Sheet, toast } from '@/ui/kit'
 
 export const legalUrl = (page: 'confidentialite' | 'conditions') => `${import.meta.env.BASE_URL}${page}.html`
 
-export const CONTROLLER = 'Max, développeur de MIND, à titre personnel (pas de société)'
+export const CONTROLLER = 'Max, développeur de MIND'
 
 export default function Consent({ me }: { me: Profile }) {
   const [ok, setOk] = useState(false)
