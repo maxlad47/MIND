@@ -31,20 +31,9 @@ create table if not exists public.garmin_access (
 alter table public.garmin_access enable row level security;
 revoke all on public.garmin_access from anon, authenticated;
 
--- ============================================================ BLOC 2 : synchro automatique toutes les 30 minutes
--- À exécuter APRÈS le déploiement des fonctions, en remplaçant <PROJECT_REF> et <SERVICE_ROLE_KEY> (Settings > API).
--- Ne jamais mettre la clé service_role ailleurs que dans ce SQL (c'est la base qui appelle la fonction, pas le navigateur).
-create extension if not exists pg_cron;
-create extension if not exists pg_net;
-
-select cron.schedule('mind-garmin-sync', '*/30 * * * *', $$
-  select net.http_post(url := 'https://<PROJECT_REF>.supabase.co/functions/v1/garmin-personal-sync?forceFunctionRegion=us-east-1',
-    headers := jsonb_build_object('Authorization', 'Bearer <SERVICE_ROLE_KEY>', 'Content-Type', 'application/json'), body := '{}'::jsonb);
-$$);
-
--- Tâche déjà créée avant le 5 décembre 2026 : impose la région us-east-1 (Garmin répond 500 aux serveurs Supabase d'Europe), sans retaper la clé.
--- select cron.alter_job(jobid, command := replace(command, '/garmin-personal-sync''', '/garmin-personal-sync?forceFunctionRegion=us-east-1'''))
---   from cron.job where jobname = 'mind-garmin-sync' and command not like '%forceFunctionRegion%';
+-- ============================================================ BLOC 2 : (retiré) synchro de la clé personnelle
+-- La clé personnelle Garmin a été remplacée par l'accès officiel Starter : Garmin envoie lui-même les données (garmin-push),
+-- il n'y a plus rien à synchroniser. Voir BLOC 4 pour arrêter l'ancienne tâche planifiée.
 
 -- ============================================================ BLOC 3 : accès officiel Starter (à exécuter AVANT d'activer Starter, sans danger si relancé)
 -- Identifiant Garmin de l'utilisateur : relie une notification Garmin au compte MIND (un compte Garmin = un seul compte MIND).
@@ -75,3 +64,8 @@ begin
 end $$;
 revoke all on function public.garmin_merge_health(text, uuid, text, jsonb) from public, anon, authenticated;
 grant execute on function public.garmin_merge_health(text, uuid, text, jsonb) to service_role;
+
+-- ============================================================ BLOC 4 : retrait des clés personnelles (une fois tout le monde passé sur Starter)
+-- Arrête la synchro toutes les 30 minutes (elle appelait garmin-personal-sync, aux États-Unis) et efface les clés personnelles restantes.
+select cron.unschedule('mind-garmin-sync');
+delete from public.integrations where provider = 'garmin_personal';

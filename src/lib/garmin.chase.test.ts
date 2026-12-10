@@ -34,10 +34,8 @@ describe('relance automatique après une sortie', () => {
 })
 
 describe('région des fonctions serveur', () => {
-  it('tout en Irlande, sauf la clé personnelle Garmin (temporaire, Garmin bloque l\'Europe)', async () => {
+  it('tout en Irlande, sans exception', async () => {
     const { garmin } = await setup()
-    expect(garmin.regionOf('garmin-personal-sync')).toBe('?forceFunctionRegion=us-east-1')
-    expect(garmin.regionOf('garmin-personal-link')).toBe('?forceFunctionRegion=us-east-1')
-    for (const fn of ['garmin-connect', 'garmin-link', 'google-health-sync', 'google-health-link', 'poids']) expect(garmin.regionOf(fn)).toBe('?forceFunctionRegion=eu-west-1')
+    for (const fn of ['garmin-connect', 'garmin-push', 'google-health-sync', 'google-health-link', 'poids']) expect(garmin.regionOf(fn)).toBe('?forceFunctionRegion=eu-west-1')
   })
 })

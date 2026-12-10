@@ -1,4 +1,5 @@
-// Liaison et synchronisation de la clé personnelle Garmin. Toute la logique est ici, avec des dépendances injectées
+// Liaison et synchronisation de la clé personnelle Garmin — RETIRÉE (plus aucune fonction en ligne ne l'utilise depuis le passage à Starter) ;
+// gardé pour les types partagés (`Deps`) et l'effacement des données. Liaison actuelle : starter.ts. Toute la logique est ici, avec des dépendances injectées
 // (base de données, réseau, horloge, secret) : l'Edge Function n'est qu'un mince branchement, et les tests tournent sans Garmin ni Supabase.
 import { decryptSecret, encryptSecret } from './crypto.ts'
 import { fetchActivity, fetchDailyKcal, fetchHealth, GarminError, isRetryLater, isUnauthorized, listActivities, requestToken, typeFromKey, type Fetch } from './personal.ts'

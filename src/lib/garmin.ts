@@ -1,14 +1,12 @@
-// Liaison montre côté app (Garmin par clé personnelle, Google Health par compte Google) : appels aux Edge Functions et tâches de fond. La clé personnelle n'est JAMAIS gardée ici :
-// elle part une seule fois en HTTPS vers `garmin-personal-link`, puis le champ est vidé. Rien dans localStorage.
+// Liaison montre côté app (Garmin par l'accès officiel, Google Health par compte Google) : appels aux Edge Functions et tâches de fond.
+// Aucun jeton n'est gardé ici : ils restent chiffrés sur le serveur. Garmin envoie lui-même les données (garmin-push) ; Google est synchronisé.
 import { useEffect } from 'react'
-import { addDays, todayISO } from '@/engine/utils'
+import { todayISO } from '@/engine/utils'
 import { useHydrations } from './remote'
 import { allSessions } from '@/engine/adapt'
 import { attachPendingRuns, googleLinkOf, linkOf, programOf, useDB, type DB } from './store'
 import { REMOTE, supabase } from './supabase'
 
-/** Liaison par clé personnelle : active dans l'app en ligne quand VITE_GARMIN_PERSONAL=true. */
-export const GARMIN_PERSONAL = import.meta.env.VITE_GARMIN_PERSONAL === 'true'
 /** Accès officiel Garmin Starter (OAuth, Garmin envoie les données) : actif quand VITE_GARMIN_ENABLED=true. */
 export const GARMIN_STARTER = import.meta.env.VITE_GARMIN_ENABLED === 'true'
 /** Google Health (Fitbit, Pixel Watch) : liaison en un clic, active quand VITE_GOOGLE_HEALTH=true. */
@@ -17,21 +15,14 @@ export const GOOGLE_HEALTH = import.meta.env.VITE_GOOGLE_HEALTH === 'true'
 const base = import.meta.env.VITE_SUPABASE_URL as string | undefined
 const anon = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
 
-export const DURATIONS: { days: number; label: string }[] = [{ days: 30, label: '30 jours' }, { days: 90, label: '90 jours' }, { days: 180, label: '180 jours' }, { days: 365, label: '1 an' }]
-/** Date d'expiration de la clé d'après la durée choisie chez Garmin. */
-export const expiryFrom = (days: number, today = todayISO()): string => addDays(today, days)
-
 export interface CallResult { ok: boolean; status: number; message?: string; data: Record<string, unknown> }
 
 /**
- * Région où tournent les fonctions serveur. Par défaut : l'Irlande (eu-west-1), où est la base : rien ne passe par les États-Unis.
- * Seule exception, TEMPORAIRE : les fonctions de la clé personnelle Garmin (`garmin-personal-*`). Depuis le 4 décembre 2026, Garmin
- * répond « 500 » aux demandes de jeton venues des serveurs Supabase d'Europe (et de l'ouest américain), même avec une clé valide ;
- * depuis us-east-1 tout passe (testé région par région). À retirer avec les clés personnelles, quand l'accès officiel Starter les remplace.
+ * Région où tournent les fonctions serveur : toujours l'Irlande (eu-west-1), où est la base. Rien ne passe par les États-Unis
+ * (l'ancienne exception, les fonctions de la clé personnelle Garmin en us-east-1, a disparu avec les clés personnelles).
  */
 export const EU_REGION = 'eu-west-1'
-export const GARMIN_REGION = 'us-east-1'
-export const regionOf = (fn: string) => `?forceFunctionRegion=${fn.startsWith('garmin-personal-') ? GARMIN_REGION : EU_REGION}`
+export const regionOf = (_fn: string) => `?forceFunctionRegion=${EU_REGION}`
 
 /** Appel d'une Edge Function avec la session de l'utilisateur. */
 export async function callFunction(fn: string, body: object): Promise<CallResult> {
@@ -47,13 +38,6 @@ export async function callFunction(fn: string, body: object): Promise<CallResult
     return { ok: false, status: 0, message: 'Pas de connexion : réessaie dans un instant.', data: {} }
   }
 }
-
-/** Envoie la clé UNE fois ; l'appelant vide son champ ensuite. */
-export const linkGarmin = (apiKey: string, durationDays: number) => callFunction('garmin-personal-link', { action: 'link', apiKey, durationDays })
-export const unlinkGarmin = () => callFunction('garmin-personal-link', { action: 'unlink' })
-/** Coach : autorise (ou non) la liaison par clé personnelle pour un client. */
-export const setGarminAllowed = (clientId: string, allowed: boolean) => callFunction('garmin-personal-link', { action: 'allow', clientId, allowed })
-export const syncGarmin = (reason: 'open' | 'manual' = 'manual') => callFunction('garmin-personal-sync', { reason })
 
 // ------------------------------------------------------------------ Google Health
 /** Ouvre l'écran de consentement Google ; Google renvoie ensuite sur la même page avec `?google=ok|refus|erreur|compte|portees`. */
@@ -79,13 +63,13 @@ export const GOOGLE_RETURN: Record<string, string> = {
 const OPEN_KEY = 'mind.garmin.openSync'
 const OPEN_GAP_MS = 60 * 1000
 /** À l'ouverture de l'app (ou au retour dedans) : au plus une synchro par minute (le serveur applique la même limite). */
-export async function syncOnOpen(now = Date.now(), which: { garmin: boolean; google: boolean } = { garmin: true, google: false }): Promise<void> {
+export async function syncOnOpen(now = Date.now()): Promise<void> {
   try {
     const last = Number(localStorage.getItem(OPEN_KEY) ?? 0)
     if (now - last < OPEN_GAP_MS) return
     localStorage.setItem(OPEN_KEY, String(now))
   } catch { /* stockage indisponible : le serveur limite quand même */ }
-  await Promise.all([which.garmin ? syncGarmin('open') : null, which.google ? syncGoogleHealth('open') : null])
+  await syncGoogleHealth('open') // Garmin n'a rien à synchroniser : il envoie lui-même
 }
 
 /** « il y a 12 min » */
@@ -128,11 +112,10 @@ export function useGarminAuto(userId: string): void {
   const hydrations = useHydrations()
   // après chaque chargement serveur : rattache les nouvelles sorties et répare celles dont la séance a perdu les données
   useEffect(() => { if (hydrations > 0 && hasProgram) attachPendingRuns() }, [pending, hasProgram, hydrations])
-  const garmin = REMOTE && GARMIN_PERSONAL && linkOf(db, userId)?.state === 'liee' && !isStarterLink(linkOf(db, userId)) && !garminPaused(db, userId) // Starter : Garmin envoie lui-même
+  // Garmin envoie lui-même ses données : seule la liaison Google se synchronise depuis l'app
   const google = REMOTE && GOOGLE_HEALTH && googleLinkOf(db, userId)?.state === 'liee'
   const chase = shouldChase(db, userId)
-  const active = garmin || google
-  const which = { garmin, google }
+  const active = google
   // retour de l'écran Google ou Garmin : message, puis l'adresse redevient propre
   useEffect(() => {
     const q = new URLSearchParams(window.location.search)
@@ -146,19 +129,19 @@ export function useGarminAuto(userId: string): void {
   // ouverture, puis chaque retour dans l'app (iPhone : l'app est suspendue en arrière-plan, rien ne tourne pendant ce temps)
   useEffect(() => {
     if (!active) return
-    void syncOnOpen(Date.now(), which)
-    const vis = () => { if (document.visibilityState === 'visible') { visibleSince = Date.now(); void syncOnOpen(Date.now(), which) } }
+    void syncOnOpen(Date.now())
+    const vis = () => { if (document.visibilityState === 'visible') { visibleSince = Date.now(); void syncOnOpen(Date.now()) } }
     document.addEventListener('visibilitychange', vis)
     return () => document.removeEventListener('visibilitychange', vis)
-  }, [userId, garmin, google])
+  }, [userId, google])
   // sortie attendue : on relance chaque minute pendant 20 minutes, tant que l'app est à l'écran ; s'arrête dès que la sortie est rattachée
   useEffect(() => {
     if (!active || !chase) return
     const id = setInterval(() => {
-      if (document.visibilityState === 'visible' && Date.now() - visibleSince < CHASE_FOR_MS) void syncOnOpen(Date.now(), which)
+      if (document.visibilityState === 'visible' && Date.now() - visibleSince < CHASE_FOR_MS) void syncOnOpen(Date.now())
     }, CHASE_EVERY_MS)
     return () => clearInterval(id)
-  }, [userId, garmin, google, chase])
+  }, [userId, google, chase])
 }
 /** Moment où l'app est revenue à l'écran (ou a été ouverte). */
 let visibleSince = Date.now()

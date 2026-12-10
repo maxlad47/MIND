@@ -1,4 +1,5 @@
-// Adaptateur « clé API personnelle » Garmin (tier Personal) : lecture seule, en mode pull. Réseau injecté : testable sans Garmin.
+// Adaptateur « clé API personnelle » Garmin (tier Personal) — RETIRÉ en ligne (remplacé par starter.ts) ; GarminError et typeFromKey servent encore.
+// Lecture seule, en mode pull. Réseau injecté : testable sans Garmin.
 //
 // VÉRIFIÉ (client officiel github.com/garmin/connect-personal-api-python + pages developer.garmin.com, 2026-11-23) :
 //   - base `https://personal.connectapi.garmin.com` ;
