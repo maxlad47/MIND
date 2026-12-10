@@ -32,7 +32,7 @@ export default function Consent({ me }: { me: Profile }) {
         <p className="text-[15px] text-muted leading-snug">Bonjour {me.firstName || 'à toi'}. MIND a besoin de ton accord pour fonctionner. En bref :</p>
 
         <ul className="flex flex-col gap-2.5 text-[14.5px] leading-snug">
-          <li className="bg-surface rounded-2xl p-3.5"><b>Ce que MIND garde :</b> ton profil et ton formulaire (âge, poids, taille, blessures), tes séances, et si tu les actives ton poids, ta diète et les données de ta montre (sorties, fréquence cardiaque, pas, sommeil). Certaines sont des <b>données de santé</b>.</li>
+          <li className="bg-surface rounded-2xl p-3.5"><b>Ce que MIND garde :</b> ton profil et ton formulaire (âge, poids, taille, blessures), tes séances, et si tu les actives ton poids, ta diète et les données de ta montre (sorties, fréquence cardiaque, pas, sommeil, identifiant de ton compte Garmin). Certaines sont des <b>données de santé</b>.</li>
           <li className="bg-surface rounded-2xl p-3.5"><b>Pourquoi :</b> construire et suivre ton programme, et te montrer ta progression. Jamais de publicité, jamais de vente.</li>
           <li className="bg-surface rounded-2xl p-3.5"><b>Qui les voit :</b> toi, et l'administrateur de MIND (son développeur) pour faire marcher l'app et t'aider. Personne d'autre.</li>
           <li className="bg-surface rounded-2xl p-3.5"><b>Responsable de tes données :</b> {CONTROLLER}.</li>
