@@ -1,4 +1,4 @@
--- MIND — suppression d'un profil client par le coach. À exécuter UNE FOIS dans Supabase > SQL Editor (sans danger si relancé).
+-- MIND — suppression de comptes (par le coach, ou par chacun pour le sien) + durcissement. À exécuter dans Supabase > SQL Editor (sans danger si relancé).
 --
 -- Supprimer le compte (auth.users) efface en cascade : profil, enregistrements (questionnaires, programmes, séances,
 -- commentaires, records, santé…), boîte de réception, clé Garmin chiffrée et autorisation Garmin.
@@ -45,3 +45,11 @@ end $$;
 
 revoke all on function public.delete_my_account() from public, anon;
 grant execute on function public.delete_my_account() to authenticated;
+
+-- ------------------------------------------------------------------------------------------------
+-- Durcissement (contrôle de sécurité Supabase, 2026-12-10) : fonctions qui n'ont pas à être appelables depuis l'API.
+-- handle_new_user est une fonction de trigger (création du profil à l'inscription) : le trigger continue de marcher.
+-- is_coach reste utilisable par les comptes connectés (règles d'accès), mais plus sans connexion.
+revoke execute on function public.handle_new_user() from public, anon, authenticated;
+revoke execute on function public.is_coach() from public, anon;
+grant execute on function public.is_coach() to authenticated;
