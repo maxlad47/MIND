@@ -334,6 +334,13 @@ export async function deleteClientRemote(clientId: string): Promise<{ ok: boolea
 }
 
 /** L'utilisateur supprime son propre compte (et tout ce qui lui appartient). Nécessite `supabase/suppression.sql`. */
+/** Nom légal du responsable des données (supabase/responsable.sql) : lisible seulement connecté, jamais dans le code public. */
+export async function fetchControllerName(): Promise<string | null> {
+  if (!supabase) return null
+  const { data, error } = await supabase.rpc('controller_name')
+  return !error && typeof data === 'string' && data.trim() && !data.includes('<') ? data.trim() : null
+}
+
 export async function deleteMyAccountRemote(): Promise<{ ok: boolean; error?: string }> {
   if (!supabase) return { ok: false, error: 'Pas de serveur.' }
   if (timer) { clearTimeout(timer); timer = null } // rien à envoyer : tout va être effacé

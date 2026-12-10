@@ -5,7 +5,7 @@ import { deleteMyAccountLocal, exportMyData, googleLinkOf, programOf, questionna
 import { signOut } from '@/lib/auth'
 import { deleteMyAccountRemote } from '@/lib/remote'
 import { unlinkGoogleHealth } from '@/lib/garmin'
-import { legalUrl } from './Consent'
+import { controllerLabel, legalUrl, useControllerName } from './Consent'
 import { REMOTE } from '@/lib/supabase'
 import { ensureSeed } from '@/lib/seed'
 import { isIOS, isStandalone, pushState, requestPush, testNotification } from '@/lib/push'
@@ -228,6 +228,7 @@ function MyDataGroup({ userId }: { userId: string }) {
   const me = db.profiles.find((p) => p.id === userId)!
   const [deleting, setDeleting] = useState(false)
   const [busy, setBusy] = useState(false)
+  const controller = useControllerName()
 
   const onExport = async () => {
     const json = JSON.stringify(exportMyData(db, userId), null, 2)
@@ -257,7 +258,7 @@ function MyDataGroup({ userId }: { userId: string }) {
   }
 
   return (<>
-    <Group header="Mes données" footer={me.role === 'client' ? 'L\'export contient tout ce que MIND garde sur toi, dans un fichier lisible (JSON). Supprimer ton compte retire aussi ton accord.' : undefined}>
+    <Group header="Mes données" footer={me.role === 'client' ? `L'export contient tout ce que MIND garde sur toi, dans un fichier lisible (JSON). Supprimer ton compte retire aussi ton accord. Responsable de tes données : ${controllerLabel(controller)}.` : undefined}>
       <Row onClick={() => void onExport()}><RowIcon name="share" color="#0A84FF" /><div className="flex-1 font-semibold">Exporter mes données</div><Icon name="chevron" size={18} color="var(--faint)" /></Row>
       <Row onClick={() => window.open(legalUrl('confidentialite'), '_blank')}><RowIcon name="alert" color="#8E8E93" /><div className="flex-1 font-semibold">Politique de confidentialité</div><Icon name="chevron" size={18} color="var(--faint)" /></Row>
       <Row onClick={() => window.open(legalUrl('conditions'), '_blank')}><RowIcon name="edit" color="#8E8E93" /><div className="flex-1 font-semibold">Conditions d'utilisation</div><Icon name="chevron" size={18} color="var(--faint)" /></Row>
