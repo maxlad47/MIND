@@ -127,7 +127,7 @@ Un exercice n'est plus limité à « N séries identiques » (qui reste le cas p
 Une course peut arriver de trois façons, et suit toujours **le même chemin** : rattachement automatique à la séance prévue, puis un **bilan en deux réponses** (séance respectée ? effort RPE ?).
 
 - **Sans montre liée** : sur une séance de course, « Fait comme prévu » (une touche), « Saisie rapide » (distance + temps) ou « Importer depuis ma montre (.FIT) » (le `.fit` ou le `.zip` de « Exporter l'original » de Garmin Connect).
-- **Clé API personnelle Garmin** : retirée (remplacée par Starter). Toutes les fonctions serveur sont forcées en Irlande (`eu-west-1`), sans exception : plus aucun passage par les États-Unis. `google-health-webhook` ne fait que relayer vers `google-health-sync` en Irlande ; l'adresse `garmin-push` donnée à Garmin finit par `&forceFunctionRegion=eu-west-1`.
+- **Clé API personnelle Garmin** : retirée (remplacée par Starter). Toutes les fonctions serveur sont forcées en Irlande (`eu-west-1`), sans exception : plus aucun passage par les États-Unis. Pas de notifications Google (elles arriveraient aux États-Unis) : synchro Google à l'ouverture de l'app et toutes les 30 minutes. `garmin-push` : secret dans le chemin (Garmin retire les `?…`) ; hors d'Europe, refus immédiat sans lire le message (307 vers l'Irlande).
 - **Accès officiel Starter** (OAuth2 PKCE, Garmin envoie les données à `garmin-push`, en Irlande) : prêt, activé par `VITE_GARMIN_ENABLED` ; mise en service dans [MISE_EN_LIGNE.md](MISE_EN_LIGNE.md) (« Garmin officiel »). Délier, suppression du compte, désinscription ou permission retirée depuis Garmin : données Garmin effacées automatiquement.
 
 ```

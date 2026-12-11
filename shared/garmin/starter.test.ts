@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { decryptSecret, encryptSecret } from './crypto'
 import {
-  buildAuthorizeUrl, codeChallengeOf, pushSecretOf, codeVerifierOf, dailyPatch, handleCallback, handleConnect, handlePush, parsePermissions, parseStarterActivity,
+  buildAuthorizeUrl, codeChallengeOf, pushGate, pushSecretOf, codeVerifierOf, dailyPatch, handleCallback, handleConnect, handlePush, parsePermissions, parseStarterActivity,
   sameSecret, signState, sleepPatch, STARTER, verifyState, type HealthPatch, type StarterConfig, type StarterDeps, type StarterIntegration,
 } from './starter'
 import type { GarminLink, ImportedRun } from './types'
@@ -182,6 +182,16 @@ describe('notifications Garmin', () => {
     expect(pushSecretOf('http://localhost/garmin-push/abc123/')).toBe('abc123')
     expect(pushSecretOf('https://x.supabase.co/functions/v1/garmin-push?token=t1&forceFunctionRegion=eu-west-1')).toBe('t1')
     expect(pushSecretOf('https://x.supabase.co/functions/v1/garmin-push')).toBeUndefined()
+  })
+  it('porte d\'entrée : traite en Europe seulement, refuse ailleurs sans rien lire (307 vers l\'Irlande, jamais de boucle)', () => {
+    const base = 'https://x.supabase.co/functions/v1/garmin-push'
+    expect(pushGate(`${base}/abc123`, 'eu-west-1', 'abc123')).toEqual({ action: 'traiter' })
+    expect(pushGate(`${base}/abc123`, 'eu-west-3', 'abc123')).toEqual({ action: 'traiter' })
+    expect(pushGate(`${base}/faux`, 'eu-west-1', 'abc123')).toEqual({ action: 'refuser', status: 401 })
+    expect(pushGate(base, 'us-east-2', 'abc123')).toEqual({ action: 'refuser', status: 401 })
+    expect(pushGate(`${base}/abc123`, 'us-east-2', 'abc123')).toEqual({ action: 'europe', location: `${base}/abc123?forceFunctionRegion=eu-west-1` })
+    expect(pushGate(`${base}/abc123?forceFunctionRegion=eu-west-1`, 'us-east-2', 'abc123')).toEqual({ action: 'refuser', status: 503 })
+    expect(pushGate(`${base}/abc123`, '', 'abc123')).toEqual({ action: 'refuser', status: 503 })
   })
   it('lit un résumé d\'activité', () => {
     expect(parseStarterActivity(activity)).toMatchObject({ externalId: 'garmin:99', startAt: '2026-11-22T08:30:00', km: 6, seconds: 1800, avgPaceSec: 300, avgHr: 150, activityType: 'route' })

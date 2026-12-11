@@ -67,5 +67,6 @@ grant execute on function public.garmin_merge_health(text, uuid, text, jsonb) to
 
 -- ============================================================ BLOC 4 : retrait des clés personnelles (une fois tout le monde passé sur Starter)
 -- Arrête la synchro toutes les 30 minutes (elle appelait garmin-personal-sync, aux États-Unis) et efface les clés personnelles restantes.
-select cron.unschedule('mind-garmin-sync');
+-- Sans danger si relancé, ou si la tâche est déjà supprimée (c'est le cas depuis le 10/12/2026).
+select cron.unschedule(jobid) from cron.job where jobname = 'mind-garmin-sync';
 delete from public.integrations where provider = 'garmin_personal';

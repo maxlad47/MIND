@@ -113,6 +113,24 @@ export function pushSecretOf(url: string): string | undefined {
   const m = u.pathname.match(/\/garmin-push\/([^/]+)\/?$/)
   return m?.[1] ?? u.searchParams.get('token') ?? undefined
 }
+/**
+ * Porte d'entrée de garmin-push, décidée AVANT de lire le corps (seule l'adresse est regardée).
+ * - mauvais secret → 401 ;
+ * - en Europe (`SB_REGION` commence par `eu-`) → traitement ;
+ * - ailleurs (Garmin appelle depuis les États-Unis, et Supabase lance alors la fonction là-bas) → refus immédiat, sans lire ni relayer :
+ *   307 vers la même adresse + `forceFunctionRegion=eu-west-1`. C'est Garmin qui renvoie (ou non) sa notification en Irlande ;
+ *   MIND n'envoie rien. Si l'adresse porte déjà `forceFunctionRegion` (jamais de boucle) ou si la région est inconnue → 503.
+ */
+export type PushGate = { action: 'traiter' } | { action: 'refuser'; status: 401 | 503 } | { action: 'europe'; location: string }
+export function pushGate(publicUrl: string, region: string, pushSecret: string): PushGate {
+  const token = pushSecretOf(publicUrl)
+  if (!token || !sameSecret(token, pushSecret)) return { action: 'refuser', status: 401 }
+  if (region.startsWith('eu-')) return { action: 'traiter' }
+  const u = new URL(publicUrl)
+  if (!region || u.searchParams.has('forceFunctionRegion')) return { action: 'refuser', status: 503 }
+  u.searchParams.set('forceFunctionRegion', 'eu-west-1')
+  return { action: 'europe', location: u.toString() }
+}
 const STATE_TTL_MS = 15 * 60 * 1000
 /** Chemin de retour accepté : une route de l'app (routeur à dièse), jamais une autre adresse. */
 const safePath = (p: unknown): string => (typeof p === 'string' && /^\/[A-Za-z0-9/_-]*$/.test(p) && !p.startsWith('//') ? p : '/')

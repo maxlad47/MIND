@@ -82,10 +82,12 @@ npx supabase functions deploy garmin-push --no-verify-jwt --import-map supabase/
 ```
 3. Portail Garmin, **Endpoint Configuration** : même adresse pour tous les types utilisés (copiée dans le presse-papier, jamais affichée) :
 ```bash
-echo "https://awlpnsqphnmtzhbkadiy.supabase.co/functions/v1/garmin-push?token=$(grep '^GARMIN_PUSH_SECRET=' .env.garmin.local | cut -d= -f2-)&forceFunctionRegion=eu-west-1" | tr -d '\n' | pbcopy
+echo "https://awlpnsqphnmtzhbkadiy.supabase.co/functions/v1/garmin-push/$(grep '^GARMIN_PUSH_SECRET=' .env.garmin.local | cut -d= -f2-)" | tr -d '\n' | pbcopy
 ```
    Activer : *Activity Files* (ping), *Activities*, *Dailies*, *Sleeps* (push), *Deregistrations*, *User Permissions*. Le reste : désactivé (*on hold*).
-   La fin `&forceFunctionRegion=eu-west-1` garde le traitement en Irlande : ne pas l'enlever.
+   Le secret est à la fin du **chemin** : Garmin retire tout ce qui suit un `?` (vu le 11/12/2026).
+   Garmin appelle depuis les États-Unis : là-bas, `garmin-push` refuse tout de suite, sans lire le message (307 vers l'Irlande).
+   Rien n'est traité hors d'Europe. Si Garmin ne suit pas ce renvoi, il faut une entrée en Europe (relais) : voir README.
 4. `VITE_GARMIN_ENABLED=true` dans `.env.production`, puis pousser (l'app se republie).
 5. Chacun : Profil → Montre → « Lier ma montre Garmin », tout accepter sur la page Garmin.
 
@@ -115,33 +117,23 @@ Même fonctionnement que Garmin : le client la lie une fois dans **Profil → Mo
    → Google affiche un **ID client** et un **code secret** : garde la fenêtre ouverte pour l'étape suivante.
 
 ### 2. Côté Supabase — dans le Terminal, depuis le dossier du projet
-1. **Créer un fichier `.env.google.local`** (il est ignoré par Git, comme `.env.garmin.local`) avec ces 4 lignes :
+1. **Créer un fichier `.env.google.local`** (il est ignoré par Git, comme `.env.garmin.local`) avec ces 3 lignes :
    ```
    GOOGLE_HEALTH_CLIENT_ID=<ID client de l'étape 1.6>
    GOOGLE_HEALTH_CLIENT_SECRET=<code secret de l'étape 1.6>
-   GOOGLE_HEALTH_WEBHOOK_SECRET=Bearer <résultat de : openssl rand -hex 32>
    APP_URL=https://<ton-compte>.github.io/MIND/
    ```
    puis `npx supabase secrets set --env-file .env.google.local` → *« Finished supabase secrets set. »* (le secret de chiffrement `GARMIN_KEY_SECRET` déjà envoyé sert aussi à Google).
 2. **Créer les tables** : SQL Editor → colle le **BLOC 1** de `supabase/google-health.sql` → **Run**.
-3. **Déployer les fonctions** (les deux dernières sans contrôle de session : c'est Google qui les appelle, elles sont protégées autrement) :
+3. **Déployer les fonctions** (la dernière sans contrôle de session : c'est le navigateur qui revient de Google, elle est protégée autrement) :
    `npx supabase functions deploy google-health-link google-health-sync --import-map supabase/functions/deno.json`
-   `npx supabase functions deploy google-health-callback google-health-webhook --no-verify-jwt --import-map supabase/functions/deno.json`
-   (`google-health-webhook` ne fait que contrôler le secret et relayer vers `google-health-sync` forcée en Irlande : aucune donnée de santé n'est traitée hors d'Europe, même si Google appelle depuis les États-Unis.)
+   `npx supabase functions deploy google-health-callback --no-verify-jwt --import-map supabase/functions/deno.json`
    (avec le CLI Supabase 3.x, `--import-map` est obligatoire, sinon : « Relative import path "@supabase/supabase-js" not prefixed… »)
 4. **Synchro de secours** : SQL Editor → **BLOC 2** de `supabase/google-health.sql` (mêmes remplacements que pour Garmin) → **Run**.
 
-### 3. Notifications en direct (recommandé)
-Sans cette étape, tout marche quand même (ouverture de l'app, toutes les 30 min, bouton). Avec, une course arrive dans MIND quelques instants après la synchro de la montre.
-Dans la console Google, ouvre **Cloud Shell** (icône `>_` en haut à droite) et colle, en remplaçant `<NUMERO_PROJET>` et `<SECRET>` (la valeur **complète** de `GOOGLE_HEALTH_WEBHOOK_SECRET`, « Bearer » compris) :
-```bash
-curl -X POST "https://health.googleapis.com/v4/projects/<NUMERO_PROJET>/subscribers?subscriberId=mind" \
-  -H "Authorization: Bearer $(gcloud auth print-access-token)" -H "Content-Type: application/json" \
-  -d '{"endpointUri":"https://awlpnsqphnmtzhbkadiy.supabase.co/functions/v1/google-health-webhook",
-       "subscriberConfigs":[{"dataTypes":["steps","sleep","exercise"],"subscriptionCreatePolicy":"AUTOMATIC"}],
-       "endpointAuthorization":{"secret":"<SECRET>"}}'
-```
-Réponse attendue : `"state": "ACTIVE"`. (Google vérifie l'adresse en l'appelant deux fois, avec et sans le secret : la fonction répond comme il faut.)
+### 3. Pas de notifications en direct
+Retirées le 11/12/2026 : Google les envoie depuis les États-Unis, et la fonction qui les reçoit y tourne. La synchro se fait à l'ouverture
+de l'app, toutes les 30 minutes (tâche planifiée, en Irlande) et par le bouton « Synchroniser ».
 
 ### 4. Afficher la liaison dans l'app
 Ajoute `VITE_GOOGLE_HEALTH=true` dans `.env.production`, pousse sur GitHub (le site se reconstruit), puis :

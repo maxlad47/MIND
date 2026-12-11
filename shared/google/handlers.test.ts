@@ -1,10 +1,10 @@
-// Google Health : lecture des réponses, liaison OAuth, synchro, jetons expirés, 429, webhooks — avec des réponses Google simulées.
+// Google Health : lecture des réponses, liaison OAuth, synchro, jetons expirés, 429 — avec des réponses Google simulées.
 import { describe, expect, it } from 'vitest'
 import { decryptSecret, encryptSecret } from '../garmin/crypto'
 import { stripWatchData } from '../garmin/ai-filter'
 import type { GarminLink, HealthDay, ImportedRun } from '../garmin/types'
 import { API, civilToLocal, parseExercise, parseSleepPoints, parseStepRollup, SCOPES, TOKEN_URL, typeFromExercise, type Fetch, type HttpInit } from './api'
-import { handleCallback, handleLink, handleSync, handleWebhook, webhookAck, signState, syncAll, syncFromWebhook, syncUser, verifyState, type GoogleDeps, type GoogleIntegration, type Notif } from './handlers'
+import { handleCallback, handleLink, handleSync, signState, syncAll, syncUser, verifyState, type GoogleDeps, type GoogleIntegration, type Notif } from './handlers'
 
 const SECRET = btoa(String.fromCharCode(...new Uint8Array(32).map((_, i) => i + 7)))
 const NOW = Date.parse('2026-12-01T10:00:00Z')
@@ -263,38 +263,6 @@ describe('synchro Google Health', () => {
     expect((await handleSync(s.deps, 'jwt-client', 'open')).body.state).toBe('liee')
     expect((await handleSync(s.deps, 'jwt-client', 'open')).body.skipped).toBe(true)
     expect((await syncAll(s.deps)).users).toBe(1)
-  })
-})
-
-// ---------------------------------------------------------------- webhooks
-
-describe('notifications Google (webhook)', () => {
-  const HOOK = 'Bearer hook-secret'
-  it('vérification de l\'adresse : 200 avec le secret, 401 sans', async () => {
-    const s = setup()
-    expect((await handleWebhook(s.deps, HOOK, { authorization: HOOK, body: { type: 'verification' } })).status).toBe(200)
-    expect((await handleWebhook(s.deps, HOOK, { body: { type: 'verification' } })).status).toBe(401)
-  })
-  it('nouvelle sortie : synchro immédiate du bon compte, même juste après une synchro de pas', async () => {
-    const s = setup()
-    await linked(s)
-    s.mem.integrations.set(CLIENT, { ...s.mem.integrations.get(CLIENT)!, lastSync: new Date(NOW - 10_000).toISOString() })
-    const body = [
-      { data: { healthUserId: 'HU-42', dataType: 'steps', operation: 'UPSERT' } },
-      { data: { healthUserId: 'HU-42', dataType: 'exercise', operation: 'UPSERT' } },
-      { data: { healthUserId: 'INCONNU', dataType: 'sleep' } },
-    ]
-    const out = await handleWebhook(s.deps, HOOK, { authorization: HOOK, body })
-    expect(out).toEqual({ status: 204, targets: [{ userId: CLIENT, urgent: true }] })
-    expect(await syncFromWebhook(s.deps, out.targets[0])).toMatchObject({ state: 'liee', imported: 1 })
-    // des pas seuls juste après : on attend la minute
-    expect(await syncFromWebhook(s.deps, { userId: CLIENT, urgent: false })).toBeNull()
-  })
-  it('réception (peut tourner aux États-Unis) : contrôle du secret seulement, rien lu en base, notification passée telle quelle', () => {
-    const body = [{ data: { healthUserId: 'HU-42', dataType: 'exercise' } }]
-    expect(webhookAck(HOOK, { authorization: HOOK, body })).toEqual({ status: 204, notifications: body })
-    expect(webhookAck(HOOK, { authorization: 'Bearer faux', body })).toEqual({ status: 401, notifications: null })
-    expect(webhookAck(HOOK, { authorization: HOOK, body: { type: 'verification' } })).toEqual({ status: 200, notifications: null })
   })
 })
 
