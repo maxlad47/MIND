@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { decryptSecret, encryptSecret } from './crypto'
 import {
-  buildAuthorizeUrl, codeChallengeOf, codeVerifierOf, dailyPatch, handleCallback, handleConnect, handlePush, parsePermissions, parseStarterActivity,
+  buildAuthorizeUrl, codeChallengeOf, pushSecretOf, codeVerifierOf, dailyPatch, handleCallback, handleConnect, handlePush, parsePermissions, parseStarterActivity,
   sameSecret, signState, sleepPatch, STARTER, verifyState, type HealthPatch, type StarterConfig, type StarterDeps, type StarterIntegration,
 } from './starter'
 import type { GarminLink, ImportedRun } from './types'
@@ -176,6 +176,12 @@ describe('notifications Garmin', () => {
     expect(w.health).toEqual([])
     expect(sameSecret('abc', 'abc')).toBe(true)
     expect(sameSecret('abc', 'abd')).toBe(false)
+  })
+  it('secret lu dans le chemin (Garmin retire les paramètres), ou dans ?token=', () => {
+    expect(pushSecretOf('https://x.supabase.co/functions/v1/garmin-push/abc123')).toBe('abc123')
+    expect(pushSecretOf('http://localhost/garmin-push/abc123/')).toBe('abc123')
+    expect(pushSecretOf('https://x.supabase.co/functions/v1/garmin-push?token=t1&forceFunctionRegion=eu-west-1')).toBe('t1')
+    expect(pushSecretOf('https://x.supabase.co/functions/v1/garmin-push')).toBeUndefined()
   })
   it('lit un résumé d\'activité', () => {
     expect(parseStarterActivity(activity)).toMatchObject({ externalId: 'garmin:99', startAt: '2026-11-22T08:30:00', km: 6, seconds: 1800, avgPaceSec: 300, avgHr: 150, activityType: 'route' })

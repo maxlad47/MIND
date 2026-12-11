@@ -104,6 +104,15 @@ export function sameSecret(a: string, b: string): boolean {
   for (let k = 0; k < a.length; k++) d |= a.charCodeAt(k) ^ b.charCodeAt(k)
   return d === 0
 }
+/**
+ * Secret de l'adresse de notification. Garmin RETIRE les paramètres (`?…`) de l'adresse configurée (vu en production le 11/12/2026) :
+ * le secret est donc le dernier segment du chemin, `…/functions/v1/garmin-push/<secret>`. `?token=` reste accepté (tests à la main).
+ */
+export function pushSecretOf(url: string): string | undefined {
+  const u = new URL(url)
+  const m = u.pathname.match(/\/garmin-push\/([^/]+)\/?$/)
+  return m?.[1] ?? u.searchParams.get('token') ?? undefined
+}
 const STATE_TTL_MS = 15 * 60 * 1000
 /** Chemin de retour accepté : une route de l'app (routeur à dièse), jamais une autre adresse. */
 const safePath = (p: unknown): string => (typeof p === 'string' && /^\/[A-Za-z0-9/_-]*$/.test(p) && !p.startsWith('//') ? p : '/')
