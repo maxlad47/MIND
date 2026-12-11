@@ -146,8 +146,8 @@ export function CheckinSheet({ open, onClose, clientId, sessionId, onDone }: { o
   const submit = () => {
     addCheckin({ clientId, sessionId, date: todayISO(), energy, sleep, soreness: sore, pain, painZone: pain ? zone : undefined })
     const low = (energy + sleep + (6 - sore)) / 3 <= 2.5
-    // mode libre : MIND n'adapte rien tout seul, il prévient seulement le coach
-    if (pain && zone) toast(libre ? 'Ton coach est prévenu.' : 'Séance adaptée à ta douleur. Ton coach est prévenu.')
+    // mode libre : MIND n'adapte rien tout seul
+    if (pain && zone) toast(libre ? 'Douleur notée.' : 'Séance adaptée à ta douleur.')
     else if (low && !libre) toast('Forme basse : séance allégée de 30 %.')
     onDone()
   }

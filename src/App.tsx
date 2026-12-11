@@ -10,7 +10,7 @@ import { UpdateBanner } from './ui/update'
 import { PagePush, Splash } from './ui/motion'
 import Auth from './pages/Auth'
 import Onboarding from './pages/Onboarding'
-import { ClientShell, CoachShell } from './pages/Shell'
+import { ClientShell } from './pages/Shell'
 import SessionPage from './pages/SessionPage'
 import ClientDetail from './pages/ClientDetail'
 import { scheduleLocalReminder } from './lib/push'
@@ -20,6 +20,7 @@ const RecoveryPage = lazy(() => import('./pages/Recovery'))
 const WeightPage = lazy(() => import('./pages/Weight'))
 const RecordsPage = lazy(() => import('./pages/Records'))
 const NutritionPage = lazy(() => import('./pages/Nutrition'))
+const AdminPage = lazy(() => import('./pages/Admin'))
 
 export default function App() {
   const db = useDB()
@@ -49,14 +50,18 @@ export default function App() {
   // accord RGPD : en ligne, on attend les données du serveur (sinon l'écran s'afficherait à tort avant leur arrivée)
   if (me.role === 'client' && (!REMOTE || hydrations > 0) && !hasConsent(db, me.id)) return (<><Consent me={me} /><Toaster /></>)
 
-  const home = me.role === 'coach' ? '/coach' : me.onboarded ? '/app/today' : '/onboarding'
+  // l'admin (rôle « coach ») a la même app que tout le monde ; sa partie admin est dans Profil
+  const admin = me.role === 'coach'
+  const home = me.onboarded ? '/app/today' : '/onboarding'
   return (
     <>
       <Routes>
         <Route path="/onboarding" element={<PagePush><Onboarding /></PagePush>} />
-        <Route path="/app/*" element={me.role === 'client' ? (me.onboarded ? <ClientShell /> : <Navigate to="/onboarding" replace />) : <Navigate to="/coach" replace />} />
-        <Route path="/coach/client/:id" element={me.role === 'coach' ? <PagePush><ClientDetail /></PagePush> : <Navigate to="/app/today" replace />} />
-        <Route path="/coach/*" element={me.role === 'coach' ? <CoachShell /> : <Navigate to="/app/today" replace />} />
+        <Route path="/app/*" element={me.onboarded ? <ClientShell /> : <Navigate to="/onboarding" replace />} />
+        <Route path="/admin" element={admin ? <PagePush><Suspense fallback={<div className="max-w-xl mx-auto px-4 pt-24"><PageSkeleton /></div>}><AdminPage /></Suspense></PagePush> : <Navigate to="/app/today" replace />} />
+        {/* « /coach/client/:id » garde son adresse : les notifications déjà envoyées pointent dessus */}
+        <Route path="/coach/client/:id" element={admin ? <PagePush><ClientDetail /></PagePush> : <Navigate to="/app/today" replace />} />
+        <Route path="/coach/*" element={<Navigate to={admin ? '/app/profile' : '/app/today'} replace />} />
         <Route path="/diete/:id?" element={<PagePush><Suspense fallback={<div className="max-w-xl mx-auto px-4 pt-24"><PageSkeleton /></div>}><NutritionPage /></Suspense></PagePush>} />
         <Route path="/poids/:id?" element={<PagePush><Suspense fallback={<div className="max-w-xl mx-auto px-4 pt-24"><PageSkeleton /></div>}><WeightPage /></Suspense></PagePush>} />
         <Route path="/records/:id?" element={<PagePush><Suspense fallback={<div className="max-w-xl mx-auto px-4 pt-24"><PageSkeleton /></div>}><RecordsPage /></Suspense></PagePush>} />

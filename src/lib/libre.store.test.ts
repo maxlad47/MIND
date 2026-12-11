@@ -119,7 +119,7 @@ describe('mode libre : tâches automatiques désactivées', () => {
     expect(JSON.stringify(after.exercises)).toBe(exBefore)
     expect(after.lighten).toBeUndefined()
     expect(d.adaptations.filter((a) => a.programId === libre.id)).toHaveLength(0)
-    expect(d.notifications.some((n) => n.title === 'Douleur signalée')).toBe(true)
+    expect(d.notifications.some((n) => n.title === 'Douleur signalée')).toBe(false) // plus d'alerte de suivi
   })
 
   it('acceptAdaptation et startNextCycle ignorent un programme libre', () => {

@@ -211,7 +211,7 @@ export function ReviewSheet({ open, onClose, program, session, run, maxHr }: { o
     if (!respected || !rpe) return
     completeRunReview(program.id, session.id, { respected, reasons: needWhy ? reasons : [], reasonNote: note, rpe, painZone: zone })
     onClose()
-    toast(needWhy && reasons.includes('douleur') ? 'Bilan enregistré. Ton coach est prévenu.' : 'Bilan enregistré')
+    toast('Bilan enregistré')
   }
   const rColor: Record<RunRespect, string> = { oui: '#30D158', partiel: '#FF9F0A', non: '#FF453A' }
   return (
@@ -242,7 +242,7 @@ export function ReviewSheet({ open, onClose, program, session, run, maxHr }: { o
               {RUN_REASONS.map((r) => <Chip key={r.id} active={reasons.includes(r.id)} color={r.id === 'douleur' ? '#FF453A' : COURSE} onClick={() => toggle(r.id)}>{r.label}</Chip>)}
             </div>
             {reasons.includes('douleur') && (
-              <div className="mt-3"><div className="text-[13.5px] text-muted mb-1.5">Où ? Ton coach sera prévenu.</div>
+              <div className="mt-3"><div className="text-[13.5px] text-muted mb-1.5">Où as-tu mal ?</div>
                 <div className="flex flex-wrap gap-2">{ZONES.map((z) => <Chip key={z.id} active={zone === z.id} color="#FF453A" onClick={() => setZone(z.id)}>{z.label}</Chip>)}</div></div>
             )}
             {reasons.includes('autre') && <input className="mt-3 w-full h-12 rounded-[14px] bg-surface2 px-4 outline-none focus:ring-2 focus:ring-inset focus:ring-accent/60" placeholder="Précise (facultatif)" aria-label="Autre raison" value={note} maxLength={140} onChange={(e) => setNote(e.target.value)} />}

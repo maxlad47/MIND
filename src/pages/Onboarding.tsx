@@ -466,14 +466,14 @@ export default function Onboarding() {
       full.programType = full.programType === 'muscu' ? 'muscu' : 'mixte' // muscu libre, avec ou sans plan de course MIND
       submitQuestionnaire(me.id, full, today)
       toast(edit ? 'Formulaire mis à jour' : 'Bienvenue ! Crée ta première séance')
-      nav(targetId !== auth.id ? `/coach/client/${targetId}` : edit ? (auth.role === 'coach' ? '/coach/me' : '/app/profile') : auth.role === 'coach' ? '/coach/me' : '/app/sessions', { replace: true })
+      nav(targetId !== auth.id ? `/coach/client/${targetId}` : edit ? '/app/profile' : '/app/sessions', { replace: true })
       return
     }
     full.mode = 'genere'
     const p = submitQuestionnaire(me.id, full, today)
     personalizeInBackground(p.id)
     toast(edit ? 'Programme mis à jour' : 'Ton programme est prêt')
-    nav(targetId !== auth.id ? `/coach/client/${targetId}` : auth.role === 'coach' ? '/coach/me' : '/app/today', { replace: true })
+    nav(targetId !== auth.id ? `/coach/client/${targetId}` : '/app/today', { replace: true })
   }
 
   const progress = (idx + 1) / (active.length + 1)

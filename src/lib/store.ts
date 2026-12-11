@@ -333,10 +333,8 @@ export function nameOf(d: DB, id: string): string {
   return d.profiles.find((p) => p.id === id)?.firstName ?? 'Quelqu’un'
 }
 
-export type ClientStatus = 'actif' | 'en_retard' | 'decroche' | 'nouveau'
 export interface ClientSummary {
-  profile: Profile; program?: Program; status: ClientStatus; lastDone?: string; weekDone: number; weekPlanned: number
-  alerts: { kind: 'douleur' | 'suggestion' | 'decroche' | 'commentaire'; text: string; at: string }[]
+  profile: Profile; program?: Program; lastDone?: string; weekDone: number; weekPlanned: number
 }
 
 export function lastDoneDate(p?: Program): string | undefined {
@@ -348,26 +346,11 @@ export function summarizeClient(d: DB, profile: Profile, today = todayISO()): Cl
   const program = programOf(d, profile.id)
   // dernière séance toutes périodes confondues : elle survit à un changement de mode (programme archivé)
   const last = clientSessions(d, profile.id).filter((s) => s.status === 'faite').map((s) => s.date).sort().pop() ?? lastDoneDate(program)
-  const monday = mondayOf(today)
-  const w = program?.weeks.find((x) => x.startDate === monday)
+  const w = program?.weeks.find((x) => x.startDate === mondayOf(today))
   const planned = (w?.sessions ?? []).filter((s) => s.status !== 'sautee').length
   const done = (w?.sessions ?? []).filter((s) => s.status === 'faite').length
-  const alerts: ClientSummary['alerts'] = []
-  d.checkins.filter((c) => c.clientId === profile.id && c.pain && c.date >= addDays(today, -7)).forEach((c) =>
-    alerts.push({ kind: 'douleur', text: `Douleur signalée (${c.painZone ?? 'zone non précisée'})`, at: c.date }))
-  d.adaptations.filter((a) => a.clientId === profile.id && a.status === 'propose').forEach((a) =>
-    alerts.push({ kind: 'suggestion', text: a.text, at: a.date }))
-  let status: ClientStatus = 'actif'
-  if (!program) status = 'nouveau'
-  else {
-    const since = last ?? program.startDate
-    const gap = Math.round((Date.parse(today) - Date.parse(since)) / 86400000)
-    const missed = allSessions(program).filter((s) => s.status === 'manquee' && s.date >= addDays(today, -7)).length
-    if (gap >= 7 && today > addDays(program.startDate, 6)) status = 'decroche'
-    else if (missed >= 1) status = 'en_retard'
-  }
-  if (status === 'decroche') alerts.push({ kind: 'decroche', text: 'Aucune séance depuis 7 jours', at: today })
-  return { profile, program, status, lastDone: last, weekDone: done, weekPlanned: planned, alerts }
+  // pas de statut « en retard / décroche » ni d'alerte : la vue admin sert à aider, pas à surveiller
+  return { profile, program, lastDone: last, weekDone: done, weekPlanned: planned }
 }
 
 /** Toutes les séances d'un client, tous programmes confondus (actif et archivés) : l'historique survit aux changements de mode. */
@@ -853,21 +836,12 @@ export function addCheckin(c: Omit<Checkin, 'id'>, today = todayISO()): void {
     d.checkins.push(full)
     const p = programOf(d, c.clientId)
     if (!p || !c.sessionId) return
-    if (isLibre(p) && findSession(p, c.sessionId)?.sport !== 'course') {
-      // mode libre : l'alerte au coach reste active, mais MIND ne remplace ni n'allège rien tout seul (la course MIND, elle, s'adapte)
-      if (c.pain) {
-        const name = nameOf(d, c.clientId)
-        for (const id of coachIds(d)) if (id !== c.clientId) notify(d, id, 'Douleur signalée', `${name} signale une douleur (${c.painZone ?? '—'}).`, `/coach/client/${c.clientId}`)
-      }
-      return
-    }
+    // mode libre : MIND ne remplace ni n'allège rien tout seul (la course MIND, elle, s'adapte)
+    if (isLibre(p) && findSession(p, c.sessionId)?.sport !== 'course') return
+    // plus d'alerte de suivi envoyée à l'admin (décision du 2026-12-11) : la douleur ne sert qu'à adapter la séance
     const res = applyCheckin(p, c.sessionId, full, today)
     Object.assign(p, res.program)
     d.adaptations.unshift(...res.adaptations)
-    if (res.notifyCoach) {
-      const name = nameOf(d, c.clientId)
-      for (const id of coachIds(d)) if (id !== c.clientId) notify(d, id, 'Douleur signalée', `${name} signale une douleur (${c.painZone ?? '—'}).`, `/coach/client/${c.clientId}`)
-    }
   })
 }
 
@@ -1298,7 +1272,7 @@ export function correctRun(runId: string, target: CorrectTarget, today = todayIS
 
 export interface RunReviewInput { respected: RunRespect; reasons: RunReason[]; reasonNote?: string; rpe: number; painZone?: Zone }
 
-/** Bilan après séance : respect, raisons, RPE. Déclenche les règles (toujours proposées) et les alertes coach. */
+/** Bilan après séance : respect, raisons, RPE. Déclenche les règles (toujours proposées). */
 export function completeRunReview(programId: string, sessionId: string, rv: RunReviewInput, today = todayISO()): void {
   mutate((d) => {
     const p = d.programs.find((x) => x.id === programId)
@@ -1307,17 +1281,13 @@ export function completeRunReview(programId: string, sessionId: string, rv: RunR
     const reasons = rv.respected === 'oui' ? [] : rv.reasons
     Object.assign(s.runLog, { respected: rv.respected, reasons, reasonNote: reasons.includes('autre') ? rv.reasonNote?.trim() || undefined : undefined, rpe: rv.rpe, feeling: rv.rpe, painZone: reasons.includes('douleur') ? rv.painZone : undefined })
     s.feeling = rv.rpe
-    const name = nameOf(d, p.clientId)
-    const coaches = coachIds(d).filter((id) => id !== p.clientId)
     if (reasons.includes('douleur')) {
-      // alerte coach immédiate, comme la douleur au check-in
+      // la douleur est gardée comme au check-in (visible sur la fiche) ; plus d'alerte envoyée à l'admin
       const ck = d.checkins.find((x) => x.id === `ck-${s.id}`)
       if (ck) ck.painZone = rv.painZone
       else d.checkins.push({ id: `ck-${s.id}`, clientId: p.clientId, date: s.date, energy: 3, sleep: 3, soreness: 3, pain: true, painZone: rv.painZone })
-      for (const id of coaches) notifyOnce(d, `n-pain-${s.id}-${id}`, id, 'Douleur signalée', `${name} signale une douleur (${rv.painZone ?? '—'}) après sa sortie.`, `/coach/client/${p.clientId}`)
     }
     const rules = runReviewRules(p, today)
-    for (const a of rules.coachAlerts) for (const id of coaches) notifyOnce(d, `n-${a.kind}-${p.clientId}-${id}-${mondayOf(today)}`, id, 'Motivation en baisse', `${name} : ${a.text}`, `/coach/client/${p.clientId}`)
     const prop = rules.slower ?? rules.faster
     if (prop && !hasPendingPaces(d, p)) {
       d.adaptations.unshift({ id: uid('ad'), clientId: p.clientId, programId: p.id, date: today, kind: 'allures', status: 'propose', text: prop.text, payload: { vma: prop.vma } })

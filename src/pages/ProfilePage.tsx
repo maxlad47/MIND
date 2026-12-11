@@ -11,6 +11,7 @@ import { ensureSeed } from '@/lib/seed'
 import { isIOS, isStandalone, pushState, requestPush, testNotification } from '@/lib/push'
 import { DAY_NAMES, prettyDate, todayISO } from '@/engine/utils'
 import { Button, Card, Cover, Group, Icon, Page, Row, RowIcon, Sheet, Toggle, spring, toast } from '@/ui/kit'
+import { adminUsers } from './Admin'
 import { motion } from 'framer-motion'
 import { setLook, useLook, type Look } from '@/ui/look'
 import { runGoalLabel } from '@/engine/running'
@@ -75,9 +76,11 @@ export function ProfileView({ userId }: { userId: string }) {
         <div className="p-5 flex items-center gap-4 text-white min-h-[116px]">
           <div className="w-[68px] h-[68px] rounded-full glass-light border border-white/30 flex items-center justify-center text-[30px] font-extrabold shrink-0">{me.firstName[0]?.toUpperCase()}</div>
           <div className="min-w-0"><div className="text-[26px] leading-tight font-extrabold tracking-tight">{me.firstName}</div><div className="text-[14px] opacity-90 truncate">{me.email}</div>
-            <span className="inline-block mt-1.5 rounded-full glass-dark px-2.5 py-0.5 text-[12px] font-bold">{me.role === 'coach' ? 'Coach' : 'Client'}</span></div>
+            {me.role === 'coach' && <span className="inline-block mt-1.5 rounded-full glass-dark px-2.5 py-0.5 text-[12px] font-bold">Admin</span>}</div>
         </div>
       </Cover>
+
+      {me.role === 'coach' && <AdminGroup userId={userId} />}
 
       {program && q && libre && (<>
         <Group header="Mon carnet" footer="Désactivées, aucune charge cible n'est affichée. Activées, MIND propose ta prochaine charge (double progression) d'après ta dernière performance.">
@@ -195,7 +198,7 @@ export function ProfileView({ userId }: { userId: string }) {
         <Group header="Historique des modifications">
           {edits.map((e) => (
             <Row key={e.id}><div className="flex-1"><div className="text-[14.5px]">{e.text}</div>
-              <div className="text-[12px] text-muted">{e.byName} ({e.by === 'coach' ? 'coach' : 'client'}) · {new Date(e.at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}</div></div></Row>
+              <div className="text-[12px] text-muted">{e.byName} ({e.by === 'coach' ? 'admin' : 'toi'}) · {new Date(e.at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}</div></div></Row>
           ))}
         </Group>
       )}
@@ -211,13 +214,25 @@ export function ProfileView({ userId }: { userId: string }) {
       <Sheet open={switching} onClose={() => setSwitching(false)} title="Passer en mode libre">
         <div className="flex flex-col gap-3">
           <p className="text-[14.5px] text-muted leading-snug">MIND ne génère plus ta musculation : tu crées tes séances, tu les places dans ta semaine et tu notes tes charges. Ton plan de course MIND éventuel est conservé. Ton historique aussi.</p>
-          <Button full color="var(--muscu)" onClick={() => { switchToLibre(userId, true); setSwitching(false); toast('Mode libre activé'); nav(me.role === 'coach' ? '/coach/me' : '/app/sessions') }}>Partir de mon programme actuel</Button>
-          <Button full variant="secondary" onClick={() => { switchToLibre(userId, false); setSwitching(false); toast('Mode libre activé'); nav(me.role === 'coach' ? '/coach/me' : '/app/sessions') }}>Partir de zéro</Button>
+          <Button full color="var(--muscu)" onClick={() => { switchToLibre(userId, true); setSwitching(false); toast('Mode libre activé'); nav('/app/sessions') }}>Partir de mon programme actuel</Button>
+          <Button full variant="secondary" onClick={() => { switchToLibre(userId, false); setSwitching(false); toast('Mode libre activé'); nav('/app/sessions') }}>Partir de zéro</Button>
         </div>
       </Sheet>
       <StepGoalSheet open={goalSheet} onClose={() => setGoalSheet(false)} clientId={userId} />
       <InstallGuide open={guide} onClose={() => setGuide(false)} onGranted={() => updateProfile(me.id, { notifications: true })} />
     </div>
+  )
+}
+
+/** Partie admin, visible seulement par le compte administrateur : une ligne qui ouvre la liste des comptes. */
+function AdminGroup({ userId }: { userId: string }) {
+  const db = useDB()
+  const nav = useNavigate()
+  const users = adminUsers(db, userId)
+  return (
+    <Group header="Administration" footer="Voir un compte, modifier son programme ou son formulaire, le passer en mode libre ou le supprimer.">
+      <Row onClick={() => nav('/admin')}><RowIcon name="users" color="var(--accent)" /><div className="flex-1 min-w-0"><div className="font-semibold">Utilisateurs</div><div className="text-[13px] text-muted truncate">{users.length ? `${users.length} compte${users.length > 1 ? 's' : ''}` : 'Aucun autre compte'}{REMOTE ? " · code d'invitation" : ''}</div></div><Icon name="chevron" size={18} color="var(--faint)" /></Row>
+    </Group>
   )
 }
 

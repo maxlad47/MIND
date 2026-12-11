@@ -138,20 +138,17 @@ describe('« Fait comme prévu » et saisie rapide → bilan', () => {
     expect(c.s.logQuickRun(prog.id, s0.id, 0, 3000, s0.date)).toBeUndefined()
   })
 
-  it('« En partie » + douleur : alerte coach immédiate et douleur visible sur la fiche', () => {
+  it('« En partie » + douleur : douleur visible sur la fiche, sans alerte à l\'admin', () => {
     const { me, prog } = setup(c)
     const s0 = courses(c, me.id).find((s) => s.kind === 'ef')!
     c.s.logPlannedRun(prog.id, s0.id, s0.date)
     c.s.completeRunReview(prog.id, s0.id, { respected: 'partiel', reasons: ['douleur', 'fatigue'], rpe: 7, painZone: 'genou' }, s0.date)
     const ck = c.s.getDB().checkins.find((x) => x.pain)!
     expect(ck).toMatchObject({ clientId: me.id, painZone: 'genou' })
-    const n = c.s.getDB().notifications.filter((x) => x.userId === 'coach-1' && x.title === 'Douleur signalée')
-    expect(n).toHaveLength(1)
-    expect(n[0].body).toContain('genou')
+    expect(c.s.getDB().notifications.filter((x) => x.title === 'Douleur signalée')).toHaveLength(0)
     expect(sess(c, me, s0.id).runLog).toMatchObject({ painZone: 'genou', reasons: ['douleur', 'fatigue'] })
-    // revalider le bilan ne double pas l'alerte
+    // revalider le bilan ne double pas la douleur
     c.s.completeRunReview(prog.id, s0.id, { respected: 'partiel', reasons: ['douleur'], rpe: 7, painZone: 'genou' }, s0.date)
-    expect(c.s.getDB().notifications.filter((x) => x.title === 'Douleur signalée')).toHaveLength(1)
     expect(c.s.getDB().checkins.filter((x) => x.pain)).toHaveLength(1)
   })
 
@@ -177,12 +174,11 @@ describe('« Fait comme prévu » et saisie rapide → bilan', () => {
     expect(c.s.programOf(c.s.getDB(), me.id)!.paces!.vma).toBeLessThan(vma0)
   })
 
-  it('« pas envie » trois fois : alerte coach motivation en baisse', () => {
+  it('« pas envie » trois fois : plus d\'alerte de suivi à l\'admin', () => {
     const { me, prog } = setup(c)
     const list = courses(c, me.id).filter((s) => s.kind === 'ef').slice(0, 3)
     list.forEach((s) => { c.s.logPlannedRun(prog.id, s.id, s.date); c.s.completeRunReview(prog.id, s.id, { respected: 'non', reasons: ['motivation'], rpe: 2 }, list[2].date) })
-    const n = c.s.getDB().notifications.filter((x) => x.userId === 'coach-1' && x.title === 'Motivation en baisse')
-    expect(n).toHaveLength(1)
+    expect(c.s.getDB().notifications.filter((x) => x.title === 'Motivation en baisse')).toHaveLength(0)
   })
 })
 

@@ -13,6 +13,8 @@ Elle s'installe sur l'écran d'accueil de l'iPhone et s'utilise comme une app na
 
 **Le compte « coach » est une vue d'administrateur, pas du coaching.** Il ne sert pas à faire des retours aux utilisateurs. Il permet de voir ce que font les comptes et d'aider quelqu'un quand quelque chose bloque. Dans le code et dans ce README, « coach » et « client » désignent seulement ces deux rôles.
 
+**Depuis le 2026-12-11, l'admin a la même app que tout le monde** (Aujourd'hui, Programme, Progrès, Profil). Sa partie admin est dans **Profil** : l'étiquette « Admin », puis « Utilisateurs » (`/admin`, `src/pages/Admin.tsx`) avec le code d'invitation et la fiche de chaque compte (`/coach/client/:id`, adresse gardée pour les anciennes notifications). Ce qu'on peut y faire : voir les données, modifier le programme ou le formulaire, passer en mode libre, supprimer le compte. **Plus aucune alerte de suivi** : ni statut « en retard / décroche », ni page Alertes, ni notification « Douleur signalée » / « Motivation en baisse » envoyée à l'admin (la douleur sert seulement à adapter la séance).
+
 **Où en est le projet.** MIND est utilisé par un petit groupe de personnes et continue d'évoluer. L'ambition est d'en faire le meilleur produit possible. Les étapes envisagées pour l'ouvrir plus largement sont une app sur l'App Store et un accès Garmin officiel pour tout le monde, sans clé personnelle. Ce n'est pas pour tout de suite.
 
 **Confidentialité (RGPD).** Chaque client accepte un écran d'accord avant d'utiliser l'app (`src/pages/Consent.tsx`, record `cs`, `CONSENT_VERSION` à augmenter si le texte change sur le fond). Profil → Mes données : export JSON, suppression du compte (`supabase/suppression.sql`), liens vers `public/confidentialite.html` et `public/conditions.html`. Délier Garmin efface les données reçues. Aucune donnée de montre vers l'IA, même en total (`weekStatsForAI`). Toute nouvelle donnée ou nouveau prestataire doit apparaître dans la politique et dans l'écran d'accord.
@@ -46,8 +48,8 @@ Sur l'écran de connexion, deux boutons ouvrent la démo :
 | Client (Camille, muscu + semi-marathon) | `camille@demo.mind` | `mind1234` |
 | Client en **mode libre** (Nina, PPL 4×/semaine en rotation) | `nina@demo.mind` | `mind1234` |
 
-Trois autres clients sont visibles côté coach : Hugo (force, douleur à l'épaule), Léa (marathon) et Théo (qui décroche).
-N'importe qui peut aussi **créer un compte** : il apparaît automatiquement dans la liste des clients du coach.
+Les autres comptes de démo sont visibles dans Profil → Utilisateurs : Hugo (force, douleur à l'épaule), Léa (marathon), Nina (mode libre) et Théo.
+N'importe qui peut aussi **créer un compte** : il apparaît automatiquement dans Profil → Utilisateurs du compte admin.
 Le bouton « Réinitialiser les données de démo » (Profil) remet tout à zéro.
 
 ## 2. Ajouter MIND à l'écran d'accueil de l'iPhone

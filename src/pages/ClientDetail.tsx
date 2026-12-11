@@ -6,7 +6,7 @@ import { referencesOf, runGoalLabel } from '@/engine/running'
 import { SPLIT_LABEL } from '@/engine/strength'
 import { MUSCLE_LABEL, ZONES } from '@/engine/types'
 import { addDays, ageFrom, fmtTime, prettyDate, shortDate, todayISO } from '@/engine/utils'
-import { acceptAdaptation, deleteClientLocal, usesWeight, usesNutrition, nutritionDayOf, googleLinkOf, linkOf, programOf, questionnaireOf, refuseAdaptation, setMaxHr, summarizeClient, switchToLibre, useDB } from '@/lib/store'
+import { deleteClientLocal, usesWeight, usesNutrition, nutritionDayOf, googleLinkOf, linkOf, programOf, questionnaireOf, setMaxHr, switchToLibre, useDB } from '@/lib/store'
 import { fmtAgo, GARMIN_STARTER, GOOGLE_HEALTH, isStarterLink } from '@/lib/garmin'
 import { REMOTE } from '@/lib/supabase'
 import { deleteClientRemote } from '@/lib/remote'
@@ -24,7 +24,6 @@ import { ProgramView } from './ProgramPage'
 const ProgressView = lazy(() => import('./Progress').then((m) => ({ default: m.ProgressView })))
 const RpeChart = lazy(() => import('@/ui/runcharts').then((m) => ({ default: m.RpeChart })))
 const HealthBars = lazy(() => import('@/ui/runcharts').then((m) => ({ default: m.HealthBars })))
-import { STATUS } from './Coach'
 
 const GOAL = { hypertrophie: 'Hypertrophie', force: 'Force', mixte: 'Mixte (powerbuilding)' }
 const LEVEL = { debutant: 'Débutant', intermediaire: 'Intermédiaire', avance: 'Avancé' }
@@ -39,15 +38,13 @@ export default function ClientDetail() {
   const [busy, setBusy] = useState(false)
   const [hr, setHr] = useState('')
   const profile = db.profiles.find((p) => p.id === id)
-  if (!profile) return <Page title="Client" back="/coach" tabbed={false}><p className="text-muted">Client introuvable. Retourne à la liste pour en choisir un autre.</p></Page>
-  const sum = summarizeClient(db, profile)
+  // retour vers l'écran d'où l'on vient (liste, notification) ; ouverte directement : la liste
+  const back = (window.history.state?.idx ?? 0) > 0 ? true : '/admin'
+  if (!profile) return <Page title="Utilisateur" back={back} tabbed={false}><p className="text-muted">Compte introuvable. Retourne à la liste pour en choisir un autre.</p></Page>
   const program = programOf(db, id)
   const q = questionnaireOf(db, id)
-  const pending = db.adaptations.filter((a) => a.clientId === id && a.status === 'propose')
   const history = allSessions(program ?? ({ weeks: [] } as never)).filter((s) => s.status !== 'prevue' && s.date <= new Date().toISOString().slice(0, 10)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 30)
   const edits = db.edits.filter((e) => e.clientId === id).slice(0, 15)
-  const checkins = db.checkins.filter((c) => c.clientId === id).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5)
-  const st = STATUS[sum.status]
   const libre = isLibre(program)
   const link = linkOf(db, id)
   const gLink = googleLinkOf(db, id)
@@ -57,7 +54,7 @@ export default function ClientDetail() {
   const week = db.health.filter((h) => h.clientId === id && h.date > addDays(todayISO(), -7) && h.date <= todayISO()).sort((a, b) => a.date.localeCompare(b.date))
 
   return (
-    <Page title={profile.firstName} back="/coach" tabbed={false} heroHeight={230}
+    <Page title={profile.firstName} back={back} tabbed={false} heroHeight={230}
       hero={
         <Cover seed={profile.id} sports={program ? (program.type === 'mixte' ? ['muscu', 'course'] : [program.type === 'course' ? 'course' : 'muscu']) : ['muscu']} className="h-full">
           <div className="absolute inset-0 flex flex-col justify-end p-5 text-white" style={{ paddingTop: 'calc(env(safe-area-inset-top) + 56px)' }}>
@@ -65,26 +62,13 @@ export default function ClientDetail() {
               <div className="w-[72px] h-[72px] rounded-full glass-light border border-white/30 flex items-center justify-center text-[34px] font-extrabold shrink-0">{profile.firstName[0]}</div>
               <div className="min-w-0 pb-0.5">
                 <div className="t-display text-[34px] leading-[1.05] font-extrabold tracking-[-0.025em]" style={{ textShadow: '0 2px 14px rgba(0,0,0,.3)' }}>{profile.firstName}</div>
-                <div className="text-[15px] font-medium opacity-90 mt-0.5">{libre ? (program?.type === 'mixte' ? 'Muscu libre + course MIND' : 'Mode libre') : program ? `${program.type === 'mixte' ? 'Muscu + course' : program.type === 'course' ? 'Course' : 'Musculation'}` : 'Sans programme'} · {sum.weekDone}/{sum.weekPlanned} cette semaine</div>
+                <div className="text-[15px] font-medium opacity-90 mt-0.5">{libre ? (program?.type === 'mixte' ? 'Muscu libre + course MIND' : 'Mode libre') : program ? `${program.type === 'mixte' ? 'Muscu + course' : program.type === 'course' ? 'Course' : 'Musculation'}` : 'Sans programme'}</div>
               </div>
             </div>
-            <div className="absolute top-[calc(env(safe-area-inset-top)+54px)] right-4"><span className="inline-flex items-center gap-1.5">{libre && <span className="inline-flex items-center rounded-full px-3 h-8 text-[13px] font-bold text-white glass-dark border border-white/20">Libre</span>}<span className="inline-flex items-center rounded-full px-3 h-8 text-[13px] font-bold text-white" style={{ background: st.color }}>{st.label}</span></span></div>
+            <div className="absolute top-[calc(env(safe-area-inset-top)+54px)] right-4">{libre && <span className="inline-flex items-center rounded-full px-3 h-8 text-[13px] font-bold text-white glass-dark border border-white/20">Libre</span>}</div>
           </div>
         </Cover>
       }>
-      {pending.map((a) => (
-        <Card key={a.id} className="p-4 mb-3" style={{ background: 'color-mix(in srgb, var(--accent) 12%, var(--surface))' }}>
-          <div className="text-[12px] uppercase tracking-wide text-muted font-semibold">Suggestion en attente</div>
-          <div className="text-[15px] font-semibold mt-0.5">{a.text}</div>
-          <div className="flex gap-2 mt-3"><Button small onClick={() => { acceptAdaptation(a.id); toast('Ajustement appliqué') }}>Accepter</Button><Button small variant="secondary" onClick={() => refuseAdaptation(a.id)}>Refuser</Button></div>
-        </Card>
-      ))}
-      {checkins.filter((c) => c.pain).slice(0, 1).map((c) => (
-        <Card key={c.id} className="p-4 mb-3" style={{ background: 'color-mix(in srgb, #FF453A 12%, var(--surface))' }}>
-          <div className="flex gap-3"><span style={{ color: '#FF453A' }}><Icon name="alert" /></span><div><div className="font-semibold">Douleur signalée ({ZONES.find((z) => z.id === c.painZone)?.label ?? 'zone non précisée'})</div><div className="text-[13px] text-muted">{prettyDate(c.date)} · les exercices de cette zone ont été remplacés</div></div></div>
-        </Card>
-      ))}
-
       <div className="mb-4"><Segmented value={tab} onChange={setTab} options={[{ value: 'programme', label: libre ? 'Modèles' : 'Programme' }, { value: 'seances', label: 'Séances' }, { value: 'progres', label: 'Progrès' }, { value: 'profil', label: 'Profil' }]} /></div>
 
       {tab === 'programme' && (libre ? (<>
@@ -192,7 +176,7 @@ export default function ClientDetail() {
         {edits.length > 0 && (<>
           <SectionTitle>Historique des modifications</SectionTitle>
           <Group>{edits.map((e) => (
-            <Row key={e.id}><div className="flex-1"><div className="text-[14.5px]">{e.text}</div><div className="text-[12px] text-muted">{e.byName} ({e.by === 'coach' ? 'coach' : 'client'}) · {shortDate(e.at.slice(0, 10))}</div></div></Row>
+            <Row key={e.id}><div className="flex-1"><div className="text-[14.5px]">{e.text}</div><div className="text-[12px] text-muted">{e.byName} ({e.by === 'coach' ? 'admin' : 'utilisateur'}) · {shortDate(e.at.slice(0, 10))}</div></div></Row>
           ))}</Group>
         </>)}
         <div className="text-[12px] text-muted mb-6">{Object.keys(MUSCLE_LABEL).length} groupes musculaires suivis.</div>
@@ -211,7 +195,7 @@ export default function ClientDetail() {
             if (!r.ok) { toast(r.error ?? 'Suppression impossible.'); return }
             setDeleting(false)
             toast(`Profil de ${profile.firstName} supprimé`)
-            nav('/coach', { replace: true })
+            nav('/admin', { replace: true })
           }}>{busy ? 'Suppression…' : 'Supprimer définitivement'}</Button>
           <Button full variant="secondary" disabled={busy} onClick={() => setDeleting(false)}>Annuler</Button>
         </div>
