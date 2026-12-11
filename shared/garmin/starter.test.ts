@@ -29,7 +29,7 @@ function world(routes: Record<string, (c: Call) => { status: number; json?: unkn
     [`${STARTER.api}/user/registration`]: () => ({ status: 204 }),
   }
   const deps: StarterDeps = {
-    secret: SECRET, now: () => NOW,
+    secret: SECRET, now: () => NOW, sleep: async () => {},
     fetch: async (url, init) => {
       const c = { url, method: init?.method ?? 'GET', body: init?.body, auth: init?.headers?.Authorization }
       calls.push(c)
@@ -89,7 +89,23 @@ describe('OAuth Starter', () => {
     expect(i.refreshEnc).not.toContain('RT-en-clair')
     expect(await decryptSecret(i.refreshEnc, SECRET)).toBe('RT-en-clair-9c1e')
     expect(w.links.at(-1)).toMatchObject({ clientId: 'u1', state: 'liee', via: 'starter' })
+    expect(w.calls.some((c) => c.url.includes('/backfill/'))).toBe(false) // pas de permission « données historiques »
+  })
+  it('retour : rattrapage seulement avec la permission « données historiques »', async () => {
+    const w = world({ [`${STARTER.api}/user/permissions`]: () => ({ status: 200, json: ['ACTIVITY_EXPORT', 'HEALTH_EXPORT', 'HISTORICAL_DATA_EXPORT'] }) })
+    await handleCallback(w.deps, cfg, { state: await signState('u1', '/', SECRET, NOW), code: 'abc' })
     expect(w.calls.filter((c) => c.url.includes('/backfill/')).map((c) => c.url.split('?')[0].split('/').pop())).toEqual(['dailies', 'sleeps', 'activities'])
+  })
+  it('retour : Garmin pas encore prêt juste après l\'accord (403) → on réessaie, puis on lie quand même', async () => {
+    let n = 0
+    const notFound = { status: 403, json: { errorType: 'partner_registration_not_found' } }
+    const w = world({ [`${STARTER.api}/user/permissions`]: () => (++n < 3 ? notFound : { status: 200, json: ['ACTIVITY_EXPORT'] }) })
+    expect((await handleCallback(w.deps, cfg, { state: await signState('u1', '/', SECRET, NOW), code: 'abc' })).result).toBe('ok')
+    expect(n).toBe(3)
+    expect(w.starters.get('u1')!.permissions).toEqual(['ACTIVITY_EXPORT'])
+    const w2 = world({ [`${STARTER.api}/user/permissions`]: () => notFound })
+    expect((await handleCallback(w2.deps, cfg, { state: await signState('u1', '/', SECRET, NOW), code: 'abc' })).result).toBe('ok')
+    expect(w2.starters.get('u1')!.permissions).toEqual([])
   })
   it('retour : refus, state faux, export des activités non coché, compte Garmin déjà pris', async () => {
     const w = world({ [`${STARTER.api}/user/permissions`]: () => ({ status: 200, json: ['HEALTH_EXPORT'] }) })

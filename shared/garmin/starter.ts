@@ -75,6 +75,8 @@ export type HttpFetch = (url: string, init?: { method?: string; headers?: Record
 
 export interface StarterDeps extends Omit<Deps, 'fetch'> {
   fetch: HttpFetch
+  /** Attente (tests : instantanée). */
+  sleep?: (ms: number) => Promise<void>
   getStarter(userId: string): Promise<StarterIntegration | null>
   saveStarter(i: StarterIntegration): Promise<void>
   userByProviderId(garminUserId: string): Promise<string | null>
@@ -175,6 +177,19 @@ export function parsePermissions(json: unknown): string[] {
 export async function fetchPermissions(deps: Pick<StarterDeps, 'fetch'>, token: string): Promise<string[]> {
   return parsePermissions(await (await api(deps, token, '/user/permissions')).json())
 }
+/**
+ * Juste après l'accord, Garmin met quelques secondes à enregistrer la liaison : /user/permissions répond 403
+ * « partner_registration_not_found » (vu en production le 10/12/2026). On réessaie un peu ; `null` = toujours pas prêt.
+ */
+export async function permissionsWhenReady(deps: Pick<StarterDeps, 'fetch' | 'sleep'>, token: string, tries = 5, delayMs = 1500): Promise<string[] | null> {
+  for (let k = 0; k < tries; k++) {
+    try { return await fetchPermissions(deps, token) } catch (e) {
+      if (!(e instanceof GarminError && e.status === 403)) throw e
+      if (k < tries - 1) await (deps.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms))))(delayMs)
+    }
+  }
+  return null
+}
 /** Désinscription chez Garmin (obligatoire quand l'utilisateur délie ou supprime son compte depuis MIND). */
 export async function deregister(deps: Pick<StarterDeps, 'fetch'>, token: string): Promise<void> {
   await api(deps, token, '/user/registration', 'DELETE')
@@ -270,16 +285,20 @@ export async function handleCallback(deps: StarterDeps, cfg: StarterConfig, para
   if (!st) return back('erreur', '/')
   if (params.error || !params.code) return back('refus') // annulé sur l'écran Garmin
 
-  let t: Tokens, garminUserId: string, permissions: string[]
+  let t: Tokens, garminUserId: string, perms: string[] | null
   try {
     t = await tokenRequest(deps, cfg, { grant_type: 'authorization_code', code: params.code, code_verifier: await codeVerifierOf(params.state, deps.secret), redirect_uri: cfg.redirectUri })
     garminUserId = await fetchUserId(deps, t.access)
-    permissions = await fetchPermissions(deps, t.access)
+    perms = await permissionsWhenReady(deps, t.access)
   } catch (e) {
     console.warn(`garmin callback : ${e instanceof Error ? e.message : String(e)}`)
     return back('erreur')
   }
-  if (!permissions.includes(REQUIRED_PERMISSION)) {
+  // permissions pas encore lisibles chez Garmin : on lie quand même, elles seront lues à la première réception (et une permission
+  // retirée arrive de toute façon par notification)
+  if (perms === null) console.warn('garmin callback : permissions pas encore disponibles chez Garmin, lues plus tard')
+  const permissions = perms ?? []
+  if (perms !== null && !permissions.includes(REQUIRED_PERMISSION)) {
     try { await deregister(deps, t.access) } catch { /* au mieux */ }
     return back('portees')
   }
@@ -293,7 +312,8 @@ export async function handleCallback(deps: StarterDeps, cfg: StarterConfig, para
   }
   await deps.saveStarter(i) // remplace la ligne de la clé personnelle éventuelle (même compte) ; ses données restent (mêmes identifiants : aucun doublon)
   await deps.writeLink(linkOf(st.userId, 'liee', i))
-  await backfill(deps, t.access)
+  // rattrapage des jours passés : seulement si Garmin l'autorise (sinon 412 « required HISTORICAL_DATA_EXPORT »)
+  if (permissions.includes('HISTORICAL_DATA_EXPORT')) await backfill(deps, t.access)
   return back('ok')
 }
 
@@ -432,6 +452,8 @@ async function markReceived(deps: StarterDeps, cfg: StarterConfig, userId: strin
   if (!i || i.status !== 'liee') return
   // jeton de renouvellement proche de sa fin (aucun téléchargement depuis longtemps) : on le renouvelle ici, au mieux
   if (i.refreshExp - deps.now() < REFRESH_KEEPALIVE_MS) { try { const a = await accessFor(deps, cfg, i); if (!a) return; i = a.i } catch { /* prochaine réception */ } }
+  // permissions pas encore lues à la liaison : on les lit maintenant, au mieux
+  if (!i.permissions.length) { try { const a = await accessFor(deps, cfg, i); if (a) i = { ...a.i, permissions: await fetchPermissions(deps, a.token) } } catch { /* prochaine réception */ } }
   const next = { ...i, lastSync: new Date(deps.now()).toISOString() }
   await deps.saveStarter(next)
   await deps.writeLink(linkOf(userId, 'liee', next))
