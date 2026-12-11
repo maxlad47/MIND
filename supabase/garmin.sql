@@ -1,42 +1,26 @@
--- MIND — Garmin (clé personnelle). À exécuter UNE FOIS dans Supabase > SQL Editor.
--- (Ne contient aucun secret. Le secret GARMIN_KEY_SECRET vit dans les secrets Supabase, pas ici.)
+-- MIND — Garmin, accès officiel (Garmin Connect Developer Program, Starter). À exécuter dans Supabase > SQL Editor.
+-- (Ne contient aucun secret : GARMIN_KEY_SECRET, GARMIN_CLIENT_ID/SECRET et GARMIN_PUSH_SECRET vivent dans les secrets Supabase.)
 
--- ============================================================ BLOC 1 : tables (à exécuter d'abord)
+-- ============================================================ BLOC 1 : installation (fait en ligne ; sans danger si relancé)
 
--- Clé Garmin de chaque utilisateur, CHIFFRÉE (AES-GCM) par l'Edge Function. Jamais lisible depuis l'app :
+-- Liaison Garmin de chaque utilisateur, jetons CHIFFRÉS (AES-GCM) par les Edge Functions. Jamais lisible depuis l'app :
 -- RLS activée, aucune politique, et tous les droits retirés aux rôles de l'API publique.
 create table if not exists public.integrations (
   user_id uuid primary key references public.profiles (id) on delete cascade,
-  provider text not null default 'garmin_personal',
-  key_enc text not null,
+  provider text not null default 'garmin',
+  key_enc text not null,                -- {jeton de renouvellement, permissions}, chiffré
   token_enc text,                       -- jeton d'accès de 24 h, chiffré lui aussi
-  token_exp bigint,                     -- fin de validité du jeton (ms epoch)
-  expires_at date not null,             -- expiration de la clé (choisie à la création chez Garmin)
+  token_exp bigint,                     -- fin de validité du jeton d'accès (ms epoch)
+  expires_at date not null,             -- fin de validité du jeton de renouvellement (~90 jours, renouvelé tout seul)
   last_sync timestamptz,
   status text not null default 'liee' check (status in ('liee', 'a_renouveler')),
-  notified text[] not null default '{}',-- rappels d'expiration déjà envoyés (j10, j2)
-  provider_user_id text,                -- accès officiel Starter : identifiant Garmin de l'utilisateur
+  notified text[] not null default '{}',
+  provider_user_id text,                -- identifiant Garmin de l'utilisateur
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
 alter table public.integrations enable row level security;
 revoke all on public.integrations from anon, authenticated;
-
--- Autorisation donnée par le coach (interrupteur de la fiche client). Lue seulement par l'Edge Function ;
--- le coach la modifie via l'action « allow » de garmin-personal-link (un client ne peut donc pas se l'accorder).
-create table if not exists public.garmin_access (
-  user_id uuid primary key references public.profiles (id) on delete cascade,
-  allowed boolean not null default false
-);
-alter table public.garmin_access enable row level security;
-revoke all on public.garmin_access from anon, authenticated;
-
--- ============================================================ BLOC 2 : (retiré) synchro de la clé personnelle
--- La clé personnelle Garmin a été remplacée par l'accès officiel Starter : Garmin envoie lui-même les données (garmin-push),
--- il n'y a plus rien à synchroniser. Voir BLOC 4 pour arrêter l'ancienne tâche planifiée.
-
--- ============================================================ BLOC 3 : accès officiel Starter (à exécuter AVANT d'activer Starter, sans danger si relancé)
--- Identifiant Garmin de l'utilisateur : relie une notification Garmin au compte MIND (un compte Garmin = un seul compte MIND).
 alter table public.integrations add column if not exists provider_user_id text;
 create unique index if not exists integrations_garmin_user on public.integrations (provider_user_id) where provider = 'garmin';
 
@@ -65,8 +49,12 @@ end $$;
 revoke all on function public.garmin_merge_health(text, uuid, text, jsonb) from public, anon, authenticated;
 grant execute on function public.garmin_merge_health(text, uuid, text, jsonb) to service_role;
 
--- ============================================================ BLOC 4 : retrait des clés personnelles (une fois tout le monde passé sur Starter)
--- Arrête la synchro toutes les 30 minutes (elle appelait garmin-personal-sync, aux États-Unis) et efface les clés personnelles restantes.
--- Sans danger si relancé, ou si la tâche est déjà supprimée (c'est le cas depuis le 10/12/2026).
+-- ============================================================ BLOC 2 : nettoyage de l'ancienne méthode (clé personnelle) — une fois, sans danger si relancé
+-- Arrête l'ancienne tâche planifiée (déjà supprimée le 10/12/2026), efface les clés personnelles restantes, les anciens états
+-- de liaison (sans « via: starter ») et la table d'autorisation du coach, qui ne servaient qu'à la clé personnelle.
+-- Les sorties et jours de santé déjà reçus restent.
 select cron.unschedule(jobid) from cron.job where jobname = 'mind-garmin-sync';
-delete from public.integrations where provider = 'garmin_personal';
+delete from public.integrations where provider <> 'garmin';
+delete from public.records where kind = 'gl' and coalesce(data ->> 'via', '') <> 'starter';
+drop table if exists public.garmin_access;
+alter table public.integrations alter column provider set default 'garmin';

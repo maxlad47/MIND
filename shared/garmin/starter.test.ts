@@ -48,8 +48,6 @@ function world(routes: Record<string, (c: Call) => { status: number; json?: unkn
     insertRunsIfMissing: async (rs) => { for (const r of rs) if (!runs.has(r.id)) runs.set(r.id, r) },
     existingRunIds: async (_c, ids) => new Set(ids.filter((i) => runs.has(i))),
     notify: async (_u, n) => { notes.push(n.title) },
-    getIntegration: async () => null, saveIntegration: async () => {}, listIntegrations: async () => [], isAllowed: async () => true, setAllowed: async () => {},
-    upsertHealth: async () => {}, coachIds: async () => [], firstName: async () => 'Max',
   }
   return { deps, calls, starters, links, runs, health, deleted, erased, notes }
 }
@@ -76,7 +74,7 @@ describe('OAuth Starter', () => {
     expect(url.searchParams.get('code_challenge')).toBe(await codeChallengeOf(verifier))
     expect(Object.fromEntries(url.searchParams)).toMatchObject({ response_type: 'code', client_id: 'cid', code_challenge_method: 'S256', redirect_uri: cfg.redirectUri })
   })
-  it('retour : jetons chiffrés, identifiant Garmin lu, clé personnelle remplacée, rattrapage demandé', async () => {
+  it('retour : jetons chiffrés, identifiant Garmin lu, pas de rattrapage sans permission', async () => {
     const w = world()
     const state = await signState('u1', '/app/profile', SECRET, NOW)
     const out = await handleCallback(w.deps, cfg, { state, code: 'abc' })

@@ -23,7 +23,7 @@ export function WatchGroup({ userId, canEditMaxHr = true }: { userId: string; ca
   const gLink = googleLinkOf(db, userId)
   const google = REMOTE && GOOGLE_HEALTH
   const gState = gLink?.state ?? 'non_liee'
-  // une seule montre à la fois à l'écran : quand l'une est liée, on ne propose plus l'autre ; une ancienne liaison par clé personnelle ne compte plus
+  // une seule montre à la fois à l'écran : quand l'une est liée, on ne propose plus l'autre ; un ancien état de liaison (sans « via: starter ») ne compte pas
   const free = (s: string) => s !== 'liee' && s !== 'a_renouveler'
   const none = (free(state) || !viaStarter) && free(gState)
   // pas d'autorisation du coach : chacun peut lier sa montre

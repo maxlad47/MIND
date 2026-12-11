@@ -1,5 +1,5 @@
 // Accès officiel Garmin « Starter » (Garmin Connect Developer Program, OAuth2 PKCE, mode push).
-// Remplace la clé API personnelle : liaison en un clic, et Garmin ENVOIE les données à MIND (garmin-push) au lieu que MIND aille les chercher.
+// Seule méthode de liaison Garmin : un clic sur la page Garmin, puis Garmin ENVOIE les données à MIND (garmin-push).
 // Toute la logique est ici, avec des dépendances injectées (base, réseau, horloge) : les Edge Functions garmin-connect, garmin-callback
 // et garmin-push ne sont que des branchements, et les tests tournent sans Garmin ni Supabase.
 //
@@ -19,8 +19,6 @@
 import { runIdOf } from './analysis.ts'
 import { decryptSecret, encryptSecret } from './crypto.ts'
 import { parseFitFile } from './fit.ts'
-import type { Deps } from './handlers.ts'
-import { GarminError, typeFromKey } from './personal.ts'
 import { isRunType, type ActivityType, type GarminLink, type HealthDay, type ImportedRun, type RunData } from './types.ts'
 
 export const STARTER = {
@@ -73,7 +71,47 @@ export interface HealthPatch {
 
 export type HttpFetch = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }) => Promise<{ ok: boolean; status: number; text(): Promise<string>; json(): Promise<unknown>; arrayBuffer(): Promise<ArrayBuffer> }>
 
-export interface StarterDeps extends Omit<Deps, 'fetch'> {
+/** Erreur d'appel Garmin ; `status` 0 = réseau. */
+export class GarminError extends Error {
+  constructor(public status: number, message?: string) { super(message ?? `Garmin ${status}`) }
+}
+
+/** Type d'activité Garmin (ex. `TRAIL_RUNNING`) → type MIND (seules les courses sont rattachées ; le reste sert aux sports du jour). */
+export function typeFromKey(key?: string): ActivityType | undefined {
+  if (!key) return undefined
+  const k = key.toLowerCase()
+  if (k.includes('treadmill')) return 'tapis'
+  if (k.includes('trail')) return 'trail'
+  if (k.includes('track')) return 'piste'
+  if (k.includes('run')) return 'route'
+  if (k.includes('cycl') || k.includes('bik')) return 'velo'
+  if (k.includes('walk') || k.includes('hik')) return 'marche'
+  if (k.includes('strength')) return 'muscu'
+  return 'autre'
+}
+
+/** Notification déposée dans l'app (boîte de réception). */
+export interface Notif { id: string; title: string; body: string; link?: string }
+
+export interface StarterDeps {
+  /** Utilisateur du jeton de session Supabase, ou null. */
+  userFromJwt(jwt: string): Promise<{ id: string; role: 'coach' | 'client' } | null>
+  /** Efface la liaison (jetons chiffrés) du serveur. */
+  deleteIntegration(userId: string): Promise<void>
+  /**
+   * Efface les données reçues de Garmin : courses (source « garmin ») et santé du jour (pas, sommeil, kcal).
+   * La santé est gardée si Google Health est lié (elle vient aussi de Google). Les .fit importés à la main restent.
+   */
+  deleteGarminData(userId: string): Promise<void>
+  /** Écrit les activités qui n'existent pas encore (jamais d'écrasement : le client a pu les rattacher). */
+  insertRunsIfMissing(runs: ImportedRun[]): Promise<void>
+  existingRunIds(clientId: string, ids: string[]): Promise<Set<string>>
+  writeLink(link: GarminLink): Promise<void>
+  /** Dépose une notification dans l'app ; sans doublon pour un même id. */
+  notify(userId: string, n: Notif): Promise<void>
+  /** Secret de chiffrement des jetons (GARMIN_KEY_SECRET). */
+  secret: string
+  now(): number
   fetch: HttpFetch
   /** Attente (tests : instantanée). */
   sleep?: (ms: number) => Promise<void>
@@ -291,7 +329,7 @@ export async function unlink(deps: StarterDeps, cfg: StarterConfig, userId: stri
       if (a) await deregister(deps, a.token)
     } catch (e) { console.warn(`garmin deregister ${userId} : ${e instanceof Error ? e.message : String(e)}`) }
   }
-  await deps.deleteIntegration(userId) // jetons (ou clé personnelle) effacés du serveur
+  await deps.deleteIntegration(userId) // jetons effacés du serveur
   await deps.deleteGarminData(userId) // et les données reçues de Garmin avec eux
   const message = why === 'garmin' ? 'Accès retiré depuis Garmin Connect : les données Garmin ont été effacées.' : why === 'permissions' ? 'Permission retirée dans Garmin Connect : les données Garmin ont été effacées.' : undefined
   await deps.writeLink(linkOf(userId, 'non_liee', undefined, message))
@@ -337,7 +375,7 @@ export async function handleCallback(deps: StarterDeps, cfg: StarterConfig, para
     refreshEnc: await encryptSecret(t.refresh, deps.secret), refreshExp: t.refreshExp,
     accessEnc: await encryptSecret(t.access, deps.secret), accessExp: t.accessExp,
   }
-  await deps.saveStarter(i) // remplace la ligne de la clé personnelle éventuelle (même compte) ; ses données restent (mêmes identifiants : aucun doublon)
+  await deps.saveStarter(i)
   await deps.writeLink(linkOf(st.userId, 'liee', i))
   // rattrapage des jours passés : seulement si Garmin l'autorise (sinon 412 « required HISTORICAL_DATA_EXPORT »)
   if (permissions.includes('HISTORICAL_DATA_EXPORT')) await backfill(deps, t.access)

@@ -1,5 +1,5 @@
 // Lecture d'un fichier .fit (ou du .zip « Exporter l'original » de Garmin Connect).
-// Partagé : navigateur (import manuel) et Edge Function (synchro de la clé personnelle). Sans accès réseau.
+// Partagé : navigateur (import manuel) et Edge Function (fichiers .fit envoyés par Garmin). Sans accès réseau.
 import FitParser from 'fit-file-parser'
 import { unzipSync } from 'fflate'
 import { buildSplits, paceOf, reduceHrSeries, type RecordPoint } from './analysis.ts'

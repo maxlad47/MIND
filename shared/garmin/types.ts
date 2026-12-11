@@ -76,7 +76,7 @@ export interface GarminLink {
   /** Autorisation du coach (interrupteur de la fiche client). Le compte coach y a toujours droit. */
   allowed: boolean
   state: 'non_liee' | 'liee' | 'a_renouveler' | 'erreur'
-  /** Méthode de liaison : `starter` = accès officiel Garmin (Garmin envoie les données) ; absent = clé personnelle (MIND va les chercher). */
+  /** Méthode de liaison : `starter` = accès officiel Garmin (Garmin envoie les données) ; absent = ancienne liaison retirée (ignorée par l'app). */
   via?: 'starter'
   expiresAt?: string
   lastSyncAt?: string

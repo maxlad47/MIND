@@ -18,8 +18,7 @@ const anon = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
 export interface CallResult { ok: boolean; status: number; message?: string; data: Record<string, unknown> }
 
 /**
- * Région où tournent les fonctions serveur : toujours l'Irlande (eu-west-1), où est la base. Rien ne passe par les États-Unis
- * (l'ancienne exception, les fonctions de la clé personnelle Garmin en us-east-1, a disparu avec les clés personnelles).
+ * Région où tournent les fonctions serveur : toujours l'Irlande (eu-west-1), où est la base.
  */
 export const EU_REGION = 'eu-west-1'
 export const regionOf = (_fn: string) => `?forceFunctionRegion=${EU_REGION}`
@@ -154,7 +153,7 @@ export async function startGarminOAuth(): Promise<CallResult> {
 }
 /** Délie l'accès officiel : Garmin est prévenu, jetons et données Garmin effacés. Le coach peut le faire pour un client (avant suppression). */
 export const unlinkGarminStarter = (clientId?: string) => callFunction('garmin-connect', clientId ? { action: 'unlink', clientId } : { action: 'unlink' })
-/** Liaison par l'accès officiel (Garmin envoie les données) plutôt que par clé personnelle. */
+/** Liaison par l'accès officiel (Garmin envoie les données). Un ancien état de liaison sans `via` est ignoré. */
 export const isStarterLink = (l: { via?: string } | undefined): boolean => l?.via === 'starter'
 
 /** Message affiché au retour de l'écran Garmin. */

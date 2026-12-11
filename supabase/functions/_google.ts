@@ -3,7 +3,7 @@
 import { createClient } from '@supabase/supabase-js'
 import type { GoogleDeps, GoogleIntegration } from '../../shared/google/handlers.ts'
 import type { GarminLink, HealthDay, ImportedRun } from '../../shared/garmin/types.ts'
-import { env, makeDeps as garminDeps } from './_garmin.ts'
+import { env, makeRecordDeps } from './_garmin.ts'
 
 export { bearer, env } from './_garmin.ts'
 
@@ -15,7 +15,7 @@ const fromRow = (r: Row): GoogleIntegration => ({
 
 export function makeGoogleDeps(): GoogleDeps {
   const db = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'), { auth: { persistSession: false } })
-  const g = garminDeps() // mêmes écritures d'enregistrements (sorties, santé), profils et notifications que Garmin
+  const g = makeRecordDeps() // mêmes écritures d'enregistrements (sorties, santé), profils et notifications que Garmin
   const now = () => new Date().toISOString()
   return {
     userFromJwt: g.userFromJwt,

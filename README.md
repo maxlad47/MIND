@@ -127,21 +127,21 @@ Un exercice n'est plus limité à « N séries identiques » (qui reste le cas p
 Une course peut arriver de trois façons, et suit toujours **le même chemin** : rattachement automatique à la séance prévue, puis un **bilan en deux réponses** (séance respectée ? effort RPE ?).
 
 - **Sans montre liée** : sur une séance de course, « Fait comme prévu » (une touche), « Saisie rapide » (distance + temps) ou « Importer depuis ma montre (.FIT) » (le `.fit` ou le `.zip` de « Exporter l'original » de Garmin Connect).
-- **Clé API personnelle Garmin** : retirée (remplacée par Starter). Toutes les fonctions serveur sont forcées en Irlande (`eu-west-1`), sans exception : plus aucun passage par les États-Unis. Pas de notifications Google (elles arriveraient aux États-Unis) : synchro Google à l'ouverture de l'app et toutes les 30 minutes. `garmin-push` : secret dans le chemin (Garmin retire les `?…`) ; hors d'Europe, refus immédiat sans lire le message (307 vers l'Irlande).
-- **Accès officiel Starter** (OAuth2 PKCE, Garmin envoie les données à `garmin-push`, en Irlande) : prêt, activé par `VITE_GARMIN_ENABLED` ; mise en service dans [MISE_EN_LIGNE.md](MISE_EN_LIGNE.md) (« Garmin officiel »). Délier, suppression du compte, désinscription ou permission retirée depuis Garmin : données Garmin effacées automatiquement.
+- **Garmin lié** : seule méthode, l'accès officiel Starter (OAuth2 PKCE, Garmin envoie les données à `garmin-push`), activé par `VITE_GARMIN_ENABLED` ; mise en service dans [MISE_EN_LIGNE.md](MISE_EN_LIGNE.md). Délier, suppression du compte, désinscription ou permission retirée depuis Garmin : données Garmin effacées automatiquement.
+- **Tout en Europe** : toutes les fonctions serveur sont forcées en Irlande (`eu-west-1`). `garmin-push` : secret dans le chemin (Garmin retire les `?…`) ; hors d'Europe, refus immédiat sans lire le message (307 vers l'Irlande). Pas de notifications Google (elles arriveraient aux États-Unis) : synchro Google à l'ouverture de l'app et toutes les 30 minutes.
 
 ```
-shared/garmin/   types, lecture .fit/.zip (fit-file-parser + fflate), chiffrement AES-GCM, adaptateur Garmin, handlers (liaison, synchro, rappels), Starter, filtre « pas d'IA »
+shared/garmin/   types, lecture .fit/.zip (fit-file-parser + fflate), chiffrement AES-GCM, Starter (starter.ts : liaison, notifications, effacement), filtre « pas d'IA »
 src/engine/runs.ts   rattachement (même jour → veille/lendemain ±30 % → sortie en plus), fractionné (src/engine/intervals.ts), allure par km, zones de FC, pré-réponse
 src/engine/adapt.ts  règles du bilan (toujours proposées) : « trop difficile » ×2 en 14 j, motivation ×3 en 21 j, RPE ≤ 3 ×2
 src/ui/runs.tsx, runcharts.tsx, watch.tsx   rapport de séance, bilan, import .FIT, Profil → Montre
-supabase/functions/garmin-*   fonctions ; supabase/garmin.sql   tables `integrations` (chiffrée, sans accès API) et `garmin_access`, tâche planifiée
+supabase/functions/garmin-*   fonctions ; supabase/garmin.sql   table `integrations` (jetons chiffrés, sans accès API), fusion de la santé du jour
 ```
 
-- **Données** : un nouveau `kind` dans les enregistrements existants (`ir` activité, `hd` santé du jour, `gs` FC max, `gl` statut de liaison écrit par le serveur). Aucune migration pour les activités ; seules `integrations` et `garmin_access` (clés chiffrées, autorisation du coach) demandent `supabase/garmin.sql`.
+- **Données** : un nouveau `kind` dans les enregistrements existants (`ir` activité, `hd` santé du jour, `gs` FC max, `gl` statut de liaison écrit par le serveur). Aucune migration pour les activités ; seule `integrations` (jetons chiffrés) demande `supabase/garmin.sql`.
 - **Zones de FC** : % de la FC max (Z1 < 70, Z2 70–80, Z3 80–87, Z4 87–93, Z5 > 93). FC max : celle du profil, sinon la plus haute vue sur 6 mois, sinon 220 − âge (« estimation »).
 - **Pas d'IA** : les activités Garmin / .fit et la santé du jour sont retirées de toute entrée envoyée à Claude (`shared/garmin/ai-filter.ts`, appliqué dans `handleAI`).
-- **Tests** : `npm test` (Vitest, réponses Garmin simulées), `npm run test:deno` (lecture .fit, chiffrement et liaison sous Deno, l'environnement des Edge Functions), `node scripts/e2e7.mjs` (parcours navigateur ; `scripts/make-fit-fixture.mjs` fabrique le .fit d'exemple).
+- **Tests** : `npm test` (Vitest, réponses Garmin simulées), `npm run test:deno` (lecture .fit, chiffrement et renvoi en Europe sous Deno, l'environnement des Edge Functions), `node scripts/e2e7.mjs` (parcours navigateur ; `scripts/make-fit-fixture.mjs` fabrique le .fit d'exemple).
 
 ### Diète « selon ma dépense » (maintien seulement)
 

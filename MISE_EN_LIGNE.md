@@ -48,13 +48,10 @@ Ces deux valeurs sont publiques par conception : la protection des données vien
 
 ---
 
-## Garmin : clé API personnelle (retirée)
-La liaison par clé personnelle a été remplacée par l'accès officiel « Starter » (section suivante) : fonctions `garmin-personal-*`, tâche
-`mind-garmin-sync` et passage par les États-Unis supprimés. Les données de montre ne sont jamais envoyées à l'IA.
+## Garmin (accès officiel « Starter ») : liaison en un clic, Garmin envoie les données
 
-## Garmin officiel (« Starter ») : liaison en un clic, Garmin envoie les données
-
-Le client touche « Lier ma montre Garmin », accepte sur la page Garmin, et c'est tout : plus de clé à créer ni à renouveler.
+Seule méthode de liaison Garmin (l'ancienne « clé API personnelle » a été entièrement retirée le 11/12/2026). Les données de montre ne sont jamais envoyées à l'IA.
+Le client touche « Lier ma montre Garmin », accepte sur la page Garmin, et c'est tout : aucune clé à créer ni à renouveler.
 Garmin **envoie** ensuite à MIND, après chaque synchro de la montre avec Garmin Connect : le fichier .FIT de chaque activité
 (même détail qu'avant : tours, km par km, FC), les pas et la dépense du jour, les nuits. Tout est reçu et traité en Irlande.
 - **Délier** dans MIND : Garmin est prévenu (désinscription obligatoire), jetons et données Garmin effacés. Pareil quand un compte est supprimé.
@@ -62,7 +59,7 @@ Garmin **envoie** ensuite à MIND, après chaque synchro de la montre avec Garmi
 - Une saisie manuelle dans Garmin Connect (pas de fichier) crée quand même la sortie, à partir de son résumé.
 
 ### Clés et secrets (ne jamais les coller dans une conversation)
-`.env.garmin.local` (ignoré par Git) contient `GARMIN_KEY_SECRET` (déjà en ligne), `GARMIN_PUSH_SECRET` (généré) et deux lignes à remplir :
+`.env.garmin.local` (ignoré par Git) contient `GARMIN_KEY_SECRET` (chiffre les jetons), `GARMIN_PUSH_SECRET` (généré) et deux lignes à remplir :
 `GARMIN_CLIENT_ID` et `GARMIN_CLIENT_SECRET` (portail Garmin, page de l'app). Puis :
 ```bash
 npx supabase secrets set --env-file .env.garmin.local
@@ -70,10 +67,10 @@ npx supabase secrets set --env-file .env.garmin.local
 
 ### Garmin accepte nos serveurs d'Europe (vérifié le 10/12/2026)
 Test fait avec une fonction temporaire (`garmin-probe`, supprimée ensuite) : depuis eu-west-1, eu-west-3, eu-central-1 et eu-west-2,
-l'API officielle répond normalement (400 « code invalide » à un faux code, ce qui prouve aussi que les clés d'app sont bonnes), comme depuis us-east-1.
+l'API officielle répond normalement (400 « code invalide » à un faux code, ce qui prouve aussi que les clés d'app sont bonnes).
 
 ### Mise en service
-1. SQL Editor : coller le **BLOC 3** de `supabase/garmin.sql` → **Run**.
+1. SQL Editor : coller le **BLOC 1** de `supabase/garmin.sql` → **Run**.
 2. Déployer :
 ```bash
 npx supabase functions deploy garmin-connect --import-map supabase/functions/deno.json
@@ -91,10 +88,9 @@ echo "https://awlpnsqphnmtzhbkadiy.supabase.co/functions/v1/garmin-push/$(grep '
 4. `VITE_GARMIN_ENABLED=true` dans `.env.production`, puis pousser (l'app se republie).
 5. Chacun : Profil → Montre → « Lier ma montre Garmin », tout accepter sur la page Garmin.
 
-### Retrait des clés personnelles (fait après le passage de tout le monde)
-Fonctions `garmin-personal-*` supprimées (`npx supabase functions delete …`), BLOC 4 de `supabase/garmin.sql` (tâche `mind-garmin-sync`
-arrêtée, clés effacées), `GARMIN_REGION` et `VITE_GARMIN_PERSONAL` retirés, politique et écran d'accord sans transfert vers les États-Unis.
-Chacun supprime aussi sa clé dans Garmin Connect (Réglages → Personal API).
+### Nettoyage de l'ancienne méthode (une fois)
+Fonctions `garmin-personal-link` et `garmin-personal-sync` supprimées en ligne, puis **BLOC 2** de `supabase/garmin.sql`.
+Chacun supprime aussi son ancienne clé dans Garmin Connect (Réglages → Personal API).
 
 ## Google Health (Fitbit, Pixel Watch) : liaison en un clic
 
