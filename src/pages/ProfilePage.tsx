@@ -68,7 +68,6 @@ export function ProfileView({ userId }: { userId: string }) {
   const stepGoal = stepGoalOf(db, userId)
   const { sound, auto } = useRest()
   const libre = isLibre(program)
-  const edits = db.edits.filter((e) => e.clientId === userId).slice(0, 12)
 
   return (
     <div>
@@ -193,15 +192,6 @@ export function ProfileView({ userId }: { userId: string }) {
           })}
         </div>
       </div>
-
-      {edits.length > 0 && (
-        <Group header="Historique des modifications">
-          {edits.map((e) => (
-            <Row key={e.id}><div className="flex-1"><div className="text-[14.5px]">{e.text}</div>
-              <div className="text-[12px] text-muted">{e.byName} ({e.by === 'coach' ? 'admin' : 'toi'}) · {new Date(e.at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}</div></div></Row>
-          ))}
-        </Group>
-      )}
 
       <UpdateGroup />
       <MyDataGroup userId={userId} />

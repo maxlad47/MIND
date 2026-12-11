@@ -5,7 +5,7 @@ import { isLibre } from '@/engine/libre'
 import { referencesOf, runGoalLabel } from '@/engine/running'
 import { SPLIT_LABEL } from '@/engine/strength'
 import { MUSCLE_LABEL, ZONES } from '@/engine/types'
-import { addDays, ageFrom, fmtTime, prettyDate, shortDate, todayISO } from '@/engine/utils'
+import { addDays, ageFrom, fmtTime, prettyDate, todayISO } from '@/engine/utils'
 import { deleteClientLocal, usesWeight, usesNutrition, nutritionDayOf, googleLinkOf, linkOf, programOf, questionnaireOf, setMaxHr, switchToLibre, useDB } from '@/lib/store'
 import { fmtAgo, GARMIN_STARTER, GOOGLE_HEALTH, isStarterLink } from '@/lib/garmin'
 import { REMOTE } from '@/lib/supabase'
@@ -44,7 +44,6 @@ export default function ClientDetail() {
   const program = programOf(db, id)
   const q = questionnaireOf(db, id)
   const history = allSessions(program ?? ({ weeks: [] } as never)).filter((s) => s.status !== 'prevue' && s.date <= new Date().toISOString().slice(0, 10)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 30)
-  const edits = db.edits.filter((e) => e.clientId === id).slice(0, 15)
   const libre = isLibre(program)
   const link = linkOf(db, id)
   const gLink = googleLinkOf(db, id)
@@ -173,12 +172,6 @@ export default function ClientDetail() {
               : program.type !== 'course' && <Button full variant="tinted" color="var(--muscu)" onClick={() => setSwitching(true)}>Passer en mode libre</Button>}
           </div>
         )}
-        {edits.length > 0 && (<>
-          <SectionTitle>Historique des modifications</SectionTitle>
-          <Group>{edits.map((e) => (
-            <Row key={e.id}><div className="flex-1"><div className="text-[14.5px]">{e.text}</div><div className="text-[12px] text-muted">{e.byName} ({e.by === 'coach' ? 'admin' : 'utilisateur'}) · {shortDate(e.at.slice(0, 10))}</div></div></Row>
-          ))}</Group>
-        </>)}
         <div className="text-[12px] text-muted mb-6">{Object.keys(MUSCLE_LABEL).length} groupes musculaires suivis.</div>
       </>)}
       {tab === 'profil' && !q && <p className="text-muted mb-6">{profile.firstName} n'a pas encore rempli son formulaire.</p>}
