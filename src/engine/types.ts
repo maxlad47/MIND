@@ -435,6 +435,8 @@ export interface LibrePlan {
   watchVma?: number
   /** VMA saisie par le client (utilisée sans montre). */
   manualVma?: number
+  /** Réponse à la proposition « Deux séances de renfo toutes prêtes » : elle ne revient plus une fois acceptée ou refusée. */
+  renfoOffer?: 'ajoute' | 'refuse'
 }
 
 export interface Program {

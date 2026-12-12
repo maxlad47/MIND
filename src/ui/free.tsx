@@ -11,7 +11,7 @@ import {
 import { runKindLabel } from '@/engine/running'
 import type { GroupSpec, LibrePlanning, PaceRef, Program, RunKind, RunTemplateBlock, SessionTemplate, TemplateExercise } from '@/engine/types'
 import { DAY_NAMES, DAY_SHORT, fmtPace, prettyDate, todayISO, weekday } from '@/engine/utils'
-import { addCustomExercise, addExtraSession, addRenfoTemplates, customExercisesOf, deleteTemplate, programOf, saveTemplate, setManualVma, setPlanning, useDB } from '@/lib/store'
+import { addCustomExercise, addExtraSession, addRenfoTemplates, currentUser, customExercisesOf, deleteTemplate, programOf, refuseRenfoTemplates, saveTemplate, setManualVma, setPlanning, useDB } from '@/lib/store'
 import { Button, Card, Cover, DurationInput, EmptyState, Icon, NumberInput, onColor, Segmented, SectionTitle, Sheet, SportIcon, toast } from './kit'
 import { AddExerciseSheet, FormatChips, formatPatch, GroupParams, GroupTag, PlanEditor } from './formats'
 import { GripHandle, SortableList } from './sortable'
@@ -298,14 +298,8 @@ function PacesCard({ program }: { program: Program }) {
       : 'Valeurs par défaut. Relie ta montre (Profil → Montre) ou saisis ta VMA pour des allures justes.'
   const rows: [string, number][] = [['EF', paces.ef], ['Seuil', paces.seuil], ['10 km', paces.dix], ['VMA', paces.vmaPace]]
   return (
-    <Card className="p-4 mt-3">
-      <div className="flex items-start gap-3">
-        <span style={{ color: COURSE }}><Icon name="target" /></span>
-        <div className="flex-1 min-w-0">
-          <div className="font-bold">Mes allures</div>
-          <p className="text-[13.5px] text-muted mt-0.5 leading-snug" data-testid="paces-source">{src}</p>
-        </div>
-      </div>
+    <Card className="p-4">
+      <p className="text-[13.5px] text-muted leading-snug" data-testid="paces-source">{src}</p>
       <div className="grid grid-cols-4 gap-2 mt-3">
         {rows.map(([l, v]) => <div key={l} className="bg-surface2 rounded-[14px] py-2 text-center"><div className="text-[12px] text-muted font-semibold">{l}</div><div className="text-[15px] font-extrabold num">{fmtPace(v)}</div></div>)}
       </div>
@@ -434,23 +428,41 @@ export function PlanningEditor({ open, onClose, program, sport = 'muscu' }: { op
 
 /**
  * Course en mode libre : MIND ne génère pas de renfo, mais propose 2 modèles « Renfo coureur » tout faits
- * (sans matériel, et avec élastique), à ajouter à « Mes séances ».
+ * (sans matériel, et avec élastique), à ajouter à « Mes séances ». La proposition disparaît pour de bon
+ * dès qu'elle est acceptée ou refusée (réponse gardée dans le programme, donc suivie par le compte).
  */
-function RenfoTemplatesCard({ program }: { program: Program }) {
+function RenfoTemplatesCard({ program, className = '' }: { program: Program; className?: string }) {
   const names = ['Renfo coureur · sans matériel', 'Renfo coureur · avec élastique']
   const have = new Set((program.libre?.templates ?? []).map((t) => t.name))
-  if (program.type !== 'muscu' || names.every((n) => have.has(n))) return null
+  if (program.type !== 'muscu' || program.libre?.renfoOffer || names.every((n) => have.has(n))) return null
   return (
-    <Card className="p-4 mt-4" style={{ background: 'color-mix(in srgb, var(--course) 11%, var(--surface))' }}>
-      <div className="flex gap-3">
+    <Card className={`p-4 ${className}`} style={{ background: 'color-mix(in srgb, var(--course) 11%, var(--surface))' }}>
+      <div className="flex gap-3" data-testid="renfo-offer">
         <span style={{ color: 'var(--course)' }}><SportIcon sport="course" size={22} /></span>
         <div className="flex-1">
           <div className="font-bold">Tu cours ? Deux séances de renfo toutes prêtes</div>
           <p className="text-[14px] text-muted mt-0.5 leading-snug">Un circuit de gainage, de force et de pliométrie pensé pour les coureurs : « sans matériel » et « avec élastique ». Tu les ajoutes à tes séances, tu les modifies comme tu veux.</p>
-          <div className="mt-3"><Button small color="var(--course)" onClick={() => { addRenfoTemplates(program.id); toast('Séances de renfo ajoutées') }}>Ajouter à mes séances</Button></div>
         </div>
       </div>
+      <div className="mt-3 flex gap-2">
+        <Button small color="var(--course)" onClick={() => { addRenfoTemplates(program.id); toast('Séances de renfo ajoutées') }}>Ajouter à mes séances</Button>
+        <Button small variant="secondary" onClick={() => { refuseRenfoTemplates(program.id); toast('C\'est noté, on ne te le propose plus') }}>Non merci</Button>
+      </div>
     </Card>
+  )
+}
+
+/** Tuile « Nouvelle séance » d'un sport (les deux sont côte à côte en haut de « Mes séances »). */
+function NewTemplateTile({ sport, onClick }: { sport: FreeSport; onClick: () => void }) {
+  const color = colorOf(sport)
+  return (
+    <button onClick={onClick} className="tap flex items-center gap-3 rounded-[18px] p-3 min-h-[64px] text-left" style={{ background: `color-mix(in srgb, ${color} 13%, var(--surface))` }}>
+      <span className="w-10 h-10 rounded-full flex items-center justify-center shrink-0" style={{ background: color, color: onColor(color) }}><Icon name="plus" size={20} strokeWidth={2.6} /></span>
+      <span className="min-w-0">
+        <span className="block text-[12.5px] text-muted font-semibold leading-tight">Nouvelle séance</span>
+        <span className="block text-[17px] font-extrabold leading-tight" style={{ color }}>{sport === 'course' ? 'Course' : 'Muscu'}</span>
+      </span>
+    </button>
   )
 }
 
@@ -463,11 +475,14 @@ export function FreeSessionsView({ clientId }: { clientId: string }) {
   const [runEditing, setRunEditing] = useState<SessionTemplate | 'new' | null>(null)
   const [planning, setPlanningOpen] = useState<FreeSport | null>(null)
   const [planSport, setPlanSport] = useState<FreeSport>('muscu')
+  const [extra, setExtra] = useState(false)
   const setPlanning_ = (sp: FreeSport | null) => { if (sp) setPlanSport(sp); setPlanningOpen(sp) }
   const today = todayISO()
   const plan = program?.libre
   if (!program || !plan) return <EmptyState icon="program" title="Pas de séances" text="Ce compte n'est pas en mode libre." />
 
+  // « Séance en plus » : seulement pour le client lui-même (pas depuis la fiche d'un client vue par le coach)
+  const self = currentUser(db)?.id === clientId
   const muscuT = templatesOf(plan, 'muscu')
   const runT = templatesOf(plan, 'course')
   const ownRuns = ownRunsActive(program)
@@ -493,80 +508,107 @@ export function FreeSessionsView({ clientId }: { clientId: string }) {
       })}
     </div>
   )
-  const planningCard = (sport: FreeSport) => {
-    const pl = planningOf(plan, sport)
-    const color = colorOf(sport)
-    return (
-      <Card className="p-4 mt-3">
-        <div className="flex items-start gap-3">
-          <span style={{ color }}><Icon name="calendar" /></span>
-          <div className="flex-1 min-w-0"><div className="font-bold">{sport === 'course' ? 'Planning de course' : 'Planning de muscu'} · {pl.mode === 'fixe' ? 'jours fixes' : 'à la suite'}</div><p className="text-[14px] text-muted mt-0.5 leading-snug">{describePlanning(plan, sport)}</p></div>
-        </div>
-        <div className="mt-3"><Button small variant="secondary" onClick={() => setPlanning_(sport)}>Modifier le planning</Button></div>
-      </Card>
-    )
-  }
   const reminder = (sport: FreeSport) => (
-    <Card className="p-4 mb-3" style={{ background: `color-mix(in srgb, ${colorOf(sport)} 13%, var(--surface))`, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${colorOf(sport)} 30%, transparent)` }}>
+    <Card className="p-4 mt-3" style={{ background: `color-mix(in srgb, ${colorOf(sport)} 13%, var(--surface))`, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${colorOf(sport)} 30%, transparent)` }}>
       <div className="flex gap-3"><span style={{ color: colorOf(sport) }}><Icon name="calendar" /></span>
         <div className="flex-1"><div className="font-bold">{sport === 'course' ? 'Place tes sorties dans ta semaine' : 'Dernière étape : ton planning'}</div><p className="text-[14px] text-muted mt-0.5 leading-snug">{sport === 'course' ? 'Choisis tes jours de course (ex. samedi = 10 km), ou un nombre de sorties par semaine à la suite.' : 'Choisis les jours où tu t\'entraînes pour que MIND place tes séances dans ta semaine.'}</p>
           <div className="mt-3"><Button small color={colorOf(sport)} onClick={() => setPlanning_(sport)}>Régler mon planning</Button></div></div></div>
     </Card>
   )
+  // plannings : une ligne par sport, dans une seule carte
+  const plannings: FreeSport[] = [...(muscuT.length ? ['muscu' as const] : []), ...(ownRuns && runT.length ? ['course' as const] : [])]
+  const planningRow = (sport: FreeSport, i: number) => {
+    const pl = planningOf(plan, sport)
+    const color = colorOf(sport)
+    return (
+      <button key={sport} onClick={() => setPlanning_(sport)} className="tap w-full flex items-center gap-3 px-4 py-3 text-left relative min-h-[64px]">
+        <span style={{ color }}><Icon name="calendar" /></span>
+        <span className="flex-1 min-w-0">
+          <span className="block font-bold">{sport === 'course' ? 'Course' : 'Muscu'} · {pl.mode === 'fixe' ? 'jours fixes' : 'à la suite'}</span>
+          <span className="block text-[13.5px] text-muted mt-0.5 leading-snug">{describePlanning(plan, sport)}</span>
+        </span>
+        <Icon name="chevron" size={18} color="var(--faint)" />
+        {i > 0 && <span className="absolute top-0 right-0 h-px bg-sep" style={{ left: 52 }} />}
+      </button>
+    )
+  }
+  const empty = plan.templates.length === 0
 
   return (
     <div>
-      {plan.templates.length === 0 ? (
-        <div className="flex flex-col items-center text-center pt-1">
+      {empty && (
+        <div className="flex flex-col items-center text-center pt-1 mb-5">
           <div className="w-[56px] h-[56px] rounded-[19px] flex items-center justify-center mb-3" style={{ background: 'linear-gradient(145deg, color-mix(in srgb, var(--muscu) 30%, transparent), color-mix(in srgb, var(--muscu) 10%, transparent))', color: MUSCU }}><Icon name="program" size={26} /></div>
           <div className="t-title3">Crée ta première séance</div>
-          <p className="text-muted text-[14.5px] max-w-[300px] leading-snug mt-1.5">Une séance de muscu (ex. Push) ou de course (ex. 10 × 400 m), puis règle ton planning. MIND te montre ce que tu as fait la dernière fois.</p>
-          <div className="mt-4 flex flex-col gap-2 items-center">
-            <Button color={MUSCU} onClick={() => setEditing('new')}><Icon name="plus" size={18} strokeWidth={2.4} /> Séance de muscu</Button>
-            {ownRuns && <Button color={COURSE} onClick={() => setRunEditing('new')}><Icon name="plus" size={18} strokeWidth={2.4} /> Séance de course</Button>}
-          </div>
-          <div className="w-full bg-surface rounded-[18px] mt-5 text-left" style={{ boxShadow: 'var(--shadow-card)' }}>
-            {[['1', 'Crée tes séances', 'Muscu : des exercices · Course : fractionné, EF, sortie longue…'], ['2', 'Règle tes plannings', 'Muscu et course chacun le leur, dans le même agenda'], ['3', 'Entraîne-toi', 'Avec ta dernière performance sous les yeux']].map(([n, t, sub], i) => (
-              <div key={n} className="flex items-center gap-3 px-3.5 py-2.5 relative">
-                <div className="w-[26px] h-[26px] rounded-full flex items-center justify-center text-[13px] font-bold text-white shrink-0" style={{ background: MUSCU }}>{n}</div>
-                <div className="min-w-0"><div className="font-semibold text-[15px] leading-tight">{t}</div><div className="text-[12.5px] text-muted leading-snug truncate">{sub}</div></div>
-                {i < 2 && <span className="absolute bottom-0 right-0 h-px bg-sep" style={{ left: 54 }} />}
-              </div>
-            ))}
-          </div>
-          <div className="w-full text-left"><RenfoTemplatesCard program={program} /></div>
+          <p className="text-muted text-[14.5px] max-w-[300px] leading-snug mt-1.5">Une séance de muscu (ex. Push){ownRuns ? ' ou de course (ex. 10 × 400 m)' : ''}, puis règle ton planning. MIND te montre ce que tu as fait la dernière fois.</p>
         </div>
-      ) : (
-        <>
-          {muscuT.length > 0 && trainingDays(plan.planning).length === 0 && reminder('muscu')}
-          {ownRuns && runT.length > 0 && trainingDays(planningOf(plan, 'course')).length === 0 && reminder('course')}
-
-          <SectionTitle className="!mt-1">Musculation</SectionTitle>
-          {list(muscuT, 'muscu')}
-          <div className="mt-3"><Button full variant="tinted" color={MUSCU} onClick={() => setEditing('new')}><Icon name="plus" size={18} strokeWidth={2.4} /> Nouvelle séance de muscu</Button></div>
-          {muscuT.length > 0 && planningCard('muscu')}
-          <RenfoTemplatesCard program={program} />
-
-          <SectionTitle>Course</SectionTitle>
-          {!ownRuns ? (
-            <Card className="p-4" style={{ background: 'color-mix(in srgb, var(--course) 11%, var(--surface))' }}>
-              <div className="flex gap-3"><span style={{ color: COURSE }}><SportIcon sport="course" size={22} /></span>
-                <div className="flex-1"><div className="font-bold">Ta course suit ton plan MIND</div>
-                  <p className="text-[14px] text-muted mt-0.5 leading-snug">C'est l'un ou l'autre : avec le plan MIND, tes propres séances de course ne sont pas planifiées. Pour une sortie ponctuelle, utilise « Séance en plus ». Pour passer à tes propres séances, retire le plan de course dans « Modifier mon formulaire ».</p></div></div>
-            </Card>
-          ) : (<>
-            {runT.length === 0
-              ? <p className="text-[14.5px] text-muted leading-snug px-1 mb-1">Crée tes séances de course : un fractionné (10 × 400 m), une endurance, un fartlek, une sortie longue (10 km tous les samedis)…</p>
-              : list(runT, 'course')}
-            <div className="mt-3"><Button full variant="tinted" color={COURSE} onClick={() => setRunEditing('new')}><Icon name="plus" size={18} strokeWidth={2.4} /> Nouvelle séance de course</Button></div>
-            {runT.length > 0 && planningCard('course')}
-            <PacesCard program={program} />
-          </>)}
-        </>
       )}
+
+      {/* créer une séance : muscu et course au même endroit */}
+      <div className={`grid gap-2.5 ${ownRuns ? 'grid-cols-2' : 'grid-cols-1'}`}>
+        <NewTemplateTile sport="muscu" onClick={() => setEditing('new')} />
+        {ownRuns && <NewTemplateTile sport="course" onClick={() => setRunEditing('new')} />}
+      </div>
+      {self && (
+        <Card onClick={() => setExtra(true)} className="p-3 mt-2.5 flex items-center gap-3 min-h-[64px]">
+          <span className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 bg-surface2" style={{ color: 'var(--accent)' }}><Icon name="bolt" size={20} /></span>
+          <span className="flex-1 min-w-0">
+            <span className="block font-bold">Séance en plus</span>
+            <span className="block text-[13px] text-muted leading-snug">Aujourd'hui, sans toucher à ton planning</span>
+          </span>
+          <Icon name="chevron" size={18} color="var(--faint)" />
+        </Card>
+      )}
+
+      {empty ? (<>
+        <div className="w-full bg-surface rounded-[18px] mt-5 text-left" style={{ boxShadow: 'var(--shadow-card)' }}>
+          {[['1', 'Crée tes séances', ownRuns ? 'Muscu : des exercices · Course : fractionné, EF, sortie longue…' : 'Des exercices, dans l\'ordre où tu les fais'], ['2', 'Règle ton planning', ownRuns ? 'Muscu et course chacun le leur, dans le même agenda' : 'Les jours où tu t\'entraînes'], ['3', 'Entraîne-toi', 'Avec ta dernière performance sous les yeux']].map(([n, t, sub], i) => (
+            <div key={n} className="flex items-center gap-3 px-3.5 py-2.5 relative">
+              <div className="w-[26px] h-[26px] rounded-full flex items-center justify-center text-[13px] font-bold text-white shrink-0" style={{ background: MUSCU }}>{n}</div>
+              <div className="min-w-0"><div className="font-semibold text-[15px] leading-tight">{t}</div><div className="text-[12.5px] text-muted leading-snug truncate">{sub}</div></div>
+              {i < 2 && <span className="absolute bottom-0 right-0 h-px bg-sep" style={{ left: 54 }} />}
+            </div>
+          ))}
+        </div>
+        <RenfoTemplatesCard program={program} className="mt-4" />
+      </>) : (<>
+        {muscuT.length > 0 && trainingDays(plan.planning).length === 0 && reminder('muscu')}
+        {ownRuns && runT.length > 0 && trainingDays(planningOf(plan, 'course')).length === 0 && reminder('course')}
+
+        {muscuT.length > 0 && (<>
+          <SectionTitle>Musculation</SectionTitle>
+          {list(muscuT, 'muscu')}
+        </>)}
+
+        {!ownRuns ? (<>
+          <SectionTitle>Course</SectionTitle>
+          <Card className="p-4" style={{ background: 'color-mix(in srgb, var(--course) 11%, var(--surface))' }}>
+            <div className="flex gap-3"><span style={{ color: COURSE }}><SportIcon sport="course" size={22} /></span>
+              <div className="flex-1"><div className="font-bold">Ta course suit ton plan MIND</div>
+                <p className="text-[14px] text-muted mt-0.5 leading-snug">C'est l'un ou l'autre : avec le plan MIND, tes propres séances de course ne sont pas planifiées. Pour une sortie ponctuelle, utilise « Séance en plus ». Pour passer à tes propres séances, retire le plan de course dans « Modifier mon formulaire ».</p></div></div>
+          </Card>
+          {runT.length > 0 && <div className="mt-2.5">{list(runT, 'course')}</div>}
+        </>) : runT.length > 0 && (<>
+          <SectionTitle>Course</SectionTitle>
+          {list(runT, 'course')}
+        </>)}
+        <RenfoTemplatesCard program={program} className="mt-4" />
+
+        {plannings.length > 0 && (<>
+          <SectionTitle>{plannings.length > 1 ? 'Plannings' : 'Planning'}</SectionTitle>
+          <Card className="overflow-hidden">{plannings.map(planningRow)}</Card>
+        </>)}
+
+        {ownRuns && runT.length > 0 && (<>
+          <SectionTitle>Mes allures</SectionTitle>
+          <PacesCard program={program} />
+        </>)}
+      </>)}
+
       <TemplateEditor open={editing !== null} onClose={() => setEditing(null)} program={program} template={editing && editing !== 'new' ? editing : undefined} />
       <RunTemplateEditor open={runEditing !== null} onClose={() => setRunEditing(null)} program={program} template={runEditing && runEditing !== 'new' ? runEditing : undefined} />
       <PlanningEditor key={planSport} open={planning !== null} onClose={() => setPlanning_(null)} program={program} sport={planSport} />
+      {self && <ExtraSessionSheet open={extra} onClose={() => setExtra(false)} program={program} />}
     </div>
   )
 }

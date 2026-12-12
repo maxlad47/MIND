@@ -1036,12 +1036,21 @@ export function addRenfoTemplates(programId: string): void {
   mutate((d) => {
     const p = libreOf(d, programId)
     if (!p?.libre) return
+    p.libre.renfoOffer = 'ajoute'
     const have = new Set(p.libre.templates.map((t) => t.name))
     const add = renfoTemplates().filter((t) => !have.has(t.name))
     if (!add.length) return
     p.libre.templates.push(...add) // pas dans la rotation : le client place ces séances où il veut
     syncLibre(d, p)
     libreEdited(d, p, 'a ajouté des séances de renfo coureur', `Séances modèles « ${add.map((t) => t.name).join(' », « ')} » ajoutées.`)
+  })
+}
+
+/** « Non merci » à la proposition de séances de renfo : enregistré dans le programme, donc suivi par le compte (synchronisé). */
+export function refuseRenfoTemplates(programId: string): void {
+  mutate((d) => {
+    const p = libreOf(d, programId)
+    if (p?.libre) p.libre.renfoOffer = 'refuse'
   })
 }
 
