@@ -8,14 +8,19 @@ import {
 } from './libre'
 import { generateProgram, nextStrengthCycle } from './program'
 import { computePaces, DIST_LABEL } from './running'
+import { newStep } from './runsteps'
 import type { LibrePlanning, Program, Questionnaire, SessionTemplate } from './types'
 import { addDays, weekday } from './utils'
 
 const MON = '2026-03-02' // un lundi
 
 const PUSH = (() => { const t = newTemplate('Push'); t.exercises = [newTemplateExercise('dev_couche_barre')]; return t })()
-const VMA10 = (() => { const t = newRunTemplate('vma', '10 × 400 m'); return t })()
-const TENK = (() => { const t = newRunTemplate('ef', '10 km du samedi'); t.run!.blocks[0].meters = 10000; return t })()
+// ancien format (avant les étapes), allure de référence VMA : repris tel quel, l'allure suit la VMA
+const VMA10: SessionTemplate = {
+  id: 'tpl-vma10', name: '10 × 400 m', sport: 'course', exercises: [],
+  run: { kind: 'vma', warmupMin: 15, cooldownMin: 10, blocks: [{ id: 'rb1', reps: 10, meters: 400, pace: 'vma', recSec: 60, recLabel: 'trot' }] },
+}
+const TENK = (() => { const t = newRunTemplate('ef', '10 km du samedi'); t.run!.steps = [newStep('course', { type: 'distance', meters: 10000 })]; return t })()
 const fixed = (map: Record<number, SessionTemplate>): LibrePlanning => ({ mode: 'fixe', days: [0, 1, 2, 3, 4, 5, 6].map((d) => map[d]?.id ?? null) })
 
 function mk(extra: Partial<Program['libre']> = {}, q: Partial<Questionnaire> = {}): Program {

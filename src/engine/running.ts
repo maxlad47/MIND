@@ -392,7 +392,7 @@ const km1 = (x: number) => Math.round(x * 10) / 10
 /** Distances prescrites au km entier (4,7 → 5 km, 4,3 → 4 km) : un plan de coach ne donne pas de décimales. */
 export const kmRound = (x: number) => Math.max(1, Math.round(x))
 /** Bloc d'un seul tenant en distance (footing, partie d'une sortie longue), par opposition aux répétitions. */
-const continuous = (b: RunBlock) => !!b.meters && !(b.reps && b.reps > 1)
+const continuous = (b: RunBlock) => !!b.meters && !(b.reps && b.reps > 1) && !b.interval
 
 /**
  * Arrondit au km entier une sortie prévue : footing et sortie longue (chaque partie, total = somme), estimation du total
@@ -401,6 +401,8 @@ const continuous = (b: RunBlock) => !!b.meters && !(b.reps && b.reps > 1)
 export function roundRunPlan(run: RunPlan): boolean {
   if (!(run.totalKm > 0)) return false
   const before = JSON.stringify(run)
+  // séance en étapes (modèle du client) : ses distances restent les siennes, seul le total estimé est arrondi
+  if (run.steps) { run.totalKm = kmRound(run.totalKm); return JSON.stringify(run) !== before }
   const cont = run.blocks.filter(continuous)
   if (cont.length && cont.length === run.blocks.length) {
     const total = kmRound(cont.reduce((a, b) => a + b.meters!, 0) / 1000)
@@ -415,6 +417,7 @@ export function roundRunPlan(run: RunPlan): boolean {
 
 /** Allège ou alourdit une sortie prévue (facteur) en gardant des distances rondes et des répétitions entières. */
 export function scaleRun(run: RunPlan, f: number): void {
+  delete run.steps // les étapes du modèle ne correspondent plus : la séance s'affiche d'après ses blocs
   for (const b of run.blocks) {
     if (b.reps && b.reps > 1) {
       const r = Math.max(2, Math.round(b.reps * f))

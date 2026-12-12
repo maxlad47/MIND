@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Éditeur de séance de course : 3 propositions</title>
+<style>
+/* Couleurs du Thème 1 clair (celui de la capture) : beige, bleu Ocean, orange. */
+:root{
+  --bg:#F4E9D9;--surface:#FFF9F0;--surface2:#EFE3D1;--surface3:#E3D3BD;--text:#04263D;--muted:#6E6C68;--faint:#B3AA9C;
+  --course:#01598C;--accent:#E85D1C;--sep:rgba(80,55,20,.14);
+  --wu:#E0950F;--run:#01598C;--rec:#2E9E6A;--cd:#5B9CC9;
+  --f:-apple-system,"SF Pro Text","SF Pro Display",system-ui,"Helvetica Neue",Inter,Arial,sans-serif;
+}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:#E9E4DC;color:var(--text);font:15px/1.45 var(--f)}
+.wrap{max-width:1240px;margin:0 auto;padding:36px 20px 80px}
+h1{font-size:34px;line-height:1.05;letter-spacing:-.02em;margin:0 0 8px;font-weight:800}
+.lead{color:var(--muted);max-width:76ch;margin:0 0 8px}
+.ex{display:inline-block;background:#fff;border-radius:10px;padding:6px 12px;font-weight:600;margin:6px 0 26px}
+.opt{display:grid;grid-template-columns:minmax(0,330px) 1fr;gap:28px;background:#F7F3EC;border-radius:26px;padding:24px;margin-bottom:26px}
+@media (max-width:1100px){.opt{grid-template-columns:1fr}}
+.opt h2{margin:0 0 8px;font-size:23px;font-weight:800;display:flex;gap:10px;align-items:center}
+.L{width:34px;height:34px;border-radius:50%;background:var(--text);color:#fff;display:grid;place-items:center;font-size:17px;flex:none}
+.opt p{margin:0 0 12px;color:#3b3a37}
+.pc{list-style:none;padding:0;margin:0 0 10px}
+.pc li{padding-left:22px;position:relative;margin:5px 0;font-size:14.5px}
+.pc li::before{position:absolute;left:0;font-weight:800}
+.pc .p::before{content:"+";color:var(--rec)}
+.pc .m::before{content:"−";color:var(--accent)}
+.reco{display:inline-block;background:var(--course);color:#fff;font-weight:700;font-size:13px;border-radius:999px;padding:3px 11px;margin-bottom:10px}
+.phones{display:flex;flex-wrap:wrap;gap:22px}
+.ph{display:flex;flex-direction:column;gap:8px;align-items:center}
+.ph>span{font-weight:700;font-size:13.5px;color:var(--muted)}
+.common{background:#fff;border-radius:26px;padding:24px 28px}
+.common h2{margin:0 0 10px;font-size:22px}
+.common ul{margin:0;padding-left:20px}
+.common li{margin:6px 0}
+
+/* ---------- téléphone ---------- */
+.phone{width:360px;height:760px;border-radius:46px;background:#16181b;padding:9px;box-shadow:0 20px 50px rgba(40,25,10,.25)}
+.screen{position:relative;width:100%;height:100%;border-radius:38px;overflow:hidden;background:#8d8378}
+.sheet{position:absolute;left:0;right:0;bottom:0;top:30px;background:var(--surface);border-radius:20px 20px 0 0;display:flex;flex-direction:column;color:var(--text)}
+.sheet.over{top:150px;box-shadow:0 -10px 40px rgba(0,0,0,.25)}
+.dim{position:absolute;inset:0;background:rgba(30,20,10,.35);border-radius:inherit}
+.grab{width:38px;height:5px;border-radius:3px;background:var(--surface3);margin:7px auto 0}
+.shh{display:flex;align-items:center;justify-content:space-between;padding:6px 14px 10px}
+.shh h3{margin:0;font-size:19px;font-weight:800;letter-spacing:-.01em}
+.x{width:30px;height:30px;border-radius:50%;background:var(--surface2);display:grid;place-items:center;color:var(--muted);font-size:15px;border:0}
+.shb{flex:1;overflow:auto;padding:0 12px 14px;scrollbar-width:none}
+.shb::-webkit-scrollbar{display:none}
+.shf{padding:10px 12px 18px;border-top:1px solid var(--sep);background:var(--surface)}
+.name{width:100%;height:48px;border-radius:12px;background:var(--surface2);border:0;padding:0 14px;font:700 17px var(--f);color:var(--text);outline:none}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.lbl{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:700;margin:14px 2px 6px}
+.sel{position:relative}
+.sel select{appearance:none;-webkit-appearance:none;width:100%;height:44px;border-radius:12px;border:0;background:var(--surface2);font:600 15.5px var(--f);color:var(--text);padding:0 36px 0 13px}
+.sel::after{content:"";position:absolute;right:14px;top:50%;width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:translateY(-70%) rotate(45deg);pointer-events:none}
+.typerow{display:flex;align-items:center;gap:10px;margin-top:10px}
+.typerow .k{font-weight:600;font-size:15px;white-space:nowrap}
+.typerow .sel{flex:1}
+.sum{display:flex;align-items:center;justify-content:space-between;font-weight:700;font-size:14.5px}
+.sum small{color:var(--muted);font-weight:600;font-size:12.5px}
+.save{width:100%;height:48px;border-radius:13px;border:0;background:var(--course);color:#fff;font:700 16px var(--f);margin-top:10px}
+/* frise */
+.frise{display:flex;align-items:flex-end;gap:1px;height:34px;margin-top:8px;border-radius:6px;overflow:hidden}
+.frise i{display:block;border-radius:2px 2px 0 0}
+.frise.big{height:96px;gap:1.5px;margin-top:0}
+/* étapes (A) */
+.steps{display:flex;flex-direction:column;gap:7px;margin-top:4px}
+.st{background:var(--surface2);border-radius:13px;display:flex;align-items:stretch;overflow:hidden}
+.st .bar{width:5px;flex:none}
+.st .grip{width:22px;display:grid;place-items:center;color:var(--faint);font-size:13px;letter-spacing:-2px;flex:none}
+.st .bd{flex:1;padding:9px 4px 9px 0}
+.st .t{font-weight:700;font-size:15px;display:flex;align-items:center;gap:6px}
+.st .t b{font-weight:800}
+.st .s{font-size:13px;color:var(--muted);margin-top:1px}
+.st .more{width:34px;display:grid;place-items:center;color:var(--muted);font-size:18px;font-weight:800;flex:none}
+.tag{display:inline-flex;align-items:center;height:20px;border-radius:999px;padding:0 8px;font-size:11.5px;font-weight:800;color:#fff}
+.rep{border-radius:15px;background:color-mix(in srgb,var(--course) 8%,var(--surface));box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--course) 28%,transparent);padding:7px 7px 7px 7px;display:flex;flex-direction:column;gap:6px}
+.rep>.rh{display:flex;align-items:center;gap:8px;padding:0 0 0 4px}
+.rep>.rh .ic{color:var(--course);font-weight:800}
+.rep>.rh .k{font-weight:700;font-size:14.5px}
+.rep>.rh .sp{flex:1}
+.stepper{display:inline-flex;align-items:center;gap:2px;background:var(--surface);border-radius:999px;padding:2px}
+.stepper button{width:28px;height:28px;border:0;border-radius:50%;background:transparent;color:var(--course);font:700 18px var(--f);line-height:1}
+.stepper b{min-width:22px;text-align:center;font-size:15px}
+.rep .rep{background:color-mix(in srgb,var(--course) 6%,var(--surface2))}
+.adds{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.add{height:44px;border-radius:12px;border:0;background:color-mix(in srgb,var(--course) 13%,var(--surface));color:var(--course);font:700 14.5px var(--f)}
+.note{width:100%;height:40px;border-radius:11px;border:0;background:var(--surface2);padding:0 12px;font:15px var(--f);margin-top:10px;color:var(--text)}
+.menu{position:absolute;right:16px;width:208px;background:#fff;border-radius:14px;box-shadow:0 12px 34px rgba(40,25,10,.28);padding:5px 0;z-index:3;font-size:15px}
+.menu div{padding:9px 14px;display:flex;gap:10px;align-items:center}
+.menu div+div{border-top:1px solid var(--sep)}
+.menu .d{color:#D13A2B}
+/* étape ouverte */
+.open{background:var(--surface);box-shadow:inset 0 0 0 2px var(--run);border-radius:14px;padding:10px 11px 12px;display:flex;flex-direction:column;gap:2px}
+.open .oh{display:flex;align-items:center;justify-content:space-between;font-weight:800;font-size:15px}
+.seg{display:flex;background:var(--surface2);border-radius:10px;padding:2px;gap:2px}
+.seg button{flex:1;height:32px;border:0;border-radius:8px;background:transparent;font:600 13px var(--f);color:var(--text);padding:0 4px;white-space:nowrap}
+.seg button.on{background:var(--surface);box-shadow:0 1px 3px rgba(60,40,10,.18);font-weight:800}
+.mini{font-size:12px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);font-weight:700;margin:10px 1px 5px}
+.val{display:flex;gap:8px;align-items:center}
+.box{height:40px;border-radius:10px;background:var(--surface2);display:inline-flex;align-items:center;justify-content:center;padding:0 12px;font-weight:700;font-size:16px;font-variant-numeric:tabular-nums;min-width:62px}
+.unit{color:var(--muted);font-weight:600;font-size:14px}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.chip{height:32px;border-radius:999px;border:0;background:var(--surface2);font:600 13px var(--f);color:var(--text);padding:0 10px;display:inline-flex;align-items:center;gap:5px;font-variant-numeric:tabular-nums}
+.chip small{color:var(--muted);font-weight:600;font-size:12px}
+.chip.on{background:var(--course);color:#fff}
+.chip.on small{color:#cfe3f1}
+.hint{font-size:12.5px;color:var(--muted);margin-top:6px}
+.zones{display:flex;flex-direction:column;gap:4px}
+.zone{display:flex;align-items:center;gap:8px;border:0;background:var(--surface2);border-radius:10px;height:34px;padding:0 10px;font:600 13.5px var(--f);color:var(--text);text-align:left}
+.zone i{width:10px;height:10px;border-radius:50%;flex:none}
+.zone span{flex:1}
+.zone em{font-style:normal;color:var(--muted);font-size:12.5px;font-variant-numeric:tabular-nums}
+.zone.on{box-shadow:inset 0 0 0 2px var(--course);background:var(--surface)}
+.btns{display:flex;gap:7px;margin-top:12px}
+.btns button{flex:1;height:38px;border-radius:10px;border:0;font:700 14px var(--f);background:var(--surface2);color:var(--text)}
+.btns .ok{background:var(--course);color:#fff}
+.btns .del{color:#D13A2B}
+/* B */
+.lrow{display:flex;align-items:center;gap:9px;min-height:40px;padding:0 4px;border-bottom:1px solid var(--sep);font-size:14.5px}
+.lrow .dot{width:9px;height:9px;border-radius:50%;flex:none}
+.lrow .n{flex:1;font-weight:600}
+.lrow .r{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+.lrow.cur{background:color-mix(in srgb,var(--course) 10%,transparent);border-radius:9px}
+.grp{display:flex;gap:6px;padding-left:2px}
+.grp .br{width:22px;flex:none;border:2px solid color-mix(in srgb,var(--course) 40%,transparent);border-right:0;border-radius:9px 0 0 9px;margin:6px 0;position:relative}
+.grp .br b{position:absolute;left:-2px;top:50%;transform:translate(-50%,-50%);background:var(--course);color:#fff;font-size:11px;border-radius:999px;padding:1px 5px;white-space:nowrap}
+.grp>div:last-child{flex:1}
+.qadd{display:flex;gap:6px;overflow:auto;margin-top:12px;padding-bottom:2px;scrollbar-width:none}
+.qadd button{flex:none;height:36px;border-radius:999px;border:0;padding:0 12px;font:700 13.5px var(--f);background:var(--surface2);color:var(--text);display:inline-flex;align-items:center;gap:6px}
+.qadd button i{width:8px;height:8px;border-radius:50%}
+.ios{background:var(--surface2);border-radius:13px;overflow:hidden}
+.ios>div{display:flex;align-items:center;min-height:44px;padding:0 12px;gap:8px;font-size:15px}
+.ios>div+div{border-top:1px solid var(--sep)}
+.ios .k{flex:1;font-weight:600}
+.ios .v{color:var(--muted);font-variant-numeric:tabular-nums}
+.ios .chev{color:var(--faint);font-weight:800}
+.ios .ck{width:18px;color:var(--course);font-weight:800}
+.ios .sub{display:block;padding:2px 12px 12px 38px;min-height:0;border-top:0 !important}
+.fr-lab{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);margin-top:4px;font-variant-numeric:tabular-nums}
+/* C */
+.blk{background:var(--surface2);border-radius:14px;padding:11px 12px;display:flex;gap:10px;align-items:flex-start}
+.blk .bar{width:4px;border-radius:2px;align-self:stretch;flex:none}
+.blk .tx{flex:1;font-size:15.5px;line-height:2.05}
+.blk .tx .h{font-weight:800}
+.blk .more{color:var(--muted);font-weight:800;font-size:18px;line-height:1.6}
+.tk{display:inline-block;background:var(--surface);border-radius:8px;padding:0 8px;line-height:28px;font-weight:700;color:var(--course);box-shadow:inset 0 -2px 0 color-mix(in srgb,var(--course) 35%,transparent);font-variant-numeric:tabular-nums;white-space:nowrap}
+.tk.on{background:var(--course);color:#fff;box-shadow:none}
+.serie{background:color-mix(in srgb,var(--course) 8%,var(--surface));box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--course) 28%,transparent);border-radius:15px;padding:10px 12px}
+.serie .hd{display:flex;justify-content:space-between;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--course);font-weight:800}
+.serie .tx{font-size:15.5px;line-height:2.1;margin-top:2px}
+.serie .in{border-left:2px solid color-mix(in srgb,var(--course) 35%,transparent);padding-left:10px;margin:2px 0 2px 4px}
+.pop{position:absolute;left:12px;right:12px;background:#fff;border-radius:16px;box-shadow:0 16px 40px rgba(40,25,10,.3);padding:12px;z-index:4}
+.pop::before{content:"";position:absolute;top:-7px;left:var(--ax,60%);width:14px;height:14px;background:#fff;transform:rotate(45deg);border-radius:3px}
+.cadd{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.cadd button{height:38px;border-radius:999px;border:0;padding:0 13px;font:700 13.5px var(--f);background:color-mix(in srgb,var(--course) 12%,var(--surface));color:var(--course)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Éditeur de séance de course : 3 propositions</h1>
+  <p class="lead">Même séance d'exemple dans les 3 maquettes, avec une FC max de 187&nbsp;bpm. Plus d'allures proposées par MIND : le client tape lui-même son allure (de… à… min/km). Pour chaque proposition : la vue d'ensemble, puis la modification d'une étape. Les menus « Objectif » sont cliquables.</p>
+  <div class="ex">Échauffement 15 min → 3 × (6 × 400 m entre 5:00 et 5:10/km, récup 1 min) avec 3 min entre les séries → retour au calme jusqu'à appui sur Lap</div>
+
+  <!-- =============================== A =============================== -->
+  <section class="opt">
+    <div>
+      <span class="reco">Ma recommandation</span>
+      <h2><span class="L">A</span> Liste d'étapes</h2>
+      <p>La logique de Garmin, en plus simple : une liste d'étapes colorées (échauffement, course, récup, retour au calme). Les répétitions sont des cadres qui entourent des étapes, et on règle le nombre de fois avec − / +. Un cadre peut en contenir un autre (3 × 6 × 400 m).</p>
+      <p>On touche une étape pour l'ouvrir sur place : type, durée, objectif. Le menu ⋯ sert à dupliquer, répéter, monter/descendre ou supprimer ; on peut aussi glisser la poignée pour réordonner.</p>
+      <ul class="pc">
+        <li class="p">Fait tout : pyramides, séries, allures différentes à chaque étape.</li>
+        <li class="p">Même structure que la montre : l'envoi à Garmin sera direct.</li>
+        <li class="p">La frise en bas montre la séance d'un coup d'œil.</li>
+        <li class="m">Un peu plus de gestes qu'en C pour une séance très classique.</li>
+      </ul>
+    </div>
+    <div class="phones">
+      <div class="ph"><span>Vue d'ensemble (menu ⋯ ouvert)</span>
+        <div class="phone"><div class="screen"><div class="sheet">
+          <div class="grab"></div>
+          <div class="shh"><h3>Nouvelle séance de course</h3><button class="x">✕</button></div>
+          <div class="shb">
+            <input class="name" value="3 × 6 × 400 m">
+            <div class="typerow"><span class="k">Type</span><div class="sel"><select class="kind"></select></div></div>
+            <div class="lbl">Étapes</div>
+            <div class="steps" style="position:relative">
+              <div class="st"><div class="bar" style="background:var(--wu)"></div><div class="grip">⋮⋮</div><div class="bd"><div class="t">Échauffement</div><div class="s">15 min · pas de cible</div></div><div class="more">⋯</div></div>
+              <div class="rep">
+                <div class="rh"><span class="ic">↻</span><span class="k">Répéter</span><span class="stepper"><button>−</button><b>3</b><button>+</button></span><span class="k">fois</span><span class="sp"></span><span style="color:var(--muted);font-weight:800">⋯</span></div>
+                <div class="rep">
+                  <div class="rh"><span class="ic">↻</span><span class="k">Répéter</span><span class="stepper"><button>−</button><b>6</b><button>+</button></span><span class="k">fois</span><span class="sp"></span><span style="color:var(--muted);font-weight:800">⋯</span></div>
+                  <div class="st" style="background:var(--surface)"><div class="bar" style="background:var(--run)"></div><div class="grip">⋮⋮</div><div class="bd"><div class="t">Course · 400 m</div><div class="s">Allure 5:00 – 5:10 /km</div></div><div class="more">⋯</div></div>
+                  <div class="st" style="background:var(--surface)"><div class="bar" style="background:var(--rec)"></div><div class="grip">⋮⋮</div><div class="bd"><div class="t">Récup · 1 min</div><div class="s">Trot · pas de cible</div></div><div class="more" style="color:var(--text)">⋯</div></div>
+                </div>
+                <div class="st" style="background:var(--surface)"><div class="bar" style="background:var(--rec)"></div><div class="grip">⋮⋮</div><div class="bd"><div class="t">Récup · 3 min</div><div class="s">Entre les séries · marche</div></div><div class="more">⋯</div></div>
+              </div>
+              <div class="st"><div class="bar" style="background:var(--cd)"></div><div class="grip">⋮⋮</div><div class="bd"><div class="t">Retour au calme</div><div class="s">Jusqu'à appui sur Lap · zone FC 1</div></div><div class="more">⋯</div></div>
+              <div class="menu" style="top:36px">
+                <div>⧉&nbsp; Dupliquer</div><div>↻&nbsp; Répéter cette étape</div><div>↑&nbsp; Monter</div><div>↓&nbsp; Descendre</div><div class="d">🗑&nbsp; Supprimer</div>
+              </div>
+            </div>
+            <div class="adds"><button class="add">+ Étape</button><button class="add">↻ Répétition</button></div>
+            <input class="note" placeholder="Note (facultatif)">
+          </div>
+          <div class="shf">
+            <div class="sum"><span>≈ 13,9 km · 1 h 29</span><small>estimé d'après tes allures</small></div>
+            <div class="frise" data-h="34"></div>
+            <button class="save">Enregistrer</button>
+          </div>
+        </div></div></div>
+      </div>
+      <div class="ph"><span>Modifier une étape (ouverte sur place)</span>
+        <div class="phone"><div class="screen"><div class="sheet">
+          <div class="grab"></div>
+          <div class="shh"><h3>Nouvelle séance de course</h3><button class="x">✕</button></div>
+          <div class="shb">
+            <div class="steps">
+              <div class="st"><div class="bar" style="background:var(--wu)"></div><div class="grip">⋮⋮</div><div class="bd"><div class="t">Échauffement</div><div class="s">15 min · pas de cible</div></div><div class="more">⋯</div></div>
+              <div class="rep">
+                <div class="rh"><span class="ic">↻</span><span class="k">Répéter</span><span class="stepper"><button>−</button><b>3</b><button>+</button></span><span class="k">fois</span></div>
+                <div class="rep">
+                  <div class="rh"><span class="ic">↻</span><span class="k">Répéter</span><span class="stepper"><button>−</button><b>6</b><button>+</button></span><span class="k">fois</span></div>
+                  <div class="open">
+                    <div class="oh"><span>Course · 400 m</span><span style="color:var(--muted)">⌃</span></div>
+                    <div class="mini">Type d'étape</div>
+                    <div class="seg"><button>Échauff.</button><button class="on">Course</button><button>Récup</button><button>Retour</button></div>
+                    <div class="mini">Durée</div>
+                    <div class="seg"><button class="on">Distance</button><button>Temps</button><button>Appui Lap</button></div>
+                    <div class="val" style="margin-top:7px"><span class="box">400</span><div class="seg" style="width:96px"><button class="on">m</button><button>km</button></div></div>
+                    <div class="mini">Objectif d'intensité</div>
+                    <div class="sel"><select class="tsel" data-t="a2"></select></div>
+                    <div class="tfields" id="a2" style="margin-top:8px"></div>
+                    <div class="btns"><button>Dupliquer</button><button class="del">Supprimer</button><button class="ok">OK</button></div>
+                  </div>
+                  <div class="st" style="background:var(--surface)"><div class="bar" style="background:var(--rec)"></div><div class="grip">⋮⋮</div><div class="bd"><div class="t">Récup · 1 min</div><div class="s">Trot · pas de cible</div></div><div class="more">⋯</div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="shf"><div class="sum"><span>≈ 13,9 km · 1 h 29</span><small>estimé d'après tes allures</small></div><button class="save">Enregistrer</button></div>
+        </div></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =============================== B =============================== -->
+  <section class="opt">
+    <div>
+      <h2><span class="L">B</span> Frise + fiche d'étape</h2>
+      <p>En haut, une grande frise de la séance : chaque barre est une étape (largeur = durée, hauteur = intensité). Dessous, la liste compacte, une ligne par étape, les répétitions marquées par une accolade « × 6 ».</p>
+      <p>Toucher une barre ou une ligne ouvre une fiche par-dessus, façon réglages iPhone. Une rangée de boutons ajoute en un geste un échauffement, une course, une récup, une répétition.</p>
+      <ul class="pc">
+        <li class="p">Très visuel, on voit tout de suite si la séance est équilibrée.</li>
+        <li class="p">Liste compacte : une longue séance tient dans l'écran.</li>
+        <li class="m">Deux niveaux (liste puis fiche) : on perd la séance de vue pendant qu'on règle une étape.</li>
+        <li class="m">Réordonner dans une liste aussi dense est moins confortable.</li>
+      </ul>
+    </div>
+    <div class="phones">
+      <div class="ph"><span>Vue d'ensemble</span>
+        <div class="phone"><div class="screen"><div class="sheet">
+          <div class="grab"></div>
+          <div class="shh"><h3>Nouvelle séance de course</h3><button class="x">✕</button></div>
+          <div class="shb">
+            <input class="name" value="3 × 6 × 400 m">
+            <div class="typerow"><span class="k">Type</span><div class="sel"><select class="kind"></select></div></div>
+            <div style="background:var(--surface2);border-radius:14px;padding:12px 10px 8px;margin-top:12px">
+              <div class="sum" style="margin-bottom:8px"><span>≈ 13,9 km · 1 h 29</span><small>touche une barre</small></div>
+              <div class="frise big" data-h="96" data-sel="3"></div>
+              <div class="fr-lab"><span>0</span><span>30 min</span><span>1 h</span><span>1 h 29</span></div>
+            </div>
+            <div class="lbl">Étapes</div>
+            <div class="lrow"><i class="dot" style="background:var(--wu)"></i><span class="n">Échauffement · 15 min</span><span class="r">—</span></div>
+            <div class="grp"><div class="br"><b>× 3</b></div><div>
+              <div class="grp"><div class="br"><b>× 6</b></div><div>
+                <div class="lrow cur"><i class="dot" style="background:var(--run)"></i><span class="n">Course · 400 m</span><span class="r">5:00–5:10</span></div>
+                <div class="lrow"><i class="dot" style="background:var(--rec)"></i><span class="n">Récup · 1 min</span><span class="r">trot</span></div>
+              </div></div>
+              <div class="lrow"><i class="dot" style="background:var(--rec)"></i><span class="n">Récup · 3 min</span><span class="r">marche</span></div>
+            </div></div>
+            <div class="lrow" style="border:0"><i class="dot" style="background:var(--cd)"></i><span class="n">Retour au calme · Lap</span><span class="r">Z1</span></div>
+            <div class="qadd">
+              <button><i style="background:var(--wu)"></i>Échauffement</button><button><i style="background:var(--run)"></i>Course</button><button><i style="background:var(--rec)"></i>Récup</button><button>↻ Répétition</button><button><i style="background:var(--cd)"></i>Retour au calme</button>
+            </div>
+          </div>
+          <div class="shf" style="padding-top:4px"><button class="save">Enregistrer</button></div>
+        </div></div></div>
+      </div>
+      <div class="ph"><span>Modifier une étape (fiche par-dessus)</span>
+        <div class="phone"><div class="screen">
+          <div class="sheet">
+            <div class="grab"></div>
+            <div class="shh"><h3>Nouvelle séance de course</h3><button class="x">✕</button></div>
+            <div class="shb"><div style="background:var(--surface2);border-radius:14px;padding:12px 10px 8px"><div class="frise big" data-h="96" data-sel="3"></div></div></div>
+          </div>
+          <div class="dim"></div>
+          <div class="sheet over">
+            <div class="grab"></div>
+            <div class="shh"><h3>Course · 400 m</h3><button class="x" style="width:auto;padding:0 12px;border-radius:999px;background:var(--course);color:#fff;font-weight:700;font-size:14px">OK</button></div>
+            <div class="shb">
+              <div class="chips" style="margin-bottom:12px"><button class="chip">Échauffement</button><button class="chip on">Course</button><button class="chip">Récup</button><button class="chip">Retour au calme</button></div>
+              <div class="ios">
+                <div><span class="k">Durée</span><span class="v">Distance · 400 m</span><span class="chev">›</span></div>
+              </div>
+              <div class="mini" style="margin-top:14px">Objectif d'intensité</div>
+              <div class="ios" id="b2"></div>
+              <div class="btns"><button>⧉ Dupliquer</button><button class="del">Supprimer</button></div>
+            </div>
+          </div>
+        </div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =============================== C =============================== -->
+  <section class="opt">
+    <div>
+      <h2><span class="L">C</span> Phrases à compléter</h2>
+      <p>La séance se lit comme on la dirait à voix haute. Chaque mot en bleu se touche pour le changer (une petite bulle s'ouvre). Le bloc « Série » sait faire « 3 × (6 × 400 m, récup 1 min), 3 min entre les séries » sans rien imbriquer à la main.</p>
+      <p>Pour une séance irrégulière (pyramide 200-400-600-400-200), on enchaîne des étapes simples ; « + Étape » ajoute une ligne libre.</p>
+      <ul class="pc">
+        <li class="p">Le plus rapide pour 9 séances sur 10 (fractionné, seuil, footing).</li>
+        <li class="p">Très lisible, rien de technique à l'écran.</li>
+        <li class="m">Moins souple que A : les cas rares (séries différentes à l'intérieur d'une série) tiennent mal en phrases.</li>
+        <li class="m">Les petites bulles demandent un peu de précision au doigt.</li>
+      </ul>
+    </div>
+    <div class="phones">
+      <div class="ph"><span>Vue d'ensemble</span>
+        <div class="phone"><div class="screen"><div class="sheet">
+          <div class="grab"></div>
+          <div class="shh"><h3>Nouvelle séance de course</h3><button class="x">✕</button></div>
+          <div class="shb">
+            <input class="name" value="3 × 6 × 400 m">
+            <div class="typerow"><span class="k">Type</span><div class="sel"><select class="kind"></select></div></div>
+            <div class="lbl">Déroulé</div>
+            <div style="display:flex;flex-direction:column;gap:8px">
+              <div class="blk"><i class="bar" style="background:var(--wu)"></i><div class="tx"><span class="h">Échauffement</span> <span class="tk">15 min</span> <span class="tk">sans cible</span></div><span class="more">⋯</span></div>
+              <div class="serie">
+                <div class="hd"><span>↻ Série</span><span style="color:var(--muted)">⋯</span></div>
+                <div class="tx"><span class="tk">3</span> fois :
+                  <div class="in"><span class="tk">6</span> × <span class="tk">400 m</span> à <span class="tk">5:00–5:10 /km</span><br>récup <span class="tk">1 min</span> <span class="tk">trot</span></div>
+                  puis <span class="tk">3 min</span> <span class="tk">marche</span> entre les séries</div>
+              </div>
+              <div class="blk"><i class="bar" style="background:var(--cd)"></i><div class="tx"><span class="h">Retour au calme</span> <span class="tk">jusqu'à Lap</span> <span class="tk">zone 1</span></div><span class="more">⋯</span></div>
+            </div>
+            <div class="cadd"><button>+ Échauffement</button><button>+ Footing</button><button>+ Série</button><button>+ Retour au calme</button><button>+ Étape</button></div>
+          </div>
+          <div class="shf">
+            <div class="sum"><span>≈ 13,9 km · 1 h 29</span><small>estimé d'après tes allures</small></div>
+            <div class="frise" data-h="34"></div>
+            <button class="save">Enregistrer</button>
+          </div>
+        </div></div></div>
+      </div>
+      <div class="ph"><span>Modifier un mot (bulle sur l'allure)</span>
+        <div class="phone"><div class="screen"><div class="sheet">
+          <div class="grab"></div>
+          <div class="shh"><h3>Nouvelle séance de course</h3><button class="x">✕</button></div>
+          <div class="shb" style="position:relative">
+            <div style="display:flex;flex-direction:column;gap:8px">
+              <div class="blk"><i class="bar" style="background:var(--wu)"></i><div class="tx"><span class="h">Échauffement</span> <span class="tk">15 min</span> <span class="tk">sans cible</span></div><span class="more">⋯</span></div>
+              <div class="serie">
+                <div class="hd"><span>↻ Série</span><span style="color:var(--muted)">⋯</span></div>
+                <div class="tx"><span class="tk">3</span> fois :
+                  <div class="in"><span class="tk">6</span> × <span class="tk">400 m</span> à <span class="tk on">5:00–5:10 /km</span><br>récup <span class="tk">1 min</span> <span class="tk">trot</span></div>
+                  puis <span class="tk">3 min</span> <span class="tk">marche</span> entre les séries</div>
+              </div>
+            </div>
+            <div class="pop" style="top:196px;--ax:56%">
+              <div class="seg" id="c2seg"><button data-v="none">Aucun</button><button data-v="pace" class="on">Allure</button><button data-v="hrz">Zone FC</button><button data-v="hr">FC</button><button data-v="cad">Cadence</button></div>
+              <div class="tfields" id="c2" style="margin-top:10px"></div>
+              <div class="btns"><button class="ok">OK</button></div>
+            </div>
+          </div>
+          <div class="shf"><div class="sum"><span>≈ 13,9 km · 1 h 29</span><small>estimé d'après tes allures</small></div><button class="save">Enregistrer</button></div>
+        </div></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="common">
+    <h2>Commun aux 3 propositions</h2>
+    <ul>
+      <li><b>Type de séance</b> dans un menu déroulant (sur iPhone : la roue de sélection). Sur une nouvelle séance, choisir un type propose une structure de départ (ex. Fractionné → échauffement, 10 × 400 m, retour au calme), tout reste modifiable.</li>
+      <li><b>Durée d'une étape</b> : distance, temps, ou jusqu'à appui sur Lap.</li>
+      <li><b>Objectif d'intensité</b> : pas de cible ; allure « de… à… » tapée par le client ; zone de FC (d'après la FC max : celle du profil, sinon la plus haute vue par la montre, sinon 220 − âge) ; FC « de… à… » ; cadence.</li>
+      <li><b>Allure</b> : plus aucune allure proposée par MIND (fini Récup, EF, Marathon…). Le client écrit la sienne, elle ne change pas toute seule.</li>
+      <li><b>Anciennes séances</b> : converties automatiquement (échauffement, blocs, récup, retour au calme deviennent des étapes). Une ancienne allure « EF » ou « VMA » devient une fourchette en chiffres, calculée une dernière fois (±5 s/km).</li>
+      <li><b>Nouvelle séance</b> : le type choisi pré-remplit la structure (ex. échauffement, 10 × 400 m, retour au calme), sans allure : le client met la sienne.</li>
+      <li><b>En bas</b> : distance et durée estimées.</li>
+    </ul>
+  </section>
+</div>
+
+<script>
+// ---------- données de l'exemple ----------
+const PACES=[['Récup','8:08'],['EF','7:16'],['Marathon','6:21'],['Semi','5:59'],['Seuil','5:53'],['10 km','5:39'],['5 km','5:21'],['VMA','5:05']]
+const ZONES=[['Z1','Récupération','< 131 bpm','#9DBBD0'],['Z2','Endurance','131–150 bpm','#2E9E6A'],['Z3','Tempo','150–163 bpm','#E0B10F'],['Z4','Seuil','163–174 bpm','#E8731C'],['Z5','VMA','> 174 bpm','#D13A2B']]
+const KINDS=['Endurance (EF)','Sortie longue','Fractionné / VMA','Seuil','Tempo / allure course','Fartlek','Côtes','Récupération']
+const TGT=[['none','Pas de cible'],['pace','Allure'],['hrz','Zone de fréquence cardiaque'],['hr','Fréquence cardiaque personnalisée'],['cad','Cadence']]
+
+document.querySelectorAll('select.kind').forEach(s=>{s.innerHTML=KINDS.map((k,i)=>`<option${i===2?' selected':''}>${k}</option>`).join('')})
+
+function fields(t, compact){
+  if(t==='none') return `<div class="hint">À la sensation : la montre n'alertera pas.</div>`
+  if(t==='pace') return `<div class="val"><span class="unit">de</span><span class="box">5:00</span><span class="unit">à</span><span class="box">5:10</span><span class="unit">min/km</span></div><div class="hint">Une allure précise ? Mets deux fois la même. La montre vibre si tu sors de la fourchette.</div>`
+  if(t==='hrz') return `<div class="zones">${ZONES.map(([z,l,b,c],i)=>`<button class="zone${i===4?' on':''}"><i style="background:${c}"></i><span>${z} · ${l}</span><em>${b}</em></button>`).join('')}</div><div class="hint">FC max 187 bpm (vue par ta montre). Modifiable dans Profil.</div>`
+  if(t==='hr') return `<div class="val"><span class="unit">de</span><span class="box">150</span><span class="unit">à</span><span class="box">165</span><span class="unit">bpm</span></div><div class="hint">Soit Z3 haute (80–88 % de ta FC max).</div>`
+  if(t==='cad') return `<div class="val"><span class="unit">de</span><span class="box">170</span><span class="unit">à</span><span class="box">180</span><span class="unit">pas/min</span></div>`
+}
+function wirePace(root){
+  root.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{
+    root.querySelectorAll('[data-p]').forEach(x=>x.classList.toggle('on',x===b))
+    const hv=root.querySelector('.pv'); if(!hv) return
+    if(b.dataset.p==='perso'){hv.outerHTML=`<div class="val pv" style="margin-top:8px"><span class="unit">de</span><span class="box">5:00</span><span class="unit">à</span><span class="box">5:10</span><span class="unit">min/km</span></div>`;return}
+    const v=PACES.find(p=>p[0]===b.dataset.p)[1];const[m,s]=v.split(':').map(Number);const sec=m*60+s
+    const f=x=>`${Math.floor(x/60)}:${String(x%60).padStart(2,'0')}`
+    const html=`<div class="hint pv">Sur la montre : de ${f(sec-5)} à ${f(sec+5)} /km. Suit ta VMA.</div>`
+    hv.outerHTML=html
+  })
+  root.querySelectorAll('.zone').forEach(b=>b.onclick=()=>root.querySelectorAll('.zone').forEach(x=>x.classList.toggle('on',x===b)))
+}
+// A : menu déroulant
+document.querySelectorAll('select.tsel').forEach(s=>{
+  s.innerHTML=TGT.map(([v,l])=>`<option value="${v}"${v==='pace'?' selected':''}>${l}</option>`).join('')
+  const out=document.getElementById(s.dataset.t)
+  const r=()=>{out.innerHTML=fields(s.value);wirePace(out)}
+  s.onchange=r;r()
+})
+// B : liste à coches (façon réglages iPhone)
+const b2=document.getElementById('b2');let bsel='pace'
+function rb(){b2.innerHTML=TGT.map(([v,l])=>`<div data-v="${v}" style="cursor:pointer"><span class="ck">${v===bsel?'✓':''}</span><span class="k">${l}</span></div>${v===bsel&&v!=='none'?`<div class="sub">${fields(v)}</div>`:''}`).join('');wirePace(b2);b2.querySelectorAll('[data-v]').forEach(d=>d.onclick=()=>{bsel=d.dataset.v;rb()})}
+rb()
+// C : segmenté dans la bulle
+const c2=document.getElementById('c2'),seg=document.getElementById('c2seg')
+function rc(v){seg.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));c2.innerHTML=fields(v);wirePace(c2)}
+seg.querySelectorAll('button').forEach(b=>b.onclick=()=>rc(b.dataset.v));rc('pace')
+
+// ---------- frises ----------
+const C={wu:'var(--wu)',run:'var(--run)',rec:'var(--rec)',cd:'var(--cd)'}
+const seq=[['wu',15,.34]]
+for(let s=0;s<3;s++){for(let r=0;r<6;r++){seq.push(['run',2.03,.95]);seq.push(['rec',1,.2])}seq.push(['rec',3,.16])}
+seq.push(['cd',10,.28])
+document.querySelectorAll('.open').forEach(o=>{const b=o.closest('.shb');b.scrollTop=o.offsetTop-b.offsetTop-6})
+const tot=seq.reduce((a,x)=>a+x[1],0)
+document.querySelectorAll('.frise').forEach(f=>{
+  const h=+f.dataset.h, sel=f.dataset.sel
+  f.innerHTML=seq.map(([k,m,i],j)=>`<i style="flex:${m/tot*100} 0 0;height:${Math.round(h*i)}px;background:${C[k]};${sel&&k==='run'?'outline:2px solid var(--text);outline-offset:0;':''}${sel&&k!=='run'?'opacity:.75':''}"></i>`).join('')
+})
+</script>
+</body>
+</html>

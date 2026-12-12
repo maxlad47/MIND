@@ -4,6 +4,7 @@ import { alternativesFor, EXERCISES, exerciseOf, isAllowed } from '@/engine/exer
 import { isFreeRun, isLibre } from '@/engine/libre'
 import { fmtSleep, healthOn, sleepScoreFromMinutes } from '@/engine/runs'
 import { describeBlock } from '@/engine/running'
+import { stepsSummary } from '@/engine/runsteps'
 import { ZONES, MUSCLE_LABEL, PATTERN_LABEL, type Exercise, type Muscle, type Program, type Session, type Zone } from '@/engine/types'
 import { addDays, DAY_NAMES, DAY_SHORT, fmtKm, parseDate, prettyDate, shortDate, todayISO } from '@/engine/utils'
 import { addCheckin, markNotificationsRead, programOf, useDB, type AppNotification } from '@/lib/store'
@@ -26,6 +27,7 @@ export function sessionMeta(s: Session): string {
 }
 
 export function sessionSubtitle(s: Session): string {
+  if (s.run?.steps?.length) return stepsSummary(s.run.steps)
   if (s.run) {
     const b = s.run.blocks[0]
     return b ? describeBlock(b) : ''

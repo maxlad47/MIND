@@ -5,14 +5,17 @@ import { allSessions } from '@/engine/adapt'
 import { exerciseOf, isTimed } from '@/engine/exercises'
 import { applyGroupDefaults, clearPlan, defaultGroup, describePlan, formatLabel, GROUP_COLOR, groupMembers, groupOf, letterOf, normalizeGroups } from '@/engine/formats'
 import {
-  describePlanning, duplicateTemplate, librePaces, newRunBlock, newRunTemplate, newTemplate, newTemplateExercise, ownRunsActive, PACE_LABEL, PACE_REFS, PACE_SHORT, paceSecOf,
+  describePlanning, duplicateTemplate, librePaces, newRunTemplate, newTemplate, newTemplateExercise, ownRunsActive,
   planningOf, previewPlanning, RUN_TEMPLATE_KINDS, runPreset, runTemplateSummary, sportOf, templateMinutes, templatesOf, trainingDays, type FreeSport,
 } from '@/engine/libre'
+import { estimateSteps, stepsOf } from '@/engine/runsteps'
 import { runKindLabel } from '@/engine/running'
-import type { GroupSpec, LibrePlanning, PaceRef, Program, RunKind, RunTemplateBlock, SessionTemplate, TemplateExercise } from '@/engine/types'
+import type { GroupSpec, LibrePlanning, Program, RunKind, RunTemplate, SessionTemplate, TemplateExercise } from '@/engine/types'
 import { DAY_NAMES, DAY_SHORT, fmtPace, prettyDate, todayISO, weekday } from '@/engine/utils'
 import { addCustomExercise, addExtraSession, addRenfoTemplates, currentUser, customExercisesOf, deleteTemplate, programOf, refuseRenfoTemplates, saveTemplate, setManualVma, setPlanning, useDB } from '@/lib/store'
-import { Button, Card, Cover, DurationInput, EmptyState, Icon, NumberInput, onColor, Segmented, SectionTitle, Sheet, SportIcon, toast } from './kit'
+import { Button, Card, Cover, EmptyState, Icon, NumberInput, onColor, Segmented, SectionTitle, Sheet, SportIcon, toast } from './kit'
+import { maxHrOf } from './runs'
+import { Frise, Select, StepsEditor } from './runsteps'
 import { AddExerciseSheet, FormatChips, formatPatch, GroupParams, GroupTag, PlanEditor } from './formats'
 import { GripHandle, SortableList } from './sortable'
 
@@ -189,98 +192,63 @@ export function TemplateEditor({ open, onClose, program, template }: { open: boo
 
 // ------------------------------------------------------------------ éditeur de séance de course modèle
 
-const chip = (on: boolean, color = COURSE) => ({ background: on ? color : 'var(--surface)', color: on ? onColor(color) : 'var(--text)' })
-const REC_LABELS = ['trot', 'marche', 'arrêt', 'descente en trottinant']
-
-function RunBlockRow({ b, i, count, paces, onChange, onRemove }: {
-  b: RunTemplateBlock; i: number; count: number; paces: ReturnType<typeof librePaces>; onChange: (p: Partial<RunTemplateBlock>) => void; onRemove: () => void
-}) {
-  const byDist = b.meters !== undefined
-  const multi = b.reps > 1
-  const pace = paceSecOf(b, paces)
-  const field = (label: string, node: ReactNode) => <div className="flex items-center justify-between gap-3"><span className="font-semibold text-[15px]">{label}</span>{node}</div>
-  return (
-    <div className="bg-surface2 rounded-[18px] p-3.5 flex flex-col gap-3" data-run-block={i}>
-      <div className="flex items-center justify-between">
-        <span className="text-[12px] uppercase tracking-wide text-muted font-bold">Bloc {i + 1}</span>
-        {count > 1 && <button aria-label={`Retirer le bloc ${i + 1}`} className="tap w-9 h-9 -mr-1 flex items-center justify-center text-muted" onClick={onRemove}><Icon name="x" size={17} strokeWidth={2.4} /></button>}
-      </div>
-      {field('Répétitions', <NumberInput value={b.reps} min={1} max={60} width={56} onChange={(v) => v !== undefined && onChange({ reps: v })} />)}
-      <Segmented value={byDist ? 'dist' : 'time'} onChange={(v) => onChange(v === 'dist' ? { meters: multi ? 400 : 5000, seconds: undefined } : { meters: undefined, seconds: multi ? 60 : 1800 })}
-        options={[{ value: 'dist', label: 'Distance' }, { value: 'time', label: 'Durée' }]} />
-      {byDist
-        ? (multi || b.meters! < 1000
-          ? field('Distance (m)', <NumberInput value={b.meters} min={50} max={20000} step={100} width={72} onChange={(v) => v !== undefined && onChange({ meters: v })} />)
-          : field('Distance (km)', <NumberInput value={b.meters! / 1000} min={0.5} max={60} step={0.5} width={64} onChange={(v) => v !== undefined && onChange({ meters: Math.round(v * 1000) })} />))
-        : (multi || b.seconds! < 120
-          ? field('Durée (s)', <NumberInput value={b.seconds} min={10} max={3600} step={15} width={64} onChange={(v) => v !== undefined && onChange({ seconds: v })} />)
-          : field('Durée (min)', <NumberInput value={Math.round(b.seconds! / 60)} min={1} max={300} width={56} onChange={(v) => v !== undefined && onChange({ seconds: v * 60 })} />))}
-      <div>
-        <div className="font-semibold text-[15px] mb-2">Allure</div>
-        <div className="flex flex-wrap gap-1.5">
-          <button aria-pressed={!b.pace} className="tap h-9 px-3 rounded-full text-[13.5px] font-semibold" style={chip(!b.pace)} onClick={() => onChange({ pace: undefined })}>Libre</button>
-          {PACE_REFS.map((r: PaceRef) => <button key={r} aria-pressed={b.pace === r} className="tap h-9 px-3 rounded-full text-[13.5px] font-semibold" style={chip(b.pace === r)}
-            onClick={() => onChange({ pace: r, ...(r === 'perso' && !b.paceSec ? { paceSec: Math.round(paces.ef) } : {}) })}>{PACE_SHORT[r]}</button>)}
-        </div>
-        {b.pace === 'perso'
-          ? <div className="flex items-center justify-between gap-3 mt-2.5"><span className="text-[14px] text-muted">Allure (min:s par km)</span><DurationInput hours={false} compact value={b.paceSec} onChange={(v) => onChange({ paceSec: v })} /></div>
-          : <p className="text-[13px] text-muted mt-2 num">{b.pace ? `${PACE_LABEL[b.pace]} : ${pace ? `${fmtPace(pace)}/km` : '—'}` : 'Pas d\'allure imposée (côtes, à la sensation).'}</p>}
-      </div>
-      {multi && (<>
-        {field('Récup entre les répétitions (s)', <NumberInput value={b.recSec} min={0} max={900} step={15} width={64} onChange={(v) => onChange({ recSec: v })} />)}
-        <div className="flex flex-wrap gap-1.5">
-          {REC_LABELS.map((l) => <button key={l} aria-pressed={(b.recLabel ?? 'trot') === l} className="tap h-9 px-3 rounded-full text-[13.5px] font-semibold" style={chip((b.recLabel ?? 'trot') === l)} onClick={() => onChange({ recLabel: l })}>{l}</button>)}
-        </div>
-      </>)}
-    </div>
-  )
-}
+const fmtMinutes = (m: number) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`)
 
 export function RunTemplateEditor({ open, onClose, program, template }: { open: boolean; onClose: () => void; program: Program; template?: SessionTemplate }) {
-  const [draft, setDraft] = useState<SessionTemplate>(() => newRunTemplate())
-  const [touched, setTouched] = useState(false)
-  useEffect(() => { if (open) { setDraft(structuredClone(template ?? newRunTemplate())); setTouched(!!template) } }, [open])
+  const db = useDB()
   const paces = librePaces(program.libre ?? {})
-  const run = draft.run ?? runPreset('ef')
-  const setRun = (p: Partial<typeof run>) => { setTouched(true); setDraft((d) => ({ ...d, run: { ...(d.run ?? runPreset('ef')), ...p } })) }
-  const setBlock = (id: string, p: Partial<RunTemplateBlock>) => setRun({ blocks: run.blocks.map((b) => (b.id === id ? { ...b, ...p } : b)) })
-  const pickKind = (kind: RunKind) => {
-    // nouvelle séance pas encore retouchée : le type préremplit les blocs ; sinon, seul le type change
-    if (!touched) setDraft((d) => ({ ...d, run: runPreset(kind) }))
-    else setRun({ kind })
+  const maxHr = maxHrOf(db, program.clientId)
+  /** Le brouillon est toujours en étapes (un ancien modèle est converti à l'ouverture). */
+  const load = (t: SessionTemplate): SessionTemplate => {
+    const rt = t.run ?? runPreset('ef')
+    return { ...t, run: { kind: rt.kind, steps: structuredClone(stepsOf(rt, paces)), ...(rt.note ? { note: rt.note } : {}) } }
   }
-  const valid = draft.name.trim().length > 0 && run.blocks.length > 0
+  /** Nouvelle séance : vierge (aucune étape, type à choisir). */
+  const blank = (): SessionTemplate => ({ ...newRunTemplate(), run: { kind: 'ef', steps: [] } })
+  const [draft, setDraft] = useState<SessionTemplate>(blank)
+  const [kindSet, setKindSet] = useState(false)
+  useEffect(() => { if (open) { setDraft(template ? load(structuredClone(template)) : blank()); setKindSet(!!template) } }, [open])
+  const run = draft.run ?? { kind: 'ef' as RunKind, steps: [] }
+  const steps = run.steps ?? []
+  const setRun = (p: Partial<RunTemplate>) => setDraft((d) => ({ ...d, run: { ...(d.run ?? { kind: 'ef' as RunKind }), ...p } }))
+  const pickKind = (kind: RunKind | '') => { if (kind) { setRun({ kind }); setKindSet(true) } }
+  const est = estimateSteps(steps, paces)
+  const valid = draft.name.trim().length > 0 && kindSet && est.steps > 0
+  const missing = !draft.name.trim() ? 'Donne un nom à ta séance' : !kindSet ? 'Choisis le type de séance' : 'Ajoute au moins une étape'
+  const final = (): SessionTemplate => ({ ...draft, sport: 'course', exercises: [], name: draft.name.trim(), run: { kind: run.kind, steps, ...(run.note ? { note: run.note } : {}) } })
   const save = () => {
-    saveTemplate(program.id, { ...draft, sport: 'course', exercises: [], name: draft.name.trim(), run })
+    saveTemplate(program.id, final())
     toast(template ? 'Séance enregistrée' : 'Séance de course créée')
     onClose()
   }
   return (
     <Sheet open={open} onClose={onClose} title={template ? 'Modifier la séance de course' : 'Nouvelle séance de course'} tall>
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-3">
         <input className="w-full h-14 rounded-[16px] bg-surface2 px-4 outline-none focus:ring-2 focus:ring-inset focus:ring-accent/60 text-[19px] font-bold" placeholder="Nom (ex. 10 × 400 m, 10 km du samedi)" aria-label="Nom de la séance" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
-        <div>
-          <div className="text-[13px] uppercase tracking-wide text-muted font-medium px-1 mb-2">Type de séance</div>
-          <div className="flex flex-wrap gap-2">
-            {RUN_TEMPLATE_KINDS.map((k) => <button key={k.kind} aria-pressed={run.kind === k.kind} className="tap min-h-[40px] px-3.5 rounded-full text-[14.5px] font-semibold" style={chip(run.kind === k.kind)} onClick={() => pickKind(k.kind)}>{k.label}</button>)}
-          </div>
+        <div className="flex items-center gap-3">
+          <span className="font-semibold text-[15px] shrink-0">Type</span>
+          <div className="flex-1"><Select<RunKind | ''> label="Type de séance" value={kindSet ? run.kind : ''} options={[...(kindSet ? [] : [{ value: '' as const, label: 'Choisir…' }]), ...RUN_TEMPLATE_KINDS.map((k) => ({ value: k.kind, label: k.label }))]} onChange={pickKind} /></div>
         </div>
-        <div className="bg-surface2 rounded-[18px] p-3.5 flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-3"><span className="font-semibold text-[15px]">Échauffement (min)</span><NumberInput value={run.warmupMin} min={0} max={60} step={5} width={56} onChange={(v) => setRun({ warmupMin: v ?? 0 })} /></div>
-          <div className="flex items-center justify-between gap-3"><span className="font-semibold text-[15px]">Retour au calme (min)</span><NumberInput value={run.cooldownMin} min={0} max={60} step={5} width={56} onChange={(v) => setRun({ cooldownMin: v ?? 0 })} /></div>
-        </div>
-        {run.blocks.map((b, i) => <RunBlockRow key={b.id} b={b} i={i} count={run.blocks.length} paces={paces} onChange={(p) => setBlock(b.id, p)} onRemove={() => setRun({ blocks: run.blocks.filter((x) => x.id !== b.id) })} />)}
-        <Button variant="tinted" color={COURSE} full onClick={() => setRun({ blocks: [...run.blocks, newRunBlock({ reps: 1, meters: 1000, pace: 'ef' })] })}><Icon name="plus" size={18} strokeWidth={2.4} /> Ajouter un bloc</Button>
-        <input className="w-full h-11 rounded-[12px] bg-surface2 px-3 outline-none focus:ring-2 focus:ring-inset focus:ring-accent/60 text-[15px]" placeholder="Note (facultatif)" aria-label="Note" value={run.note ?? ''} onChange={(e) => setRun({ note: e.target.value || undefined })} />
-        <div className="rounded-[16px] px-4 py-3 text-[14.5px] font-semibold num" style={{ background: 'color-mix(in srgb, var(--course) 13%, var(--surface))' }} data-testid="run-summary">{runTemplateSummary({ ...draft, run }, paces)}</div>
-        <Button full disabled={!valid} onClick={save} color={COURSE}>Enregistrer</Button>
-        {!valid && <p className="text-[13px] text-muted text-center -mt-2">{draft.name.trim() ? 'Ajoute au moins un bloc.' : 'Donne un nom à ta séance.'}</p>}
+        <div className="text-[13px] uppercase tracking-wide text-muted font-medium px-1 mt-1 -mb-0.5">Étapes</div>
+        <StepsEditor steps={steps} maxHr={maxHr} onChange={(s) => setRun({ steps: s })} />
+        <input className="w-full h-11 rounded-[12px] bg-surface2 px-3 outline-none focus:ring-2 focus:ring-inset focus:ring-accent/60 text-[15px]" placeholder="Note sur la séance (facultatif)" aria-label="Note" value={run.note ?? ''} onChange={(e) => setRun({ note: e.target.value || undefined })} />
         {template && (
           <div className="flex gap-2">
-            <Button full variant="secondary" onClick={() => { saveTemplate(program.id, duplicateTemplate({ ...draft, run })); toast('Séance dupliquée'); onClose() }}>Dupliquer</Button>
-            <Button full variant="danger" onClick={() => { if (confirm(`Supprimer la séance « ${template.name} » ? Les séances futures prévues seront retirées, ton historique reste intact.`)) { deleteTemplate(program.id, template.id); toast('Séance supprimée'); onClose() } }}>Supprimer</Button>
+            <Button full small variant="secondary" onClick={() => { saveTemplate(program.id, duplicateTemplate(final())); toast('Séance dupliquée'); onClose() }}>Dupliquer la séance</Button>
+            <Button full small variant="danger" onClick={() => { if (confirm(`Supprimer la séance « ${template.name} » ? Les séances futures prévues seront retirées, ton historique reste intact.`)) { deleteTemplate(program.id, template.id); toast('Séance supprimée'); onClose() } }}>Supprimer</Button>
           </div>
         )}
+        {/* bas de feuille : estimation, frise, enregistrer */}
+        <div className="sticky bottom-0 -mx-5 px-5 pt-2.5 pb-1 mt-1 glass-strong" style={{ boxShadow: '0 -1px 0 var(--sep)' }}>
+          <Frise steps={steps} paces={paces} />
+          <div className="flex items-center gap-3 mt-2">
+            <div className="flex-1 min-w-0" data-testid="run-summary">
+              <div className="text-[15.5px] font-bold num leading-tight">{est.steps ? `≈ ${String(est.km).replace('.', ',')} km · ${fmtMinutes(est.minutes)}` : 'Aucune étape'}</div>
+              <div className="text-[12.5px] text-muted leading-tight mt-0.5">{!valid ? missing : est.laps ? 'Estimé, hors étapes « Lap »' : 'Estimé'}</div>
+            </div>
+            <Button small disabled={!valid} onClick={save} color={COURSE}>Enregistrer</Button>
+          </div>
+        </div>
       </div>
     </Sheet>
   )

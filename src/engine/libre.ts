@@ -7,13 +7,14 @@ import { generateProgram } from './program'
 import { exerciseOf, isTimed } from './exercises'
 import { describePlan, FORMAT_LABEL, GROUP_LABEL, normalizeGroups } from './formats'
 import { epley, estimateSessionMinutes } from './strength'
-import { computePaces, describeBlock, hasRaceDate, paceAt, planMinutes, riegel, runKindLabel } from './running'
+import { computePaces, hasRaceDate, riegel, runKindLabel } from './running'
+import { newRepeat, newStep, planFromSteps, stepsOf } from './runsteps'
 import { isRunType } from '../../shared/garmin/types.ts'
 import type {
-  ExerciseGroup, GroupSpec, ImportedRun, LibrePlan, LibrePlanning, PaceRef, Paces, PlannedSet, Program, Questionnaire, RunBlock, RunKind, RunPlan, RunTemplate, RunTemplateBlock,
+  ExerciseGroup, GroupSpec, ImportedRun, LibrePlan, LibrePlanning, PaceRef, Paces, PlannedSet, Program, Questionnaire, RunKind, RunPlan, RunStepDuration, RunTemplate,
   Session, SessionExercise, SessionTemplate, TemplateExercise,
 } from './types'
-import { addDays, DAY_NAMES, fmtPace, mondayOf, uid, weekday } from './utils'
+import { addDays, DAY_NAMES, mondayOf, uid, weekday } from './utils'
 
 export type FreeSport = 'muscu' | 'course'
 
@@ -84,31 +85,28 @@ export function librePaces(plan: Pick<LibrePlan, 'watchVma' | 'manualVma'>): Pac
   return computePaces(DEFAULT_LIBRE_VMA, 'defaut')
 }
 
-export function paceSecOf(b: Pick<RunTemplateBlock, 'pace' | 'paceSec'>, paces: Paces): number | undefined {
-  if (!b.pace) return undefined
-  if (b.pace === 'perso') return b.paceSec
-  if (b.pace === 'vma') return paces.vmaPace
-  if (b.pace === 'cinq') return paces.cinq ?? paceAt(paces.vma, 0.95)
-  return paces[b.pace]
-}
+export { paceSecOf } from './runsteps'
 
-export function newRunBlock(p: Partial<RunTemplateBlock> = {}): RunTemplateBlock {
-  return { id: uid('rb'), reps: 1, meters: 5000, pace: 'ef', ...p }
-}
-
-/** Contenu proposé quand on choisit le type d'une nouvelle séance de course (tout reste modifiable). */
+/** Structure proposée quand on choisit le type d'une nouvelle séance de course (sans allure : le client met la sienne ; tout reste modifiable). */
 export function runPreset(kind: RunKind): RunTemplate {
-  const easy = (km: number, pace: PaceRef = 'ef'): RunTemplate => ({ kind, warmupMin: 0, cooldownMin: 0, blocks: [newRunBlock({ meters: km * 1000, pace })] })
-  const q = (blocks: Partial<RunTemplateBlock>[]): RunTemplate => ({ kind, warmupMin: 15, cooldownMin: 10, blocks: blocks.map((b) => newRunBlock(b)) })
+  const easy = (km: number): RunTemplate => ({ kind, steps: [newStep('course', { type: 'distance', meters: km * 1000 })] })
+  const q = (times: number, run: RunStepDuration, rec: number, recNote = 'trot'): RunTemplate => ({
+    kind,
+    steps: [
+      newStep('echauffement', { type: 'temps', seconds: 15 * 60 }),
+      newRepeat(times, [newStep('course', run), newStep('recup', { type: 'temps', seconds: rec }, { type: 'aucune' }, recNote)]),
+      newStep('retour', { type: 'temps', seconds: 10 * 60 }),
+    ],
+  })
   switch (kind) {
     case 'ef': return easy(8)
     case 'longue': return easy(15)
-    case 'recup': return easy(6, 'recup')
-    case 'vma': return q([{ reps: 10, meters: 400, pace: 'vma', recSec: 60, recLabel: 'trot' }])
-    case 'seuil': return q([{ reps: 3, meters: undefined, seconds: 600, pace: 'seuil', recSec: 120, recLabel: 'trot' }])
-    case 'specifique': return q([{ reps: 3, meters: 2000, pace: 'semi', recSec: 90, recLabel: 'trot' }])
-    case 'fartlek': return q([{ reps: 10, meters: undefined, seconds: 60, pace: 'dix', recSec: 60, recLabel: 'lent' }])
-    case 'cotes': return q([{ reps: 8, meters: undefined, seconds: 30, pace: undefined, recSec: 90, recLabel: 'descente en trottinant' }])
+    case 'recup': return easy(6)
+    case 'vma': return q(10, { type: 'distance', meters: 400 }, 60)
+    case 'seuil': return q(3, { type: 'temps', seconds: 600 }, 120)
+    case 'specifique': return q(3, { type: 'distance', meters: 2000 }, 90)
+    case 'fartlek': return q(10, { type: 'temps', seconds: 60 }, 60, 'lent')
+    case 'cotes': return q(8, { type: 'temps', seconds: 30 }, 90, 'descente en trottinant')
     default: return easy(8)
   }
 }
@@ -124,31 +122,10 @@ export function newRunTemplate(kind: RunKind = 'ef', name = ''): SessionTemplate
   return { id: uid('tpl'), name, sport: 'course', exercises: [], run: runPreset(kind) }
 }
 
-const km1 = (x: number) => Math.round(x * 10) / 10
-
-/** Séance de course prévue à partir d'un modèle, aux allures actuelles. */
+/** Séance de course prévue à partir d'un modèle (étapes, ou ancien format converti), aux allures actuelles. */
 export function runPlanFromTemplate(rt: RunTemplate, paces: Paces): RunPlan {
-  const blocks: RunBlock[] = rt.blocks.map((b) => {
-    const paceSec = paceSecOf(b, paces)
-    const reps = b.reps > 1 ? b.reps : undefined
-    const base: RunBlock = { label: '', ...(b.meters ? { meters: b.meters } : { seconds: b.seconds ?? 60 }), ...(reps ? { reps } : {}) }
-    base.label = `${describeBlock(base)}${b.pace ? ` · ${PACE_SHORT[b.pace] === 'Perso' ? 'allure perso' : PACE_SHORT[b.pace]}` : ''}`
-    return { ...base, ...(paceSec ? { paceSec } : {}), ...(reps && b.recSec ? { recSec: b.recSec, recLabel: b.recLabel ?? 'trot' } : {}) }
-  })
-  const ef = paces.ef
-  const work = blocks.reduce((a, b) => {
-    const n = b.reps ?? 1
-    const each = b.meters ? b.meters / 1000 : (b.seconds ?? 0) / (b.paceSec ?? ef)
-    const rec = ((b.recSec ?? 0) * Math.max(0, n - 1)) / (ef * 1.15)
-    return a + each * n + rec
-  }, 0)
-  const totalKm = km1(((rt.warmupMin + rt.cooldownMin) * 60) / ef + work)
-  return {
-    warmup: rt.warmupMin > 0 ? `${rt.warmupMin} min d'allure facile (${fmtPace(ef)}/km)${rt.blocks.some((b) => b.reps > 1) ? ', puis 3 accélérations de 20 secondes' : ''}.` : '',
-    blocks,
-    cooldown: rt.cooldownMin > 0 ? `${rt.cooldownMin} min de retour au calme très facile.` : '',
-    totalKm, estMinutes: planMinutes(rt.warmupMin, blocks, rt.cooldownMin),
-  }
+  const steps = stepsOf(rt, paces)
+  return { ...planFromSteps(steps, paces), steps: structuredClone(steps) }
 }
 
 export function runTemplateSummary(t: SessionTemplate, paces: Paces): string {
@@ -169,6 +146,7 @@ export function duplicateTemplate(t: SessionTemplate): SessionTemplate {
   const ids = new Map(t.exercises.map((e) => [e.id, uid('te')]))
   return {
     id: uid('tpl'), name: `${t.name} (copie)`, exercises: t.exercises.map((e) => ({ ...structuredClone(e), id: ids.get(e.id)! })),
+    ...(t.sport ? { sport: t.sport } : {}), ...(t.run ? { run: structuredClone(t.run) } : {}),
     ...(t.groups?.length ? { groups: t.groups.map((g) => ({ ...g, id: uid('g'), exerciseIds: g.exerciseIds.map((x) => ids.get(x) ?? x) })) } : {}),
   }
 }

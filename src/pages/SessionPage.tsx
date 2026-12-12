@@ -24,6 +24,7 @@ import { Button, Card, Cover, DurationInput, Icon, NumberInput, Page, Ring, Sect
 import { AddExerciseSheet, FormatChips, formatPatch, GroupParams, GroupTag, PlanEditor, type GroupItem } from '@/ui/formats'
 import { coverSeed, ExercisePicker, sessionMeta, statusLabel, tintOf } from '@/ui/parts'
 import { CorrectSheet, maxHrOf, ReviewLine, ReviewSheet, RunEntry, RunReport } from '@/ui/runs'
+import { RunStepsView } from '@/ui/runsteps'
 import { ShareSheet } from '@/ui/ShareSheet'
 
 const startKey = (id: string) => `mind.start.${id}`
@@ -501,8 +502,9 @@ function GroupCard({ program, session, g, locked }: { program: Program; session:
   )
 }
 
-function RunDetail({ s }: { s: Session }) {
+function RunDetail({ s, maxHr }: { s: Session; maxHr?: number }) {
   const r = s.run!
+  if (r.steps?.length) return <Card className="p-4"><RunStepsView steps={r.steps} maxHr={maxHr} /></Card>
   const Step = ({ label, text, color }: { label: string; text: string; color: string }) => (
     <div className="flex gap-3">
       <div className="w-1 rounded-full shrink-0" style={{ background: color }} />
@@ -666,7 +668,7 @@ export default function SessionPage() {
         </div>
       ) : (
         <div className="flex flex-col gap-3">
-          {!freeRun && <RunDetail s={session} />}
+          {!freeRun && <RunDetail s={session} maxHr={maxHrOf(db, program.clientId).value} />}
           {runData ? (
             <>
               {needsReview(session) ? (

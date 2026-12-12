@@ -177,6 +177,7 @@ export function scalePaces(program: Program, newVma: number, today: string, from
     if (!s.run || s.status !== 'prevue' || s.date < fromDate || s.kind === 'course') continue
     before.push(clone(s))
     for (const b of s.run.blocks) if (b.paceSec) b.paceSec = b.paceSec * ratio
+    delete s.run.steps // allures des étapes périmées : affichage d'après les blocs
     s.run.estMinutes = Math.round(s.run.estMinutes * (0.4 + 0.6 * ratio))
     s.estMinutes = s.run.estMinutes
   }

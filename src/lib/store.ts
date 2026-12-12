@@ -715,6 +715,7 @@ export function updateRun(programId: string, sessionId: string, patch: { km?: nu
   withSession(programId, sessionId, (s) => {
     if (!s.run) return
     if (patch.blocks) s.run.blocks = patch.blocks
+    if (patch.blocks || patch.km !== undefined) delete s.run.steps // modifiée à la main : la séance s'affiche d'après ses blocs
     if (patch.warmup !== undefined) s.run.warmup = patch.warmup
     if (patch.cooldown !== undefined) s.run.cooldown = patch.cooldown
     if (patch.km !== undefined) {

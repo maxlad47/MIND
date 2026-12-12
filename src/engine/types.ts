@@ -250,6 +250,8 @@ export interface RunBlock {
   paceSec?: number
   recSec?: number
   recLabel?: string
+  /** Fraction d'une répétition dépliée (pyramide, séries) : comptée comme fraction même sans `reps`. */
+  interval?: boolean
 }
 
 export interface RunPlan {
@@ -258,6 +260,8 @@ export interface RunPlan {
   cooldown: string
   totalKm: number
   estMinutes: number
+  /** Séance issue d'un modèle en étapes : la structure détaillée (affichage, montre). `blocks` en est la version à plat. */
+  steps?: RunNode[]
 }
 
 export type RunRespect = 'oui' | 'partiel' | 'non'
@@ -387,12 +391,32 @@ export interface RunTemplateBlock {
   recLabel?: string
 }
 
-/** Séance de course modèle (mode libre) : type, échauffement, blocs, retour au calme. */
+/** Type d'une étape de course (comme sur une montre Garmin). */
+export type RunStepKind = 'echauffement' | 'course' | 'recup' | 'retour'
+/** Durée d'une étape : distance (m), temps (s), ou jusqu'à l'appui sur la touche Lap de la montre. */
+export type RunStepDuration = { type: 'distance'; meters: number } | { type: 'temps'; seconds: number } | { type: 'lap' }
+/** Objectif d'intensité d'une étape. Allure en s/km, fréquence cardiaque en bpm, cadence en pas/min ; `from`/`to` dans n'importe quel ordre. */
+export type RunStepTarget =
+  | { type: 'aucune' }
+  | { type: 'allure'; from: number; to: number }
+  | { type: 'zone'; zone: 1 | 2 | 3 | 4 | 5 }
+  | { type: 'fc'; from: number; to: number }
+  | { type: 'cadence'; from: number; to: number }
+export interface RunStep { id: string; kind: RunStepKind; duration: RunStepDuration; target: RunStepTarget; note?: string }
+/** Groupe d'étapes répété `times` fois ; peut contenir une autre répétition (2 niveaux au plus). */
+export interface RunRepeat { id: string; kind: 'repetition'; times: number; steps: RunNode[] }
+export type RunNode = RunStep | RunRepeat
+
+/**
+ * Séance de course modèle (mode libre) : type et étapes (`steps`).
+ * Ancien format (avant les étapes) : `warmupMin`, `blocks`, `cooldownMin`, converti à la lecture par `stepsOf` (runsteps.ts).
+ */
 export interface RunTemplate {
   kind: RunKind
-  warmupMin: number
-  blocks: RunTemplateBlock[]
-  cooldownMin: number
+  steps?: RunNode[]
+  warmupMin?: number
+  blocks?: RunTemplateBlock[]
+  cooldownMin?: number
   note?: string
 }
 

@@ -209,12 +209,13 @@ function groupsOf(roles: LapRole[]): Group[] {
 // ------------------------------------------------------------------ plan
 
 /** Blocs répétés d'une séance prévue (ex. 10 × 400 m). */
-export const intervalBlocks = (s: Session): RunBlock[] => (s.run?.blocks ?? []).filter((b) => (b.reps ?? 1) > 1 && b.paceSec)
+const isRep = (b: RunBlock) => (b.reps ?? 1) > 1 || !!b.interval
+export const intervalBlocks = (s: Session): RunBlock[] => (s.run?.blocks ?? []).filter((b) => isRep(b) && b.paceSec)
 
-/** Fractions prévues, dans l'ordre des blocs (tous les blocs répétés, avec ou sans allure cible), avec la récup de leur bloc. */
+/** Fractions prévues, dans l'ordre des blocs (blocs répétés et fractions dépliées, avec ou sans allure cible), avec la récup de leur bloc. */
 export const plannedReps = (s: Session): PlannedRep[] =>
-  (s.run?.blocks ?? []).filter((b) => (b.reps ?? 1) > 1)
-    .flatMap((b, block) => Array.from({ length: b.reps! }, () => ({ meters: b.meters, seconds: b.seconds, paceSec: b.paceSec, recSec: b.recSec, block })))
+  (s.run?.blocks ?? []).filter(isRep)
+    .flatMap((b, block) => Array.from({ length: b.reps ?? 1 }, () => ({ meters: b.meters, seconds: b.seconds, paceSec: b.paceSec, recSec: b.recSec, block })))
 
 /** Même nature qu'une fraction prévue : distance à ±15 %, ou durée à ±10 %. */
 const fits = (p: PlannedRep, d: Phase) =>
