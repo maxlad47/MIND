@@ -4,7 +4,7 @@ import { useSyncExternalStore } from 'react'
  * Thème de l'interface (choix manuel dans Profil, propre à l'appareil, localStorage) :
  *  - Thème 1 « Éditorial » : crème Skeleton #FDFDFD, noir Deep #060606, vert Pine #016030 (#3DAA73 en sombre) — style magazine de mode :
  *    titres en Didone à fort contraste, sur-titres en capitales espacées, filets de 1 px, angles droits, rendu plat,
- *    pochettes noir et blanc à reflet vert sous une fine grille.
+ *    pochettes noir et blanc à reflet vert.
  *  - Thème 2 « Kinetic bleu » : bleu Sky #0593C6, blanc #FCFFFF, rose Hot Pink #D83995 — titres très gras serrés, traînées roses.
  * Thème 1 par défaut. Il ne dépend jamais des réponses du formulaire.
  * Anciennes valeurs enregistrées : « masculin » → Thème 1, « feminin » → Thème 2.

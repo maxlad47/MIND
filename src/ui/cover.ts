@@ -10,8 +10,7 @@ export const SPORT_LABEL = { muscu: 'Musculation', course: 'Course' } as const
  * « Pochettes » abstraites façon Apple Music, générées par code et déterministes à partir de l'id.
  *
  * Deux palettes de dégradés (une par thème) :
- *  - Thème 1 (Éditorial) : noir, gris et vert Pine profond, façon photo noir et blanc avec un reflet vert,
- *    toujours recouverte d'une fine grille de lignes claires (portrait découpé de magazine).
+ *  - Thème 1 (Éditorial) : noir, gris et vert Pine profond, façon photo noir et blanc avec un reflet vert.
  *  - Thème 2 (Kinetic bleu) : rose Hot Pink, bleu clair → bleu Sky, bleu profond, bleu → rose.
  *
  * Les séances de course suivent la température de la palette : fractionné (VMA, côtes, fartlek, test, course)
@@ -118,7 +117,7 @@ export function coverSpec(seed: string, sports: Sport[], kind?: string): CoverSp
     `radial-gradient(circle at ${range(65, 100)}% ${range(35, 80)}%, ${rgba(accB, 0.6)} 0%, transparent ${range(32, 48)}%)`,
   ].join(',') }]
 
-  // thème 1 : lumière de studio (11), satin (10), pan coupé (6), toujours sous une grille ; thème 2 : traînées roses (8), satin, éclat
+  // thème 1 : lumière de studio (11), satin (10), pan coupé (6) ; thème 2 : traînées roses (8), satin, éclat
   const t1 = look === 't1'
   const arch = t1 ? [11, 10, 11, 6, 11, 10, 6][Math.floor(r() * 7)] : [8, 8, 10, 8, 5, 8, 10][Math.floor(r() * 7)]
   if (arch === 8) {
@@ -206,19 +205,7 @@ export function coverSpec(seed: string, sports: Sport[], kind?: string): CoverSp
     layers.push({ clipPath: 'polygon(0 100%, 100% 55%, 100% 100%)', background: 'rgba(0,0,0,.25)' })
   }
   if (strong) layers.push({ background: t1 ? 'rgba(6, 6, 6, 0.12)' : 'rgba(255, 230, 190, 0.18)' })
-  if (t1) layers.push(gridLayer(r))
   return { base, layers, archetype: arch, strong }
-}
-
-/** Thème 1 : fine grille de lignes claires posée sur la pochette, comme un portrait découpé en cases.
- *  Trois colonnes et quatre rangées, légèrement irrégulières (déterministes, d'après la graine). */
-function gridLayer(r: () => number): CSSProperties {
-  const line = 'rgba(253,253,253,.5)', lw = 1.5
-  const at = (base: number[], jitter: number) => base.map((v) => v + (r() * 2 - 1) * jitter)
-  const cols = at([26, 54, 82], 4), rows = at([18, 38, 60, 82], 4)
-  const v = (x: number) => `linear-gradient(90deg, transparent calc(${x}% - ${lw}px), ${line} calc(${x}% - ${lw}px) ${x}%, transparent ${x}%)`
-  const h = (y: number) => `linear-gradient(180deg, transparent calc(${y}% - ${lw}px), ${line} calc(${y}% - ${lw}px) ${y}%, transparent ${y}%)`
-  return { background: [...cols.map(v), ...rows.map(h)].join(',') }
 }
 
 /** Fond CSS complet (pour les endroits qui n'utilisent pas le composant <Cover>). */
