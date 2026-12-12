@@ -168,16 +168,16 @@ export function ProfileView({ userId }: { userId: string }) {
       <div className="mb-6">
         <div className="px-4 pb-1.5 text-[13px] uppercase tracking-wide text-muted font-medium">Thème</div>
         <div className="grid grid-cols-2 gap-2.5" role="radiogroup" aria-label="Thème de l'interface">
-          {([['t1', 'Thème 1', 'bleu, ciel, orange', ['#01598C', '#A9CEE7', '#F76926']], ['t2', 'Thème 2', 'bleu ciel, blanc, rose', ['#0593C6', '#FCFFFF', '#D83995']]] as [Look, string, string, string[]][]).map(([v, label, sub, cols]) => {
+          {([['t1', 'Thème 1', 'crème, noir, vert', ['#FDFDFD', '#060606', '#016030']], ['t2', 'Thème 2', 'bleu ciel, blanc, rose', ['#0593C6', '#FCFFFF', '#D83995']]] as [Look, string, string, string[]][]).map(([v, label, sub, cols]) => {
             const on = look === v
             const t1 = v === 't1'
             return (
               <motion.button key={v} role="radio" aria-checked={on} aria-label={label} whileTap={{ scale: 0.96 }} transition={spring} onClick={() => setLook(v)} className="flex flex-col items-center gap-2 rounded-[18px] bg-surface p-2.5 pb-3" style={{ boxShadow: on ? 'inset 0 0 0 2px var(--accent)' : 'var(--shadow-card)' }}>
-                <div className="w-full h-[74px] overflow-hidden relative flex flex-col justify-between p-2" style={{ borderRadius: 9, background: t1 ? `radial-gradient(ellipse 70% 18% at 60% 40%, ${cols[1]}88, transparent 70%), ${cols[0]}` : `radial-gradient(ellipse 60% 40% at 70% 20%, #7FD3F5, transparent 70%), ${cols[0]}` }}>
+                <div className="w-full h-[74px] overflow-hidden relative flex flex-col justify-between p-2" style={{ borderRadius: t1 ? 2 : 9, ...(t1 ? { boxShadow: `inset 0 0 0 1px ${cols[1]}22` } : {}), background: t1 ? cols[0] : `radial-gradient(ellipse 60% 40% at 70% 20%, #7FD3F5, transparent 70%), ${cols[0]}` }}>
                   {t1 ? (<>
-                    <div className="absolute left-[-10%] top-[60%] h-[6px] w-[75%] rounded-full" style={{ background: cols[2], filter: 'blur(3px)', opacity: 0.9 }} />
-                    <span className="relative text-left text-[18px] leading-none font-black italic tracking-tight" style={{ color: cols[2] }}>pace</span>
-                    <span className="relative self-start text-[7px] font-bold italic tracking-[0.3em]" style={{ color: cols[1] }}>RUN CLUB</span>
+                    <span className="relative self-stretch h-px" style={{ background: cols[1] }} />
+                    <span className="relative text-left text-[24px] leading-none font-bold" style={{ color: cols[1], fontFamily: 'var(--font-didone, "Didot", "Bodoni 72", "Bodoni Moda", serif)', letterSpacing: '-0.03em' }}>MIND</span>
+                    <span className="relative self-start h-[9px] w-[44%]" style={{ background: cols[2] }} />
                   </>) : (<>
                     <div className="absolute left-[-5%] top-[38%] h-[8px] w-[70%] rounded-full" style={{ background: cols[2], filter: 'blur(3px)', opacity: 0.95 }} />
                     <div className="absolute left-[20%] top-[52%] h-[3px] w-[45%] rounded-full" style={{ background: cols[1], filter: 'blur(1.5px)', opacity: 0.8 }} />

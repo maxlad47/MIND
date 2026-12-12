@@ -228,83 +228,157 @@ input[type="date"], input[type="time"] { min-height: 44px; }
 @media (max-height: 720px) { .hide-short { display: none !important; } }
 
 /* ==========================================================================
-   Thème 1 « Paceform » : bleu Ocean #01598C, bleu Mist #A9CEE7, orange Vivid #F76926.
-   Club de course : bleu nuit en sombre, titres grasses en italique, photos filées.
+   Thème 1 « Éditorial » : crème Skeleton #FDFDFD, noir Deep #060606, vert Pine #016030.
+   Magazine de mode : deux neutres calmes et une seule couleur (le vert). Titres en Didone
+   à fort contraste, sur-titres en capitales espacées, filets de 1 px, angles droits, rendu plat.
+   En sombre, le vert est éclairci pour rester lisible sur le noir :
+     --accent #3DAA73 (texte, icônes, état actif : 6,9:1 sur #060606, 5,2:1 sur #262625),
+     --accent-fill #127543 (fond du bouton principal sous un texte crème : 5,6:1).
+   Aucun vert ne passe AA à la fois sur le noir ET sous un texte crème, d'où ces deux valeurs.
    ========================================================================== */
+@font-face {
+  font-family: "Bodoni Moda";
+  src: url("/fonts/bodoni-moda-400.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Bodoni Moda";
+  src: url("/fonts/bodoni-moda-700.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
 :root[data-look="t1"] {
-  --accent: #F76926;
-  --on-accent: #FFFFFF;
-  --muscu: #F76926;
-  --course: #A9CEE7;
-  --on-course: #01304D;
-  --r-sheet: 20px;
-  --bg: #02121F;
-  --surface: #061F33;
-  --surface2: #0B2C46;
-  --surface3: #133A59;
-  --text: #FFFFFF;
-  --muted: #9DBBD0;
-  --faint: #5A7A92;
-  --sep: rgba(169, 206, 231, 0.2);
-  --glass: rgba(5, 26, 43, 0.76);
-  --glass-strong: rgba(6, 31, 51, 0.9);
-  --shadow-card: 0 0 0 1px rgba(169, 206, 231, 0.07) inset;
+  /* Didot / Bodoni 72 sur iPhone et Mac ; Bodoni Moda (auto-hébergée, public/fonts) ailleurs */
+  --font-didone: "Didot", "Bodoni 72", "Bodoni Moda", "Bodoni MT", serif;
+  --accent: #3DAA73;
+  --accent-fill: #127543;
+  --on-accent: #060606;
+  --on-accent-fill: #FDFDFD;
+  --muscu: #1F8650;
+  --course: #E6E6E0;
+  --on-course: #060606;
+  --rule: rgba(253, 253, 253, 0.72);
+  --r-xs: 2px; --r-sm: 2px; --r-md: 3px; --r-lg: 3px; --r-xl: 4px; --r-sheet: 4px;
+  --bg: #060606;
+  --surface: #111111;
+  --surface2: #1B1B1A;
+  --surface3: #262625;
+  --text: #FDFDFD;
+  --muted: #9A9A96;
+  --faint: #5C5C59;
+  --sep: rgba(253, 253, 253, 0.26);
+  --glass: rgba(6, 6, 6, 0.84);
+  --glass-strong: rgba(17, 17, 17, 0.94);
+  --scrim: rgba(0, 0, 0, 0.6);
+  --shadow-card: 0 0 0 1px rgba(253, 253, 253, 0.08) inset;
+  --shadow-float: 0 0 0 1px rgba(253, 253, 253, 0.12);
+  --shadow-cover: none;
 }
 @media (prefers-color-scheme: light) {
   :root[data-look="t1"]:not([data-theme="dark"]) {
-    --accent: #E85D1C;
-    --on-accent: #FFFFFF;
-    --muscu: #E85D1C;
-    --course: #01598C;
-    --on-course: #FFFFFF;
-    --bg: #F4E9D9;
-    --surface: #FFF9F0;
-    --surface2: #EFE3D1;
-    --surface3: #E3D3BD;
-    --text: #04263D;
-    --muted: #6E6C68;
-    --faint: #B3AA9C;
-    --sep: rgba(80, 55, 20, 0.14);
-    --glass: rgba(248, 239, 226, 0.8);
-    --glass-strong: rgba(255, 249, 240, 0.92);
-    --shadow-card: 0 1px 2px rgba(110, 70, 20, 0.08);
-    --shadow-cover: 0 12px 26px rgba(1, 60, 100, 0.24);
+    --accent: #016030;
+    --accent-fill: #016030;
+    --on-accent: #FDFDFD;
+    --on-accent-fill: #FDFDFD;
+    --muscu: #016030;
+    --course: #060606;
+    --on-course: #FDFDFD;
+    --rule: #060606;
+    --bg: #FDFDFD;
+    --surface: #F4F4F1;
+    --surface2: #EAEAE6;
+    --surface3: #DDDDD8;
+    --text: #060606;
+    --muted: #5E5E5B;
+    --faint: #A3A39E;
+    --sep: rgba(6, 6, 6, 0.22);
+    --glass: rgba(253, 253, 253, 0.86);
+    --glass-strong: rgba(253, 253, 253, 0.95);
+    --scrim: rgba(6, 6, 6, 0.36);
+    --shadow-card: 0 0 0 1px rgba(6, 6, 6, 0.1) inset;
+    --shadow-float: 0 0 0 1px rgba(6, 6, 6, 0.14);
+    --shadow-cover: none;
   }
 }
 :root[data-look="t1"][data-theme="light"] {
-  --accent: #E85D1C;
-  --on-accent: #FFFFFF;
-  --muscu: #E85D1C;
-  --course: #01598C;
-  --on-course: #FFFFFF;
-  --bg: #F4E9D9;
-  --surface: #FFF9F0;
-  --surface2: #EFE3D1;
-  --surface3: #E3D3BD;
-  --text: #04263D;
-  --muted: #6E6C68;
-  --faint: #B3AA9C;
-  --sep: rgba(80, 55, 20, 0.14);
-  --glass: rgba(248, 239, 226, 0.8);
-  --glass-strong: rgba(255, 249, 240, 0.92);
-  --shadow-card: 0 1px 2px rgba(110, 70, 20, 0.08);
-  --shadow-cover: 0 12px 26px rgba(1, 60, 100, 0.24);
+  --accent: #016030;
+  --accent-fill: #016030;
+  --on-accent: #FDFDFD;
+  --on-accent-fill: #FDFDFD;
+  --muscu: #016030;
+  --course: #060606;
+  --on-course: #FDFDFD;
+  --rule: #060606;
+  --bg: #FDFDFD;
+  --surface: #F4F4F1;
+  --surface2: #EAEAE6;
+  --surface3: #DDDDD8;
+  --text: #060606;
+  --muted: #5E5E5B;
+  --faint: #A3A39E;
+  --sep: rgba(6, 6, 6, 0.22);
+  --glass: rgba(253, 253, 253, 0.86);
+  --glass-strong: rgba(253, 253, 253, 0.95);
+  --scrim: rgba(6, 6, 6, 0.36);
+  --shadow-card: 0 0 0 1px rgba(6, 6, 6, 0.1) inset;
+  --shadow-float: 0 0 0 1px rgba(6, 6, 6, 0.14);
+  --shadow-cover: none;
 }
-[data-look="t1"] .card { border-radius: 14px; }
-[data-look="t1"] .btn { border-radius: 14px; }
-[data-look="t1"] .rounded-\[28px\] { border-radius: 18px; }
-[data-look="t1"] .rounded-b-\[28px\] { border-radius: 0 0 16px 16px; }
-[data-look="t1"] .rounded-\[26px\] { border-radius: 17px; }
-[data-look="t1"] .rounded-\[22px\] { border-radius: 15px; }
-[data-look="t1"] .rounded-\[20px\] { border-radius: 14px; }
-[data-look="t1"] .rounded-\[18px\] { border-radius: 13px; }
-[data-look="t1"] .rounded-\[16px\], [data-look="t1"] .rounded-2xl { border-radius: 12px; }
-[data-look="t1"] .rounded-\[14px\], [data-look="t1"] .rounded-xl { border-radius: 10px; }
-[data-look="t1"] .t-large, [data-look="t1"] .t-display, [data-look="t1"] .t-onb, [data-look="t1"] .t-title2 { text-transform: uppercase; font-style: italic; font-weight: 900; letter-spacing: -0.025em; }
-[data-look="t1"] .t-large { font-size: 32px; }
-[data-look="t1"] .t-display { font-size: 31px !important; line-height: 1 !important; }
-[data-look="t1"] .t-title2 { font-size: 19px; letter-spacing: -0.01em; }
-[data-look="t1"] .t-over { letter-spacing: 0.16em; }
+
+/* angles quasi droits (0 à 4 px) : cartes, boutons, pastilles, feuilles ; les ronds (rounded-full) restent ronds */
+[data-look="t1"] .card { border-radius: 3px; }
+[data-look="t1"] .btn, [data-look="t1"] .chip { border-radius: 2px; }
+[data-look="t1"] .rounded-\[28px\], [data-look="t1"] .rounded-\[26px\], [data-look="t1"] .rounded-\[22px\],
+[data-look="t1"] .rounded-\[20px\], [data-look="t1"] .rounded-\[19px\], [data-look="t1"] .rounded-\[18px\],
+[data-look="t1"] .rounded-\[16px\], [data-look="t1"] .rounded-2xl, [data-look="t1"] .rounded-\[14px\],
+[data-look="t1"] .rounded-\[13px\], [data-look="t1"] .rounded-\[12px\], [data-look="t1"] .rounded-xl,
+[data-look="t1"] .rounded-\[11px\], [data-look="t1"] .rounded-\[10px\] { border-radius: 4px; }
+[data-look="t1"] .rounded-\[9px\], [data-look="t1"] .rounded-\[8px\], [data-look="t1"] .rounded-\[7px\],
+[data-look="t1"] .rounded-\[6px\], [data-look="t1"] .rounded-lg { border-radius: 2px; }
+[data-look="t1"] .rounded-b-\[28px\] { border-radius: 0; }
+
+/* rendu plat : pas d'ombre sous les boutons ni les pochettes */
+[data-look="t1"] .btn { box-shadow: none !important; }
+[data-look="t1"] .seg-pill { box-shadow: none !important; }
+
+/* bouton principal : rectangle vert plein, texte crème, flèche fine à droite */
+[data-look="t1"] .btn-primary {
+  background: var(--accent-fill) !important;
+  color: var(--on-accent-fill) !important;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+[data-look="t1"] .btn-primary:not(:has(svg))::after {
+  content: "\2192";
+  font-weight: 300;
+  font-size: 1.15em;
+  line-height: 1;
+  margin-left: 6px;
+}
+
+/* filets de 1 px noirs (crème en sombre), comme la barre de navigation d'un magazine */
+[data-look="t1"] .tabbar { border-top-color: var(--rule); }
+[data-look="t1"] .tab-label { text-transform: uppercase; font-size: 9.5px; font-weight: 600; letter-spacing: 0.14em; }
+[data-look="t1"] .section-title { border-top: 1px solid var(--rule); padding-top: 10px; }
+
+/* titres : Didone à fort contraste, serrée, comme un logo de magazine (fini les capitales italiques) */
+[data-look="t1"] .t-large, [data-look="t1"] .t-display, [data-look="t1"] .t-onb, [data-look="t1"] .t-title2 {
+  font-family: var(--font-didone);
+  font-style: normal;
+  text-transform: none;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  font-variant-numeric: lining-nums;
+}
+[data-look="t1"] .t-large { font-size: 40px; line-height: 0.98; }
+[data-look="t1"] .t-onb { font-size: 38px; line-height: 1; }
+[data-look="t1"] .t-display { font-size: 40px !important; line-height: 0.96 !important; letter-spacing: -0.035em !important; font-weight: 700 !important; }
+[data-look="t1"] .t-title2 { font-size: 25px; line-height: 1.05; font-weight: 400; letter-spacing: -0.015em; }
+/* sur-titres : sans-serif en capitales, petite taille, lettres espacées */
+[data-look="t1"] .t-over { font-size: 11px; font-weight: 600; letter-spacing: 0.18em; }
 
 /* ==========================================================================
    Thème 2 « Kinetic bleu » : bleu Sky #0593C6, blanc #FCFFFF, rose Hot Pink #D83995.
@@ -375,12 +449,14 @@ input[type="date"], input[type="time"] { min-height: 44px; }
 
 
 /* ------------------------------------------------------------------ données santé selon le thème
-   Sommeil = les bleus du thème ; pas = l'orange (thème 1) ou le rose (thème 2) ; phases : du plus foncé (profond) au plus clair (éveillé). */
-:root[data-look="t1"] { --sleep: #6FB2E0; --steps: #F76926; --ph-deep: #2C7DBA; --ph-light: #A9CEE7; --ph-rem: #F76926; --ph-awake: #FFC9A8; }
+   Thème 1 : sommeil = le vert, pas = l'encre (crème en sombre, noir en clair), poids = gris, alimentation = vert pâle ;
+   phases du plus foncé (profond, vert Pine) au plus clair (éveillé, gris crème).
+   Thème 2 : sommeil = les bleus ; pas = le rose. */
+:root[data-look="t1"] { --sleep: #3DAA73; --steps: #E6E6E0; --weight: #B8B8B2; --diet: #8CC4A4; --on-data: #060606; --ph-deep: #127543; --ph-light: #3DAA73; --ph-rem: #9FD4B5; --ph-awake: #E6E6E0; }
 @media (prefers-color-scheme: light) {
-  :root[data-look="t1"]:not([data-theme="dark"]) { --sleep: #01598C; --steps: #E85D1C; --ph-deep: #01598C; --ph-light: #86B8DC; --ph-rem: #E85D1C; --ph-awake: #F6B48C; }
+  :root[data-look="t1"]:not([data-theme="dark"]) { --sleep: #016030; --steps: #2B2B29; --weight: #5E5E5B; --diet: #3E7A5A; --on-data: #FDFDFD; --ph-deep: #016030; --ph-light: #3E9468; --ph-rem: #8CC4A4; --ph-awake: #C8C8C2; }
 }
-:root[data-look="t1"][data-theme="light"] { --sleep: #01598C; --steps: #E85D1C; --ph-deep: #01598C; --ph-light: #86B8DC; --ph-rem: #E85D1C; --ph-awake: #F6B48C; }
+:root[data-look="t1"][data-theme="light"] { --sleep: #016030; --steps: #2B2B29; --weight: #5E5E5B; --diet: #3E7A5A; --on-data: #FDFDFD; --ph-deep: #016030; --ph-light: #3E9468; --ph-rem: #8CC4A4; --ph-awake: #C8C8C2; }
 :root[data-look="t2"] { --sleep: #3DB6E6; --steps: #E0449E; --ph-deep: #127BA8; --ph-light: #8FD6F2; --ph-rem: #E0449E; --ph-awake: #F5B3D6; }
 @media (prefers-color-scheme: light) {
   :root[data-look="t2"]:not([data-theme="dark"]) { --sleep: #0583B0; --steps: #D83995; --ph-deep: #045E80; --ph-light: #7CC9E8; --ph-rem: #D83995; --ph-awake: #F2A6CF; }

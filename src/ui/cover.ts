@@ -10,13 +10,15 @@ export const SPORT_LABEL = { muscu: 'Musculation', course: 'Course' } as const
  * « Pochettes » abstraites façon Apple Music, générées par code et déterministes à partir de l'id.
  *
  * Deux palettes de dégradés (une par thème) :
- *  - Thème 1 (Paceform) : orange Vivid, bleu Mist → bleu Ocean, bleu nuit, orange → bleu.
+ *  - Thème 1 (Éditorial) : noir, gris et vert Pine profond, façon photo noir et blanc avec un reflet vert,
+ *    toujours recouverte d'une fine grille de lignes claires (portrait découpé de magazine).
  *  - Thème 2 (Kinetic bleu) : rose Hot Pink, bleu clair → bleu Sky, bleu profond, bleu → rose.
  *
  * Les séances de course suivent la température de la palette : fractionné (VMA, côtes, fartlek, test, course)
  * = les teintes les plus chaudes ; seuil / spécifique = chaud tempéré ; sortie longue = intermédiaire ;
  * endurance fondamentale et récupération = les plus froides. La musculation a sa propre famille
- * (orange → bleu Ocean en thème 1, rose → bleu en thème 2).
+ * (vert Pine → noir en thème 1, rose → bleu en thème 2). En thème 1, « chaud » veut dire « plus de vert »,
+ * « froid » veut dire « plus noir ».
  */
 
 type Stops = [string, string, string] // haut, milieu, bas
@@ -24,12 +26,12 @@ type PalKey = 'g1' | 'g2' | 'g3' | 'g4' | 'mild' | 'muscu'
 
 const PAL: Record<Look, Record<PalKey, Stops>> = {
   t1: {
-    g1: ['#FFB27A', '#F76926', '#B8380A'],
-    g2: ['#A9CEE7', '#3F86B8', '#01598C'],
-    g3: ['#1A6FA3', '#01406A', '#02121F'],
-    g4: ['#01598C', '#0A2F55', '#F76926'],
-    mild: ['#A9CEE7', '#5C93BC', '#F76926'],
-    muscu: ['#F76926', '#C2471A', '#01406A'],
+    g1: ['#2E8A58', '#0A4A2A', '#050807'],
+    g2: ['#C9CBC8', '#6E726F', '#1E2420'],
+    g3: ['#4A4D4B', '#1A1C1B', '#060606'],
+    g4: ['#E4E4DF', '#3D4A42', '#016030'],
+    mild: ['#8C918E', '#2F4A3B', '#016030'],
+    muscu: ['#016030', '#0E2A1C', '#060606'],
   },
   t2: {
     g1: ['#FF7AC0', '#D83995', '#7A1A6A'],
@@ -116,28 +118,38 @@ export function coverSpec(seed: string, sports: Sport[], kind?: string): CoverSp
     `radial-gradient(circle at ${range(65, 100)}% ${range(35, 80)}%, ${rgba(accB, 0.6)} 0%, transparent ${range(32, 48)}%)`,
   ].join(',') }]
 
-  // thème 1 : traînées orange (8) et satin (10) ; thème 2 : traînées roses (8), satin, éclat
-  const arch = look === 't1' ? [8, 10, 8, 10, 6, 8, 10][Math.floor(r() * 7)] : [8, 8, 10, 8, 5, 8, 10][Math.floor(r() * 7)]
+  // thème 1 : lumière de studio (11), satin (10), pan coupé (6), toujours sous une grille ; thème 2 : traînées roses (8), satin, éclat
+  const t1 = look === 't1'
+  const arch = t1 ? [11, 10, 11, 6, 11, 10, 6][Math.floor(r() * 7)] : [8, 8, 10, 8, 5, 8, 10][Math.floor(r() * 7)]
   if (arch === 8) {
     const streak = (c: string, top: number, h: number, left: number, w: number, a: number): string =>
       `linear-gradient(90deg, transparent ${left}%, ${rgba(c, a)} ${left + w * 0.35}%, ${rgba(c, a)} ${left + w * 0.7}%, transparent ${left + w}%) 0 ${top}% / 100% ${h}% no-repeat`
-    const yel = look === 't1' ? '#F76926' : '#FF4FAE'
+    const pink = '#FF4FAE'
     layers.push({ filter: 'blur(4px)', background: [
-      streak(yel, range(46, 58), range(7, 11), range(-10, 15), range(55, 80), 0.95),
-      streak(look === 't1' ? '#A9CEE7' : '#FCFFFF', range(62, 72), range(2, 4), range(5, 35), range(35, 55), 0.75),
-      streak(yel, range(74, 86), range(5, 8), range(-5, 25), range(45, 65), 0.85),
+      streak(pink, range(46, 58), range(7, 11), range(-10, 15), range(55, 80), 0.95),
+      streak('#FCFFFF', range(62, 72), range(2, 4), range(5, 35), range(35, 55), 0.75),
+      streak(pink, range(74, 86), range(5, 8), range(-5, 25), range(45, 65), 0.85),
       streak('#FEFEFE', range(30, 42), range(2, 3), range(30, 60), range(30, 45), 0.45),
     ].join(',') })
     layers.push({ background: `radial-gradient(ellipse at ${range(55, 85)}% ${range(25, 55)}%, rgba(0,0,0,.35) 0%, transparent 55%)` })
+  } else if (arch === 11) {
+    // lumière de studio : un visage éclairé en noir et blanc, reflet vert sur un côté, vignette sombre
+    const side = r() < 0.5 ? range(78, 100) : range(0, 22)
+    layers.push({ background: [
+      `radial-gradient(ellipse ${range(45, 60)}% ${range(38, 50)}% at ${range(40, 60)}% ${range(30, 45)}%, rgba(236,236,232,.42) 0%, rgba(160,162,160,.16) 45%, transparent 72%)`,
+      `radial-gradient(ellipse ${range(30, 42)}% ${range(50, 70)}% at ${side}% ${range(40, 65)}%, rgba(46,170,105,.62) 0%, rgba(1,96,48,.3) 40%, transparent 72%)`,
+    ].join(',') })
+    layers.push({ background: 'radial-gradient(ellipse 85% 75% at 50% 42%, transparent 50%, rgba(0,0,0,.55) 100%)' })
   } else if (arch === 10) {
-    // satin : larges plis de lumière bleu clair, flous
-    const fold = (x: number, y: number, w: number, h: number, a: number) => `radial-gradient(ellipse ${w}% ${h}% at ${x}% ${y}%, rgba(169,206,231,${a}) 0%, transparent 70%)`
+    // satin : larges plis de lumière, flous (bleu clair en thème 2, vert et crème en thème 1)
+    const tint = t1 ? '203,232,214' : '169,206,231'
+    const fold = (x: number, y: number, w: number, h: number, a: number) => `radial-gradient(ellipse ${w}% ${h}% at ${x}% ${y}%, rgba(${tint},${a}) 0%, transparent 70%)`
     layers.push({ filter: 'blur(6px)', transform: `rotate(${Math.floor(range(-30, 30))}deg) scale(1.3)`, background: [
       fold(range(20, 45), range(25, 45), range(40, 60), range(8, 14), 0.55),
       fold(range(50, 80), range(50, 70), range(45, 65), range(7, 12), 0.45),
       fold(range(10, 40), range(70, 90), range(35, 50), range(6, 10), 0.35),
     ].join(',') })
-    layers.push({ background: `linear-gradient(${Math.floor(range(150, 210))}deg, transparent 40%, rgba(1,20,40,.45))` })
+    layers.push({ background: `linear-gradient(${Math.floor(range(150, 210))}deg, transparent 40%, ${t1 ? 'rgba(6,6,6,.5)' : 'rgba(1,20,40,.45)'})` })
   } else if (arch === 9) {
     const c1 = range(26, 36), c2 = range(64, 74), r1 = range(22, 32), r2 = range(62, 72), lw = 1
     const line = 'rgba(255,239,239,.32)'
@@ -193,8 +205,20 @@ export function coverSpec(seed: string, sports: Sport[], kind?: string): CoverSp
     layers.push({ clipPath: 'polygon(0 100%, 100% 22%, 100% 100%)', background: `linear-gradient(200deg, ${rgba(A[0], 0.7)}, ${rgba(B[2], 0.9)})` })
     layers.push({ clipPath: 'polygon(0 100%, 100% 55%, 100% 100%)', background: 'rgba(0,0,0,.25)' })
   }
-  if (strong) layers.push({ background: 'rgba(255, 230, 190, 0.18)' })
+  if (strong) layers.push({ background: t1 ? 'rgba(6, 6, 6, 0.12)' : 'rgba(255, 230, 190, 0.18)' })
+  if (t1) layers.push(gridLayer(r))
   return { base, layers, archetype: arch, strong }
+}
+
+/** Thème 1 : fine grille de lignes claires posée sur la pochette, comme un portrait découpé en cases.
+ *  Trois colonnes et quatre rangées, légèrement irrégulières (déterministes, d'après la graine). */
+function gridLayer(r: () => number): CSSProperties {
+  const line = 'rgba(253,253,253,.5)', lw = 1.5
+  const at = (base: number[], jitter: number) => base.map((v) => v + (r() * 2 - 1) * jitter)
+  const cols = at([26, 54, 82], 4), rows = at([18, 38, 60, 82], 4)
+  const v = (x: number) => `linear-gradient(90deg, transparent calc(${x}% - ${lw}px), ${line} calc(${x}% - ${lw}px) ${x}%, transparent ${x}%)`
+  const h = (y: number) => `linear-gradient(180deg, transparent calc(${y}% - ${lw}px), ${line} calc(${y}% - ${lw}px) ${y}%, transparent ${y}%)`
+  return { background: [...cols.map(v), ...rows.map(h)].join(',') }
 }
 
 /** Fond CSS complet (pour les endroits qui n'utilisent pas le composant <Cover>). */
@@ -205,7 +229,7 @@ export function coverBackground(seed: string, sports: Sport[], kind?: string): s
 
 /** Couleurs des phases du programme, tirées de la palette du style courant. */
 const PHASES: Record<Look, Record<string, string>> = {
-  t1: { Base: '#5C93BC', 'Développement': '#F79A5E', 'Spécifique': '#F76926', 'Affûtage': '#2C7DB5', Musculation: '#C2471A' },
+  t1: { Base: '#8A8E8B', 'Développement': '#3C9A6A', 'Spécifique': '#1F8650', 'Affûtage': '#5F6662', Musculation: '#4E7A62' },
   t2: { Base: '#4FAFD8', 'Développement': '#0593C6', 'Spécifique': '#D83995', 'Affûtage': '#8A5AC8', Musculation: '#B02A7C' },
 }
 export const PHASE_COLOR: Record<string, string> = new Proxy({} as Record<string, string>, { get: (_t, k: string) => PHASES[getLook()][k] ?? PHASES[getLook()].Base })

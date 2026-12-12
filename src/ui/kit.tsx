@@ -195,7 +195,7 @@ export function Page({
 export interface TabDef { to: string; label: string; icon: string; badge?: number }
 export function TabBar({ tabs }: { tabs: TabDef[] }) {
   return (
-    <nav className="fixed bottom-0 inset-x-0 z-40 glass border-t border-sep pb-safe" aria-label="Navigation principale">
+    <nav className="tabbar fixed bottom-0 inset-x-0 z-40 glass border-t border-sep pb-safe" aria-label="Navigation principale">
       <div className="max-w-xl mx-auto flex">
         {tabs.map((t) => (
           <NavLink key={t.to} to={t.to} end={t.to.split('/').length <= 2}
@@ -205,7 +205,7 @@ export function TabBar({ tabs }: { tabs: TabDef[] }) {
               <motion.span key={String(isActive)} initial={isActive ? { scale: 0.78 } : false} animate={{ scale: 1 }} transition={{ type: 'spring', stiffness: 520, damping: 18 }} className="flex">
                 <TabIcon name={t.icon} active={isActive} />
               </motion.span>
-              <span className="tracking-[0.01em]">{t.label}</span>
+              <span className="tab-label tracking-[0.01em]">{t.label}</span>
               {t.badge ? <span className="absolute top-1 left-1/2 ml-2.5 min-w-[18px] h-[18px] rounded-full bg-bad text-white text-[11px] font-bold flex items-center justify-center px-1 border-2 border-bg box-content">{t.badge}</span> : null}
             </>)}
           </NavLink>
@@ -235,7 +235,7 @@ export function Button({
     danger: { background: 'rgba(255,69,58,.14)', color: '#FF453A' },
   }
   return (
-    <motion.button type={type} disabled={disabled} onClick={onClick} whileTap={{ scale: 0.965 }} transition={spring} className={base} style={styles[variant]}>
+    <motion.button type={type} disabled={disabled} onClick={onClick} whileTap={{ scale: 0.965 }} transition={spring} className={`${base}${variant === 'primary' && c === ACCENT ? ' btn-primary' : ''}`} style={styles[variant]}>
       {children}
     </motion.button>
   )
@@ -243,7 +243,7 @@ export function Button({
 
 export function Chip({ children, color, active, onClick }: { children: ReactNode; color?: string; active?: boolean; onClick?: () => void }) {
   const c = color ?? ACCENT
-  const cls = 'inline-flex items-center gap-1 rounded-full px-3 h-8 text-[14px] font-semibold whitespace-nowrap'
+  const cls = 'chip inline-flex items-center gap-1 rounded-full px-3 h-8 text-[14px] font-semibold whitespace-nowrap'
   const st: CSSProperties = active ? { background: c, color: onColor(c) } : { background: `color-mix(in srgb, ${c} 17%, transparent)`, color: c }
   if (!onClick) return <span className={cls} style={st}>{children}</span>
   return <button onClick={onClick} aria-pressed={active} className={`tap hit ${cls}`} style={st}>{children}</button>
@@ -255,7 +255,7 @@ export function Segmented<T extends string>({ value, onChange, options }: { valu
     <div className="flex p-[3px] rounded-[11px] bg-surface2 relative" role="tablist">
       {options.map((o) => (
         <button key={o.value} type="button" role="tab" aria-selected={value === o.value} onClick={() => onChange(o.value)} className="hit relative flex-1 h-[38px] text-[13px] font-semibold z-10 px-1 truncate" style={{ color: value === o.value ? 'var(--text)' : 'var(--muted)' }}>
-          {value === o.value && <motion.div layoutId={`seg-${gid}`} className="absolute inset-0 rounded-[9px]" style={{ zIndex: -1, background: 'var(--surface3)', boxShadow: '0 2px 6px rgba(0,0,0,.2)' }} transition={spring} />}
+          {value === o.value && <motion.div layoutId={`seg-${gid}`} className="seg-pill absolute inset-0 rounded-[9px]" style={{ zIndex: -1, background: 'var(--surface3)', boxShadow: '0 2px 6px rgba(0,0,0,.2)' }} transition={spring} />}
           {o.label}
         </button>
       ))}
@@ -265,7 +265,7 @@ export function Segmented<T extends string>({ value, onChange, options }: { valu
 
 export function SectionTitle({ children, action, className = '' }: { children: ReactNode; action?: ReactNode; className?: string }) {
   return (
-    <div className={`flex items-end justify-between mt-8 mb-3 ${className}`}>
+    <div className={`section-title flex items-end justify-between mt-8 mb-3 ${className}`}>
       <h2 className="t-title2">{children}</h2>
       {action}
     </div>
