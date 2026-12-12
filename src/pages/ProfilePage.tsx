@@ -173,11 +173,11 @@ export function ProfileView({ userId }: { userId: string }) {
             const t1 = v === 't1'
             return (
               <motion.button key={v} role="radio" aria-checked={on} aria-label={label} whileTap={{ scale: 0.96 }} transition={spring} onClick={() => setLook(v)} className="flex flex-col items-center gap-2 rounded-[18px] bg-surface p-2.5 pb-3" style={{ boxShadow: on ? 'inset 0 0 0 2px var(--accent)' : 'var(--shadow-card)' }}>
-                <div className="w-full h-[74px] overflow-hidden relative flex flex-col justify-between p-2" style={{ borderRadius: t1 ? 2 : 9, ...(t1 ? { boxShadow: `inset 0 0 0 1px ${cols[1]}22` } : {}), background: t1 ? cols[0] : `radial-gradient(ellipse 60% 40% at 70% 20%, #7FD3F5, transparent 70%), ${cols[0]}` }}>
+                <div className="w-full h-[74px] overflow-hidden relative flex flex-col justify-between p-2" style={{ borderRadius: 9, background: t1 ? cols[0] : `radial-gradient(ellipse 60% 40% at 70% 20%, #7FD3F5, transparent 70%), ${cols[0]}` }}>
                   {t1 ? (<>
-                    <span className="relative self-stretch h-px" style={{ background: cols[1] }} />
-                    <span className="relative text-left text-[24px] leading-none font-bold" style={{ color: cols[1], fontFamily: 'var(--font-didone, "Didot", "Bodoni 72", "Bodoni Moda", serif)', letterSpacing: '-0.03em' }}>MIND</span>
-                    <span className="relative self-start h-[9px] w-[44%]" style={{ background: cols[2] }} />
+                    <div className="absolute left-[-5%] top-[38%] h-[8px] w-[70%] rounded-full" style={{ background: cols[2], filter: 'blur(3px)', opacity: 0.95 }} />
+                    <span className="relative self-start h-[14px] px-2 rounded-full text-[7.5px] font-bold flex items-center" style={{ background: cols[2], color: cols[0] }}>Go</span>
+                    <span className="relative text-left text-[22px] leading-none font-extrabold" style={{ color: cols[1], letterSpacing: '-0.06em' }}>mind</span>
                   </>) : (<>
                     <div className="absolute left-[-5%] top-[38%] h-[8px] w-[70%] rounded-full" style={{ background: cols[2], filter: 'blur(3px)', opacity: 0.95 }} />
                     <div className="absolute left-[20%] top-[52%] h-[3px] w-[45%] rounded-full" style={{ background: cols[1], filter: 'blur(1.5px)', opacity: 0.8 }} />

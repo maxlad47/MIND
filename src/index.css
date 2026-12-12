@@ -228,31 +228,14 @@ input[type="date"], input[type="time"] { min-height: 44px; }
 @media (max-height: 720px) { .hide-short { display: none !important; } }
 
 /* ==========================================================================
-   Thème 1 « Éditorial » : encre Midnight #080F1B, noir #000000, orange Vermilion #FF4C2B (crème #FDFDFD en clair).
-   Magazine de mode : deux neutres sombres et une seule couleur (l'orange). Titres en Didone
-   à fort contraste, sur-titres en capitales espacées, filets de 1 px, angles droits, rendu plat.
+   Thème 1 « Vermillon » : encre Midnight #080F1B, noir #000000, orange Vermilion #FF4C2B (crème #FDFDFD en clair).
+   Deux neutres sombres et une seule couleur (l'orange). Formes et typographie identiques au Thème 2.
    L'orange pur est lisible sur l'encre (5,8:1) mais pas sous forme de texte sur le crème (3,3:1) :
      sombre : --accent #FF4C2B (texte, icônes, état actif) ;
      clair  : --accent #C8361A (texte : 5,2:1 sur #FDFDFD), avec un texte crème quand il sert de fond ;
      les deux : --accent-fill #FF4C2B (bouton principal) sous un texte encre #080F1B (5,8:1).
    ========================================================================== */
-@font-face {
-  font-family: "Bodoni Moda";
-  src: url("/fonts/bodoni-moda-400.woff2") format("woff2");
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-@font-face {
-  font-family: "Bodoni Moda";
-  src: url("/fonts/bodoni-moda-700.woff2") format("woff2");
-  font-weight: 700;
-  font-style: normal;
-  font-display: swap;
-}
 :root[data-look="t1"] {
-  /* Didot / Bodoni 72 sur iPhone et Mac ; Bodoni Moda (auto-hébergée, public/fonts) ailleurs */
-  --font-didone: "Didot", "Bodoni 72", "Bodoni Moda", "Bodoni MT", serif;
   --accent: #FF4C2B;
   --accent-fill: #FF4C2B;
   --on-accent: #080F1B;
@@ -260,8 +243,6 @@ input[type="date"], input[type="time"] { min-height: 44px; }
   --muscu: #FF4C2B;
   --course: #E6E8EC;
   --on-course: #080F1B;
-  --rule: rgba(253, 253, 253, 0.72);
-  --r-xs: 2px; --r-sm: 2px; --r-md: 3px; --r-lg: 3px; --r-xl: 4px; --r-sheet: 4px;
   --bg: #080F1B;
   --surface: #000000;
   --surface2: #111A28;
@@ -269,13 +250,11 @@ input[type="date"], input[type="time"] { min-height: 44px; }
   --text: #FDFDFD;
   --muted: #9AA1AC;
   --faint: #5A6270;
-  --sep: rgba(253, 253, 253, 0.24);
+  --sep: rgba(253, 253, 253, 0.16);
   --glass: rgba(8, 15, 27, 0.84);
   --glass-strong: rgba(0, 0, 0, 0.92);
   --scrim: rgba(0, 0, 0, 0.6);
   --shadow-card: 0 0 0 1px rgba(253, 253, 253, 0.09) inset;
-  --shadow-float: 0 0 0 1px rgba(253, 253, 253, 0.12);
-  --shadow-cover: none;
 }
 @media (prefers-color-scheme: light) {
   :root[data-look="t1"]:not([data-theme="dark"]) {
@@ -286,7 +265,6 @@ input[type="date"], input[type="time"] { min-height: 44px; }
     --muscu: #C8361A;
     --course: #000000;
     --on-course: #FDFDFD;
-    --rule: #000000;
     --bg: #FDFDFD;
     --surface: #F3F4F6;
     --surface2: #E8EAEE;
@@ -294,13 +272,12 @@ input[type="date"], input[type="time"] { min-height: 44px; }
     --text: #080F1B;
     --muted: #5B616B;
     --faint: #A0A5AD;
-    --sep: rgba(8, 15, 27, 0.22);
+    --sep: rgba(8, 15, 27, 0.16);
     --glass: rgba(253, 253, 253, 0.86);
     --glass-strong: rgba(253, 253, 253, 0.95);
     --scrim: rgba(8, 15, 27, 0.36);
-    --shadow-card: 0 0 0 1px rgba(8, 15, 27, 0.1) inset;
-    --shadow-float: 0 0 0 1px rgba(8, 15, 27, 0.14);
-    --shadow-cover: none;
+    --shadow-card: 0 1px 2px rgba(8, 15, 27, 0.08);
+    --shadow-cover: 0 12px 26px rgba(8, 15, 27, 0.24);
   }
 }
 :root[data-look="t1"][data-theme="light"] {
@@ -311,7 +288,6 @@ input[type="date"], input[type="time"] { min-height: 44px; }
   --muscu: #C8361A;
   --course: #000000;
   --on-course: #FDFDFD;
-  --rule: #000000;
   --bg: #FDFDFD;
   --surface: #F3F4F6;
   --surface2: #E8EAEE;
@@ -319,66 +295,15 @@ input[type="date"], input[type="time"] { min-height: 44px; }
   --text: #080F1B;
   --muted: #5B616B;
   --faint: #A0A5AD;
-  --sep: rgba(8, 15, 27, 0.22);
+  --sep: rgba(8, 15, 27, 0.16);
   --glass: rgba(253, 253, 253, 0.86);
   --glass-strong: rgba(253, 253, 253, 0.95);
   --scrim: rgba(8, 15, 27, 0.36);
-  --shadow-card: 0 0 0 1px rgba(8, 15, 27, 0.1) inset;
-  --shadow-float: 0 0 0 1px rgba(8, 15, 27, 0.14);
-  --shadow-cover: none;
+  --shadow-card: 0 1px 2px rgba(8, 15, 27, 0.08);
+  --shadow-cover: 0 12px 26px rgba(8, 15, 27, 0.24);
 }
-
-/* angles quasi droits (0 à 4 px) : cartes, boutons, pastilles, feuilles ; les ronds (rounded-full) restent ronds */
-[data-look="t1"] .card { border-radius: 3px; }
-[data-look="t1"] .btn, [data-look="t1"] .chip { border-radius: 2px; }
-[data-look="t1"] .rounded-\[28px\], [data-look="t1"] .rounded-\[26px\], [data-look="t1"] .rounded-\[22px\],
-[data-look="t1"] .rounded-\[20px\], [data-look="t1"] .rounded-\[19px\], [data-look="t1"] .rounded-\[18px\],
-[data-look="t1"] .rounded-\[16px\], [data-look="t1"] .rounded-2xl, [data-look="t1"] .rounded-\[14px\],
-[data-look="t1"] .rounded-\[13px\], [data-look="t1"] .rounded-\[12px\], [data-look="t1"] .rounded-xl,
-[data-look="t1"] .rounded-\[11px\], [data-look="t1"] .rounded-\[10px\] { border-radius: 4px; }
-[data-look="t1"] .rounded-\[9px\], [data-look="t1"] .rounded-\[8px\], [data-look="t1"] .rounded-\[7px\],
-[data-look="t1"] .rounded-\[6px\], [data-look="t1"] .rounded-lg { border-radius: 2px; }
-[data-look="t1"] .rounded-b-\[28px\] { border-radius: 0; }
-
-/* rendu plat : pas d'ombre sous les boutons ni les pochettes */
-[data-look="t1"] .btn { box-shadow: none !important; }
-[data-look="t1"] .seg-pill { box-shadow: none !important; }
-
-/* bouton principal : rectangle vert plein, texte crème, flèche fine à droite */
-[data-look="t1"] .btn-primary {
-  background: var(--accent-fill) !important;
-  color: var(--on-accent-fill) !important;
-  font-weight: 500;
-  letter-spacing: 0.01em;
-}
-[data-look="t1"] .btn-primary:not(:has(svg))::after {
-  content: "\2192";
-  font-weight: 300;
-  font-size: 1.15em;
-  line-height: 1;
-  margin-left: 6px;
-}
-
-/* filets de 1 px noirs (crème en sombre), comme la barre de navigation d'un magazine */
-[data-look="t1"] .tabbar { border-top-color: var(--rule); }
-[data-look="t1"] .tab-label { text-transform: uppercase; font-size: 9.5px; font-weight: 600; letter-spacing: 0.14em; }
-[data-look="t1"] .section-title { border-top: 1px solid var(--rule); padding-top: 10px; }
-
-/* titres : Didone à fort contraste, serrée, comme un logo de magazine (fini les capitales italiques) */
-[data-look="t1"] .t-large, [data-look="t1"] .t-display, [data-look="t1"] .t-onb, [data-look="t1"] .t-title2 {
-  font-family: var(--font-didone);
-  font-style: normal;
-  text-transform: none;
-  font-weight: 700;
-  letter-spacing: -0.03em;
-  font-variant-numeric: lining-nums;
-}
-[data-look="t1"] .t-large { font-size: 40px; line-height: 0.98; }
-[data-look="t1"] .t-onb { font-size: 38px; line-height: 1; }
-[data-look="t1"] .t-display { font-size: 40px !important; line-height: 0.96 !important; letter-spacing: -0.035em !important; font-weight: 700 !important; }
-[data-look="t1"] .t-title2 { font-size: 25px; line-height: 1.05; font-weight: 400; letter-spacing: -0.015em; }
-/* sur-titres : sans-serif en capitales, petite taille, lettres espacées */
-[data-look="t1"] .t-over { font-size: 11px; font-weight: 600; letter-spacing: 0.18em; }
+/* bouton principal : fond orange vif et texte encre (en clair, --accent est un orange plus sombre réservé au texte) */
+[data-look="t1"] .btn-primary { background: var(--accent-fill) !important; color: var(--on-accent-fill) !important; }
 
 /* ==========================================================================
    Thème 2 « Kinetic bleu » : bleu Sky #0593C6, blanc #FCFFFF, rose Hot Pink #D83995.
@@ -442,10 +367,12 @@ input[type="date"], input[type="time"] { min-height: 44px; }
   --shadow-card: 0 1px 2px rgba(110, 70, 20, 0.08);
   --shadow-cover: 0 12px 26px rgba(5, 100, 140, 0.24);
 }
+/* typographie commune aux deux thèmes : titres très gras serrés */
+[data-look="t1"] .t-large, [data-look="t1"] .t-display, [data-look="t1"] .t-onb, [data-look="t1"] .t-title1, [data-look="t1"] .t-title2,
 [data-look="t2"] .t-large, [data-look="t2"] .t-display, [data-look="t2"] .t-onb, [data-look="t2"] .t-title1, [data-look="t2"] .t-title2 { font-weight: 800; letter-spacing: -0.045em; }
-[data-look="t2"] .t-large { font-size: 36px; line-height: 1; }
-[data-look="t2"] .t-display { line-height: 0.98 !important; letter-spacing: -0.05em !important; }
-[data-look="t2"] .t-title2 { font-size: 23px; letter-spacing: -0.035em; }
+[data-look="t1"] .t-large, [data-look="t2"] .t-large { font-size: 36px; line-height: 1; }
+[data-look="t1"] .t-display, [data-look="t2"] .t-display { line-height: 0.98 !important; letter-spacing: -0.05em !important; }
+[data-look="t1"] .t-title2, [data-look="t2"] .t-title2 { font-size: 23px; letter-spacing: -0.035em; }
 
 
 /* ------------------------------------------------------------------ données santé selon le thème

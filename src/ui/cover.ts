@@ -10,7 +10,7 @@ export const SPORT_LABEL = { muscu: 'Musculation', course: 'Course' } as const
  * « Pochettes » abstraites façon Apple Music, générées par code et déterministes à partir de l'id.
  *
  * Deux palettes de dégradés (une par thème) :
- *  - Thème 1 (Éditorial) : noir et encre Midnight traversés de plis d'orange Vermilion (tissu, lumière de studio).
+ *  - Thème 1 (Vermillon) : noir et encre Midnight traversés de plis d'orange Vermilion (tissu, lumière de studio).
  *  - Thème 2 (Kinetic bleu) : rose Hot Pink, bleu clair → bleu Sky, bleu profond, bleu → rose.
  *
  * Les séances de course suivent la température de la palette : fractionné (VMA, côtes, fartlek, test, course)
