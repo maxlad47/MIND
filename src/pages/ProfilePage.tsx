@@ -264,8 +264,8 @@ function MyDataGroup({ userId }: { userId: string }) {
   return (<>
     <Group header="Mes données" footer={me.role === 'client' ? `L'export contient tout ce que MIND garde sur toi, dans un fichier lisible (JSON). Supprimer ton compte retire aussi ton accord. Responsable de tes données : ${CONTROLLER}.` : undefined}>
       <Row onClick={() => void onExport()}><RowIcon name="share" color="#0A84FF" /><div className="flex-1 font-semibold">Exporter mes données</div><Icon name="chevron" size={18} color="var(--faint)" /></Row>
-      <Row onClick={() => window.open(legalUrl('confidentialite'), '_blank')}><RowIcon name="alert" color="#8E8E93" /><div className="flex-1 font-semibold">Politique de confidentialité</div><Icon name="chevron" size={18} color="var(--faint)" /></Row>
-      <Row onClick={() => window.open(legalUrl('conditions'), '_blank')}><RowIcon name="edit" color="#8E8E93" /><div className="flex-1 font-semibold">Conditions d'utilisation</div><Icon name="chevron" size={18} color="var(--faint)" /></Row>
+      <Row onClick={() => window.open(legalUrl('confidentialite'), '_blank', 'noopener,noreferrer')}><RowIcon name="alert" color="#8E8E93" /><div className="flex-1 font-semibold">Politique de confidentialité</div><Icon name="chevron" size={18} color="var(--faint)" /></Row>
+      <Row onClick={() => window.open(legalUrl('conditions'), '_blank', 'noopener,noreferrer')}><RowIcon name="edit" color="#8E8E93" /><div className="flex-1 font-semibold">Conditions d'utilisation</div><Icon name="chevron" size={18} color="var(--faint)" /></Row>
       {me.role === 'client' && (
         <Row onClick={() => setDeleting(true)}><RowIcon name="trash" color="#FF453A" /><div className="flex-1 font-semibold" style={{ color: '#FF453A' }}>Supprimer mon compte</div></Row>
       )}

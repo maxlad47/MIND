@@ -276,6 +276,31 @@ describe('synchronisation en ligne', () => {
     expect(again.s.getDB().programs.find((p) => p.id === prog.id)!.libre!.templates).toHaveLength(1)
   })
 
+  it('une ligne au nom d\'un autre client (identifiant glissé dans le JSON) est ignorée, un type inconnu ne bloque pas le chargement', async () => {
+    const coach0 = await device(server)
+    await coach0.r.remoteSignUp('coach@test.fr', 'secret12', 'Max')
+    await coach0.r.remoteSignOut()
+    const a = await device(server)
+    await a.r.remoteSignUp('a@test.fr', 'secret12', 'Alice')
+    const alice = a.s.currentUser()!
+    await a.r.remoteSignOut()
+    const b = await device(server)
+    await b.r.remoteSignUp('b@test.fr', 'secret12', 'Bob')
+    const bob = b.s.currentUser()!
+    b.s.submitQuestionnaire(bob.id, { ...P_MIXTE, firstName: 'Bob' }, '2026-01-05')
+    await b.r.pushNow()
+    // Alice (client_id = elle, RLS respectée) écrit une pesée qui prétend être celle de Bob
+    server.tables.records.set(`wt:${bob.id}-2026-12-08`, { id: `wt:${bob.id}-2026-12-08`, client_id: alice.id, kind: 'wt', data: { id: `${bob.id}-2026-12-08`, clientId: bob.id, date: '2026-12-08', kg: 140 } })
+    // et une ligne d'un type qu'une version future aurait ajouté
+    server.tables.records.set(`zz:1`, { id: 'zz:1', client_id: bob.id, kind: 'zz', data: { id: '1', clientId: bob.id } })
+    const coach = await device(server)
+    expect((await coach.r.remoteSignIn('coach@test.fr', 'secret12')).ok).toBe(true)
+    const db = coach.s.getDB()
+    expect(db.weights.some((w) => w.clientId === bob.id)).toBe(false)
+    expect(db.programs.some((p) => p.clientId === bob.id)).toBe(true) // le reste est bien chargé
+    expect(coach.r.hydrationCount()).toBe(1)
+  })
+
   it("le statut de liaison Garmin (écrit par le serveur) n'est jamais renvoyé par l'app, et ne bloque pas le reste", async () => {
     const d = await device(server)
     await d.r.remoteSignUp('frere2@test.fr', 'secret12', 'Tom')

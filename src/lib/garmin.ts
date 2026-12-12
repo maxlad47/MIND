@@ -38,11 +38,14 @@ export async function callFunction(fn: string, body: object): Promise<CallResult
   }
 }
 
+/** Adresse d'autorisation renvoyée par le serveur : seulement une page https (jamais `javascript:` ou autre schéma). */
+const isHttps = (u: unknown): u is string => typeof u === 'string' && /^https:\/\//i.test(u)
+
 // ------------------------------------------------------------------ Google Health
 /** Ouvre l'écran de consentement Google ; Google renvoie ensuite sur la même page avec `?google=ok|refus|erreur|compte|portees`. */
 export async function connectGoogleHealth(): Promise<CallResult> {
   const r = await callFunction('google-health-link', { action: 'connect', returnPath: window.location.hash.replace(/^#/, '').split('?')[0] || '/' })
-  if (r.ok && typeof r.data.redirectUrl === 'string') window.location.href = r.data.redirectUrl
+  if (r.ok && isHttps(r.data.redirectUrl)) window.location.href = r.data.redirectUrl
   return r
 }
 export const unlinkGoogleHealth = () => callFunction('google-health-link', { action: 'unlink' })
@@ -148,7 +151,7 @@ let visibleSince = Date.now()
 /** Accès officiel Starter : ouvre l'écran d'autorisation Garmin ; Garmin renvoie ensuite sur la même page avec `?garmin=ok|refus|erreur|portees|deja`. */
 export async function startGarminOAuth(): Promise<CallResult> {
   const r = await callFunction('garmin-connect', { action: 'connect', returnPath: window.location.hash.replace(/^#/, '').split('?')[0] || '/' })
-  if (r.ok && typeof r.data.redirectUrl === 'string') window.location.href = r.data.redirectUrl
+  if (r.ok && isHttps(r.data.redirectUrl)) window.location.href = r.data.redirectUrl
   return r
 }
 /** Délie l'accès officiel : Garmin est prévenu, jetons et données Garmin effacés. Le coach peut le faire pour un client (avant suppression). */

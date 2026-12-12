@@ -184,6 +184,21 @@ const fromProfile = (p: Profile) => ({ first_name: p.firstName, reminder_time: p
 interface RecRow { id: string; kind: Kind; client_id: string; data: unknown }
 interface InboxRow { id: string; user_id: string; data: unknown }
 
+/** Type connu de cette version de l'app (un type ajouté par une version plus récente est ignoré au lieu de tout bloquer). */
+const known = (kind: string): kind is Kind => kind === 'dr' || kind === 'profile' || kind in COLL
+
+/**
+ * Ligne à ignorer : type inconnu, ou contenu qui désigne un autre client que le propriétaire de la ligne en base.
+ * La RLS empêche d'écrire chez un autre, mais pas de glisser son identifiant dans le JSON : l'écran admin rangerait
+ * alors la ligne (pesée, douleur, commentaire…) chez ce client-là.
+ */
+function rejected(kind: string, id: string, data: unknown, rowOwner: unknown): boolean {
+  if (!known(kind)) return true
+  if (kind === 'profile' || typeof rowOwner !== 'string') return false
+  const owner = kind === 'dr' ? id : data && typeof data === 'object' ? COLL[kind].owner(data) : undefined
+  return typeof owner === 'string' && owner.toLowerCase() !== rowOwner.toLowerCase()
+}
+
 function apply(d: DB, kind: Kind, id: string, data: unknown): void {
   putLocal(d, kind, id, data)
   synced.set(`${kind}:${id}`, hashOf(data))
@@ -246,13 +261,15 @@ async function hydrate(uid: string): Promise<boolean> {
     if (!hasUnpushed(d0, key)) apply(next, 'profile', r.id, toProfile(r))
   }
   for (const r of records) {
-    seen.add(r.id)
     const { kind, id } = splitKey(r.id)
+    if (rejected(kind, id, r.data, r.client_id)) continue
+    seen.add(r.id)
     if (!hasUnpushed(d0, r.id)) apply(next, kind, id, r.data)
   }
   for (const r of inbox) {
-    seen.add(r.id)
     const { id } = splitKey(r.id)
+    if (rejected('n', id, r.data, r.user_id)) continue
+    seen.add(r.id)
     if (!hasUnpushed(d0, r.id)) apply(next, 'n', id, r.data)
   }
   // éléments supprimés côté serveur et sans modification locale en attente
@@ -275,12 +292,12 @@ function listen(uid: string): void {
   stopListening()
   channel = supabase!.channel(`mind-${uid}`)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'records' }, (p: any) => {
-      if (p.eventType === 'DELETE') { if (p.old?.id) deleteRemote(p.old.id) }
-      else if (p.new) { const { kind, id } = splitKey(p.new.id); applyRemote(kind, id, p.new.data) }
+      if (p.eventType === 'DELETE') { if (p.old?.id && known(splitKey(p.old.id).kind)) deleteRemote(p.old.id) }
+      else if (p.new?.id) { const { kind, id } = splitKey(p.new.id); if (!rejected(kind, id, p.new.data, p.new.client_id)) applyRemote(kind, id, p.new.data) }
     })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'inbox' }, (p: any) => {
       if (p.eventType === 'DELETE') { if (p.old?.id) deleteRemote(p.old.id) }
-      else if (p.new && p.new.user_id === uid) { const { id } = splitKey(p.new.id); applyRemote('n', id, p.new.data) }
+      else if (p.new && p.new.user_id === uid) { const { id } = splitKey(p.new.id); if (!rejected('n', id, p.new.data, p.new.user_id)) applyRemote('n', id, p.new.data) }
     })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, (p: any) => {
       if (p.eventType === 'DELETE') { if (p.old?.id) profileGone(p.old.id, uid) }

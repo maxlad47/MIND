@@ -41,8 +41,8 @@ export default function Consent({ me }: { me: Profile }) {
         </ul>
 
         <p className="text-[14px] text-muted">
-          Tout le détail : <a className="underline" style={{ color: 'var(--accent)' }} href={legalUrl('confidentialite')} target="_blank" rel="noreferrer">politique de confidentialité</a> et{' '}
-          <a className="underline" style={{ color: 'var(--accent)' }} href={legalUrl('conditions')} target="_blank" rel="noreferrer">conditions d'utilisation</a>.
+          Tout le détail : <a className="underline" style={{ color: 'var(--accent)' }} href={legalUrl('confidentialite')} target="_blank" rel="noopener noreferrer">politique de confidentialité</a> et{' '}
+          <a className="underline" style={{ color: 'var(--accent)' }} href={legalUrl('conditions')} target="_blank" rel="noopener noreferrer">conditions d'utilisation</a>.
         </p>
 
         <button type="button" role="checkbox" aria-checked={ok} onClick={() => setOk(!ok)} className="flex items-start gap-3 text-left bg-surface rounded-2xl p-3.5 hit">
