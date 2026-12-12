@@ -8,7 +8,6 @@ import { SPLIT_DESC, SPLIT_LABEL, isUpperOnly, recommendedSplit, splitOptions } 
 import { ZONES, type Goal, type Level, type Muscle, type Priority, type ProgramType, type Questionnaire, type RaceDistance, type RecentDistance, type RenfoKit, type RenfoSettings, type SplitKey, type Zone } from '@/engine/types'
 import { DAY_NAMES, DAY_SHORT, diffDays, fmtPace, fmtTime, mondayOf, todayISO, addDays } from '@/engine/utils'
 import { clientSessions, currentUser, programOf, questionnaireOf, saveDraft, submitQuestionnaire, useDB } from '@/lib/store'
-import { personalizeInBackground } from '@/lib/ai'
 import { fromBottom } from '@/lib/viewport'
 import { Button, Cover, DurationInput, Field, Icon, inputCls, NumberInput, onColor, Segmented, SportIcon, springT, toast } from '@/ui/kit'
 
@@ -472,7 +471,8 @@ export default function Onboarding() {
     }
     full.mode = 'genere'
     const p = submitQuestionnaire(me.id, full, today)
-    personalizeInBackground(p.id)
+    // couche IA chargée à la demande (fermée par défaut) : son validateur de réponses ne pèse pas sur le démarrage de l'app
+    void import('@/lib/ai').then((ai) => ai.personalizeInBackground(p.id)).catch(() => { /* hors ligne : le moteur de règles suffit */ })
     toast(edit ? 'Programme mis à jour' : 'Ton programme est prêt')
     nav(targetId !== auth.id ? `/coach/client/${targetId}` : '/app/today', { replace: true })
   }

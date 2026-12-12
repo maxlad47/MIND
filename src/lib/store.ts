@@ -391,6 +391,16 @@ export function summarizeClient(d: DB, profile: Profile, today = todayISO()): Cl
   return { profile, program, lastDone: last, weekDone: done, weekPlanned: planned }
 }
 
+export interface AdminUser { profile: Profile; program?: Program; lastDone?: string }
+
+/** Vue admin : tous les comptes sauf le sien, par prénom. */
+export function adminUsers(d: DB, meId: string): AdminUser[] {
+  return clientsOf(d).filter((c) => c.id !== meId).map((c) => {
+    const s = summarizeClient(d, c)
+    return { profile: c, program: s.program, lastDone: s.lastDone }
+  }).sort((a, b) => a.profile.firstName.localeCompare(b.profile.firstName))
+}
+
 /** Toutes les séances d'un client, tous programmes confondus (actif et archivés) : l'historique survit aux changements de mode. */
 export function clientSessions(d: DB, clientId: string): Session[] {
   return d.programs.filter((p) => p.clientId === clientId).flatMap(allSessions)

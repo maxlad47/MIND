@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { clientsOf, currentUser, summarizeClient, useDB, type DB, type Profile } from '@/lib/store'
+import { adminUsers, currentUser, useDB, type AdminUser } from '@/lib/store'
 import type { Program } from '@/engine/types'
 import { isLibre } from '@/engine/libre'
 import { shortDate } from '@/engine/utils'
@@ -14,16 +14,6 @@ export function programLabel(p?: Program): string {
   if (!p) return 'Sans programme'
   if (isLibre(p)) return p.type === 'mixte' ? 'Muscu libre + course MIND' : 'Mode libre'
   return p.type === 'mixte' ? 'Muscu + course' : p.type === 'course' ? 'Course' : 'Musculation'
-}
-
-export interface AdminUser { profile: Profile; program?: Program; lastDone?: string }
-
-/** Tous les comptes sauf le sien, par prénom. */
-export function adminUsers(db: DB, meId: string): AdminUser[] {
-  return clientsOf(db).filter((c) => c.id !== meId).map((c) => {
-    const s = summarizeClient(db, c)
-    return { profile: c, program: s.program, lastDone: s.lastDone }
-  }).sort((a, b) => a.profile.firstName.localeCompare(b.profile.firstName))
 }
 
 function sportsOf(p?: Program): ('muscu' | 'course')[] {
