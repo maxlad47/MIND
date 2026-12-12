@@ -281,7 +281,10 @@ export function fmtStepDistance(m: number): string {
 export function fmtStepTime(sec: number): string {
   const s = Math.round(sec)
   if (s < 60) return `${s} s`
-  if (s >= 3600) return `${Math.floor(s / 3600)} h ${String(Math.round((s % 3600) / 60)).padStart(2, '0')}`
+  if (s >= 3600) {
+    const min = Math.round(s / 60) // arrondi à la minute AVANT de séparer les heures : 1 h 59 min 30 s → « 2 h 00 », jamais « 1 h 60 »
+    return `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')}`
+  }
   return s % 60 ? `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')}` : `${s / 60} min`
 }
 

@@ -487,7 +487,9 @@ export function NumberInput({ value, onChange, step = 1, min = 0, max = 999, suf
             if (t === '') { last.current = undefined; onChange(undefined); return }
             const n = Number(t)
             if (!Number.isNaN(n)) { const v = Math.min(max, Math.max(min, n)); last.current = v; onChange(v) }
-          }} />
+          }}
+          // en quittant le champ, il montre la valeur réellement gardée (ex. « 2000 » ramené au maximum, « 12,5,3 » refusé)
+          onBlur={() => setRaw(value === undefined ? '' : String(value).replace('.', ','))} />
         {suffix && <span className="text-muted text-sm pr-2">{suffix}</span>}
       </div>
       <button aria-label="Augmenter" className="tap w-12 h-12 flex items-center justify-center text-muted" onClick={() => bump(1)}><Icon name="plus" size={18} strokeWidth={2.4} /></button>

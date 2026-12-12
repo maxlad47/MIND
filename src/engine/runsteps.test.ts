@@ -4,7 +4,7 @@ import { plannedReps } from './intervals'
 import { runPlanFromTemplate } from './libre'
 import { computePaces, roundRunPlan } from './running'
 import {
-  canMove, canWrap, duplicateNode, estimateSteps, findNode, isRepeat, moveNode, newRepeat, newStep, planFromSteps, removeNode, stepsOf, stepsSummary,
+  canMove, canWrap, duplicateNode, estimateSteps, findNode, fmtStepDistance, fmtStepTime, isRepeat, moveNode, newRepeat, newStep, planFromSteps, removeNode, stepsOf, stepsSummary,
   targetText, unroll, unwrapNode, wrapNode,
 } from './runsteps'
 import type { RunNode, RunRepeat, RunStep, Session } from './types'
@@ -122,5 +122,21 @@ describe('séance en étapes', () => {
     expect(targetText({ type: 'cadence', from: 170, to: 180 })).toBe('Cadence 170–180 pas/min')
     const lap: RunStep = newStep('retour', { type: 'lap' })
     expect(estimateSteps([lap], paces)).toMatchObject({ km: 0, laps: 1 })
+  })
+})
+
+describe('textes des étapes', () => {
+  it("durées : secondes, minutes, heures, sans « 1 h 60 » à l'arrondi", () => {
+    expect(fmtStepTime(45)).toBe('45 s')
+    expect(fmtStepTime(180)).toBe('3 min')
+    expect(fmtStepTime(90)).toBe('1 min 30')
+    expect(fmtStepTime(3900)).toBe('1 h 05')
+    expect(fmtStepTime(7170)).toBe('2 h 00') // 1 h 59 min 30 s
+    expect(fmtStepTime(3629)).toBe('1 h 00')
+  })
+  it('distances : mètres sous 3 km, puis km à la virgule', () => {
+    expect(fmtStepDistance(400)).toBe('400 m')
+    expect(fmtStepDistance(2999.6)).toBe('3000 m')
+    expect(fmtStepDistance(12500)).toBe('12,5 km')
   })
 })
