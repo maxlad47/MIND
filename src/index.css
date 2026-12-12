@@ -117,7 +117,7 @@ html, body, #root { height: 100%; }
    barre d'état et remonte d'autant la barre d'onglets fixe (bande vide en bas, ex. Alertes vide).
    Le contenu fait donc toujours au moins la hauteur complète de l'écran. */
 @media (display-mode: standalone) {
-  #root { height: auto; min-height: calc(100% + env(safe-area-inset-top)); }
+  #root { height: auto; min-height: max(calc(100% + env(safe-area-inset-top)), var(--app-h, 0px)); }
 }
 html { background: var(--bg); }
 body {

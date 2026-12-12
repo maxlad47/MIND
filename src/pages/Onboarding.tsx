@@ -9,6 +9,7 @@ import { ZONES, type Goal, type Level, type Muscle, type Priority, type ProgramT
 import { DAY_NAMES, DAY_SHORT, diffDays, fmtPace, fmtTime, mondayOf, todayISO, addDays } from '@/engine/utils'
 import { clientSessions, currentUser, programOf, questionnaireOf, saveDraft, submitQuestionnaire, useDB } from '@/lib/store'
 import { personalizeInBackground } from '@/lib/ai'
+import { fromBottom } from '@/lib/viewport'
 import { Button, Cover, DurationInput, Field, Icon, inputCls, NumberInput, onColor, Segmented, SportIcon, springT, toast } from '@/ui/kit'
 
 type Q = Partial<Questionnaire>
@@ -511,7 +512,7 @@ export default function Onboarding() {
         </AnimatePresence>
       </div>
 
-      <div className="sticky bottom-0 -mx-5 px-5 pt-5 z-10" style={{ background: 'linear-gradient(to top, var(--bg) 70%, transparent)', paddingBottom: 'env(safe-area-inset-bottom)' }}>
+      <div className="sticky -mx-5 px-5 pt-5 z-10" style={{ bottom: fromBottom(), background: 'linear-gradient(to top, var(--bg) 70%, transparent)', paddingBottom: 'env(safe-area-inset-bottom)' }}>
         {isLast ? (
           <Button full disabled={!canNext || busy} onClick={finish}>{busy ? (libre ? 'Un instant…' : 'Génération en cours…') : libre ? (edit ? 'Enregistrer' : 'Accéder à mes séances') : edit && !switching ? 'Régénérer mon programme' : 'Générer mon programme'}</Button>
         ) : (

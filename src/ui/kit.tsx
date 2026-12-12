@@ -2,6 +2,7 @@ import { AnimatePresence, motion, useDragControls, useMotionValue } from 'framer
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { coverSpec, SPORT_COLOR, type Sport } from './cover'
+import { fromBottom } from '@/lib/viewport'
 
 export const ACCENT = 'var(--accent)'
 /** Couleur du texte posé sur un fond plein de couleur c (le jaune ou le bleu clair d'un thème demandent un texte foncé). */
@@ -195,7 +196,7 @@ export function Page({
 export interface TabDef { to: string; label: string; icon: string; badge?: number }
 export function TabBar({ tabs }: { tabs: TabDef[] }) {
   return (
-    <nav className="fixed bottom-0 inset-x-0 z-40 glass border-t border-sep pb-safe" aria-label="Navigation principale">
+    <nav className="fixed inset-x-0 z-40 glass border-t border-sep pb-safe" style={{ bottom: fromBottom() }} aria-label="Navigation principale">
       <div className="max-w-xl mx-auto flex">
         {tabs.map((t) => (
           <NavLink key={t.to} to={t.to} end={t.to.split('/').length <= 2}
@@ -425,7 +426,7 @@ export function Sheet({ open, onClose, title, children, tall, header, bodyRef }:
   return (
     <AnimatePresence>
       {open && (
-        <div className="fixed inset-x-0 z-50" style={area ? { top: area.top, height: area.height } : { top: 0, bottom: 0 }} role="dialog" aria-modal="true" aria-label={title}>
+        <div className="fixed inset-x-0 z-50" style={area ? { top: area.top, height: area.height } : { top: 0, bottom: fromBottom() }} role="dialog" aria-modal="true" aria-label={title}>
           <motion.div className="absolute inset-0" style={{ background: 'var(--scrim)', WebkitBackdropFilter: 'blur(3px)', backdropFilter: 'blur(3px)' }}
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 }} onClick={onClose} />
           <motion.div

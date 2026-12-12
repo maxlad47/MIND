@@ -5,6 +5,7 @@ import { useLocation } from 'react-router-dom'
 import { adjustRest, clearChain, markRestFired, playRestEnd, remainingSec, skipRest, useNow, useRest } from '@/lib/rest'
 import { fmtTime } from '@/engine/utils'
 import { Icon, spring } from './kit'
+import { fromBottom } from '@/lib/viewport'
 
 /** Hauteur réservée en bas de page pendant qu'un repos est affiché (les écrans s'en servent pour ne pas être masqués). */
 const BANNER_H = 62
@@ -48,7 +49,7 @@ export function RestBanner() {
   return (
     <AnimatePresence>
       {active && (
-        <motion.div key="rest" className="fixed inset-x-0 z-40 px-3 pointer-events-none" style={{ bottom: bottom ? bottom + 8 : 'calc(8px + env(safe-area-inset-bottom))' }}
+        <motion.div key="rest" className="fixed inset-x-0 z-40 px-3 pointer-events-none" style={{ bottom: fromBottom(bottom ? bottom + 8 : 'calc(8px + env(safe-area-inset-bottom))') }}
           initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 40, opacity: 0 }} transition={spring}>
           <div className="max-w-xl mx-auto">
             {timer ? (

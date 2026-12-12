@@ -19,6 +19,7 @@ import {
   updateGroup, updateRun, useDB, type Recap,
 } from '@/lib/store'
 import { restAutoOn, setRestAuto, signalChain, startRest, useNow, useRest } from '@/lib/rest'
+import { fromBottom } from '@/lib/viewport'
 import { motion } from 'framer-motion'
 import { Button, Card, Cover, DurationInput, Icon, NumberInput, Page, Ring, SectionTitle, Sheet, SportBadge, Toggle, spring, toast } from '@/ui/kit'
 import { AddExerciseSheet, FormatChips, formatPatch, GroupParams, GroupTag, PlanEditor, type GroupItem } from '@/ui/formats'
@@ -657,7 +658,7 @@ export default function SessionPage() {
           })}
           {!locked && <Button variant="tinted" color="var(--muscu)" full onClick={() => setPickAdd(true)}><Icon name="plus" size={18} strokeWidth={2.4} /> Ajouter un exercice</Button>}
           {!locked && session.status !== 'sautee' && (
-            <div className="sticky z-20 -mx-4 px-4 pt-6 pb-1" style={{ bottom: 'var(--rest-h, 0px)', paddingBottom: 'calc(10px + env(safe-area-inset-bottom))', background: 'linear-gradient(to top, var(--bg) 62%, transparent)' }}>
+            <div className="sticky z-20 -mx-4 px-4 pt-6 pb-1" style={{ bottom: fromBottom('var(--rest-h, 0px)'), paddingBottom: 'calc(10px + env(safe-area-inset-bottom))', background: 'linear-gradient(to top, var(--bg) 62%, transparent)' }}>
               <Button full onClick={() => setFinishing(true)} disabled={doneSets === 0} color="var(--muscu)">Terminer la séance · {doneSets}/{total} séries</Button>
             </div>
           )}

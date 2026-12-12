@@ -9,7 +9,9 @@ import { ensureSeed } from './lib/seed'
 import { REMOTE } from './lib/supabase'
 import { initRemote } from './lib/remote'
 import { startUpdateWatch } from './lib/update'
+import { watchViewport } from './lib/viewport'
 
+watchViewport()
 startUpdateWatch()
 if (!REMOTE) ensureSeed()
 void initRemote()
