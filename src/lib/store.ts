@@ -108,12 +108,36 @@ const empty = (): DB => ({
   edits: [], comments: [], records: [], notifications: [], analyses: [], importedRuns: [], health: [], garminSettings: [], garminLinks: [], googleLinks: [], weights: [], modules: [], nutritionSettings: [], nutritionDays: [], recipes: [], customFoods: [], manualRecords: [], recordSettings: [], consents: [], sessionUserId: null, seeded: false, lastJobs: {},
 })
 
+/**
+ * Remet d'aplomb des données relues (ancienne version, copie abîmée) : chaque collection attendue existe et a le bon type,
+ * les éléments vides d'une liste sont écartés. Rien de lisible n'est perdu ; seul ce qui ferait planter l'app est remplacé.
+ */
+export function sanitizeDB(raw: unknown): DB {
+  const base = empty()
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return base
+  const r = raw as Record<string, unknown>
+  const out: Record<string, unknown> = { ...base, ...r }
+  for (const [k, def] of Object.entries(base)) {
+    const v = r[k]
+    if (Array.isArray(def)) out[k] = Array.isArray(v) ? v.filter((x) => x !== null && typeof x === 'object') : def
+    else if (def !== null && typeof def === 'object') out[k] = v && typeof v === 'object' && !Array.isArray(v) ? v : def
+  }
+  if (typeof out.sessionUserId !== 'string') out.sessionUserId = null
+  if (typeof out.seeded !== 'boolean') out.seeded = false
+  return out as unknown as DB
+}
+
 function load(): DB {
+  let raw: string | null = null
+  try { raw = localStorage.getItem(KEY) } catch { return empty() } // stockage indisponible
+  if (!raw) return empty()
   try {
-    const raw = localStorage.getItem(KEY)
-    if (raw) return { ...empty(), ...(JSON.parse(raw) as DB) }
-  } catch { /* stockage indisponible */ }
-  return empty()
+    return sanitizeDB(JSON.parse(raw))
+  } catch {
+    // copie illisible : mise de côté plutôt qu'écrasée sans trace ; l'app repart de zéro (en ligne : rechargée depuis le serveur)
+    try { localStorage.setItem(`${KEY}.illisible`, raw) } catch { /* quota */ }
+    return empty()
+  }
 }
 
 let db: DB = load()
@@ -125,8 +149,22 @@ function registerCustoms(d: DB): void {
 }
 registerCustoms(db)
 
+let persistFailHook: (() => void) | null = null
+/** Branché par la synchronisation en ligne : appelé quand la copie locale n'a pas pu être enregistrée. */
+export function setPersistFailHook(fn: (() => void) | null): void { persistFailHook = fn }
+/** Retire la copie locale enregistrée (pas les données en mémoire). */
+export function dropLocalCache(): void {
+  try { localStorage.removeItem(KEY) } catch { /* stockage indisponible */ }
+}
 function persist() {
-  try { localStorage.setItem(KEY, JSON.stringify(db)) } catch { /* quota / mode privé */ }
+  try {
+    localStorage.setItem(KEY, JSON.stringify(db))
+  } catch {
+    // Quota dépassé (Safari : ~5 Mo par site) ou mode privé. En ligne, l'ancienne copie resterait sur l'appareil : au prochain
+    // lancement, elle passerait pour des modifications pas encore envoyées et écraserait sur le serveur ce qui a été fait depuis.
+    // On la retire donc (l'app se recharge alors depuis le serveur). En mode local, la dernière copie lisible est la seule : on la garde.
+    if (REMOTE) { dropLocalCache(); persistFailHook?.() }
+  }
 }
 let changeHook: (() => void) | null = null
 /** Branché par la synchronisation en ligne : appelé après chaque modification locale. */

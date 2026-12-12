@@ -9,7 +9,7 @@
 import { useSyncExternalStore } from 'react'
 import type { Adaptation, Checkin, GarminLink, GarminSettings, HealthDay, ImportedRun, ModuleSettings, Program, WeightEntry } from '@/engine/types'
 import {
-  emptyDB, getDB, purgeClient, replaceDB, setChangeHook,
+  dropLocalCache, emptyDB, getDB, purgeClient, replaceDB, setChangeHook, setPersistFailHook,
   type AppNotification, type Comment, type Consent, type DB, type Draft, type EditEntry, type Analysis, type PersonalRecord,
   type Profile, type QuestionnaireRow,
 } from './store'
@@ -67,11 +67,26 @@ const hashOf = (data: unknown) => fp(stable(data))
 
 const SYNCED_KEY = 'mind.remote.synced.v1'
 let synced = new Map<string, string>() // clé de l'élément → empreinte de la version connue du serveur
+/**
+ * Faux quand les empreintes enregistrées manquent ou sont illisibles. Sans elles, toute la copie locale passerait pour
+ * « pas encore envoyée » et serait renvoyée telle quelle, écrasant sur le serveur ce qui a été fait ailleurs : `startSession`
+ * repart alors des données du serveur.
+ */
+let syncedTrusted = true
 function loadSynced() {
-  try { synced = new Map(JSON.parse(localStorage.getItem(SYNCED_KEY) ?? '[]')) } catch { synced = new Map() }
+  try {
+    const raw = localStorage.getItem(SYNCED_KEY)
+    syncedTrusted = raw !== null
+    synced = new Map(raw ? (JSON.parse(raw) as [string, string][]) : [])
+  } catch { synced = new Map(); syncedTrusted = false }
+}
+/** La copie locale et ses empreintes vont ensemble : si l'une n'a pas pu être enregistrée, les deux sont retirées de l'appareil. */
+function dropSavedState() {
+  try { localStorage.removeItem(SYNCED_KEY) } catch { /* stockage indisponible */ }
+  dropLocalCache()
 }
 function saveSynced() {
-  try { localStorage.setItem(SYNCED_KEY, JSON.stringify([...synced])) } catch { /* quota */ }
+  try { localStorage.setItem(SYNCED_KEY, JSON.stringify([...synced])) } catch { dropSavedState() } // quota
 }
 
 // ------------------------------------------------------------------ éléments des données
@@ -463,12 +478,13 @@ async function startSession(uid: string): Promise<void> {
   if (started === uid) return
   started = uid
   const cached = getDB()
-  if (cached.sessionUserId !== uid) {
-    // autre compte sur cet appareil : on repart de zéro
+  // autre compte sur cet appareil, ou empreintes perdues (copie locale invérifiable) : on repart de zéro, puis du serveur
+  if (cached.sessionUserId !== uid || !syncedTrusted) {
     synced = new Map()
     replaceDB({ ...emptyDB(), sessionUserId: uid })
     saveSynced()
   }
+  syncedTrusted = true
   try {
     if (!(await hydrate(uid))) return
   } catch (e) {
@@ -603,6 +619,7 @@ export async function initRemote(): Promise<void> {
   if (link) history.replaceState(null, '', location.pathname + location.search + '#/')
   loadSynced()
   setChangeHook(() => schedulePush())
+  setPersistFailHook(() => { try { localStorage.removeItem(SYNCED_KEY) } catch { /* stockage indisponible */ } })
   let hiddenAt = 0
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); void pushNow() }

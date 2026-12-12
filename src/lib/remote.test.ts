@@ -238,6 +238,44 @@ describe('synchronisation en ligne', () => {
     expect(JSON.stringify(saved)).toContain('77.5')
   })
 
+  it('stockage plein : la copie locale périmée n\'écrase jamais le serveur au lancement suivant', async () => {
+    const d = await device(server)
+    await d.r.remoteSignUp('plein@test.fr', 'secret12', 'Léo')
+    const me = d.s.currentUser()!
+    const prog = d.s.submitQuestionnaire(me.id, { ...P_MIXTE, firstName: 'Léo' }, '2026-01-05')
+    await d.r.pushNow()
+    const s0 = prog.weeks[0].sessions.find((s) => s.sport === 'muscu')!
+    // le cache local ne tient plus (quota Safari) : seule la copie des données refuse de s'enregistrer
+    const set = d.store.set.bind(d.store)
+    d.store.set = (k: string, v: string) => { if (k === 'mind.db.remote.v1') throw new Error('QuotaExceededError'); return set(k, v) }
+    d.s.logSet(prog.id, s0.id, s0.exercises![0].id, { n: 1, kg: 82.5, reps: 6, rir: 2, at: new Date().toISOString() })
+    await d.r.pushNow()
+    expect(JSON.stringify(server.tables.records.get(`p:${prog.id}`)!.data)).toContain('82.5')
+    d.store.set = set
+    // relance avec ce qui reste sur l'appareil : la vieille copie a été retirée, rien de périmé ne repart
+    const again = await device(server, { store: d.store, loggedIn: me.id })
+    await again.r.pushNow()
+    expect(JSON.stringify(server.tables.records.get(`p:${prog.id}`)!.data)).toContain('82.5')
+    expect(JSON.stringify(again.s.getDB().programs.find((p) => p.id === prog.id))).toContain('82.5')
+  })
+
+  it('empreintes perdues : la copie locale n\'est pas renvoyée telle quelle (le serveur garde ce qui a été fait ailleurs)', async () => {
+    const phone = await device(server)
+    await phone.r.remoteSignUp('max@test.fr', 'secret12', 'Max')
+    const me = phone.s.currentUser()!
+    const prog = phone.s.submitQuestionnaire(me.id, { ...P_MIXTE, firstName: 'Max', mode: 'libre' }, todayISO())
+    await phone.r.pushNow()
+    const pc = await device(server)
+    await pc.r.remoteSignIn('max@test.fr', 'secret12')
+    pc.s.saveTemplate(prog.id, newTemplate('Push'))
+    await pc.r.pushNow()
+    phone.store.delete('mind.remote.synced.v1') // empreintes effacées (ou illisibles), copie locale encore là
+    const again = await device(server, { store: phone.store, loggedIn: me.id })
+    await again.r.pushNow()
+    expect((server.tables.records.get(`p:${prog.id}`)!.data as any).libre.templates.map((t: { name: string }) => t.name)).toEqual(['Push'])
+    expect(again.s.getDB().programs.find((p) => p.id === prog.id)!.libre!.templates).toHaveLength(1)
+  })
+
   it("le statut de liaison Garmin (écrit par le serveur) n'est jamais renvoyé par l'app, et ne bloque pas le reste", async () => {
     const d = await device(server)
     await d.r.remoteSignUp('frere2@test.fr', 'secret12', 'Tom')
