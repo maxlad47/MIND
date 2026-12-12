@@ -8,10 +8,8 @@ import { hasRaceDate } from '@/engine/running'
 import type { Program } from '@/engine/types'
 import { addDays, fmtKm, mondayOf, prettyDate, shortDate, todayISO } from '@/engine/utils'
 import { acceptAdaptation, addExtraSession, programOf, refuseAdaptation, startNextCycle, submitQuestionnaire, useDB } from '@/lib/store'
-import { analyzeWeek } from '@/lib/ai'
 import { Button, Card, Carousel, Chip, Cover, EmptyState, Icon, Page, Ring, SectionTitle, SportBadge, SportIcon, spring, toast } from '@/ui/kit'
-import { ExtraSessionSheet } from '@/ui/free'
-import { FitImportSheet, PendingReviewCards } from '@/ui/runs'
+import { PendingReviewCards } from '@/ui/runs'
 import { RecoveryCard } from '@/ui/recovery'
 import { WeightCard } from '@/ui/weight'
 import { NutritionCard } from '@/ui/nutrition'
@@ -23,9 +21,6 @@ export function TodayView({ clientId, onboardPath = '/onboarding', onOpenSession
   const today = todayISO()
   const program = programOf(db, clientId)
   const [checkin, setCheckin] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [extra, setExtra] = useState(false)
-  const [fit, setFit] = useState(false)
 
   if (!program) {
     return <EmptyState icon="sparkle" title="Pas encore de programme" text="Réponds à quelques questions et MIND génère ton programme personnalisé tout de suite."
@@ -47,8 +42,6 @@ export function TodayView({ clientId, onboardPath = '/onboarding', onOpenSession
   const pending = db.adaptations.filter((a) => a.programId === program.id && a.status === 'propose')
   const lastComment = [...db.comments].filter((c) => c.clientId === clientId && c.authorRole === 'coach').sort((a, b) => b.at.localeCompare(a.at))[0]
   const records = db.records.filter((r) => r.clientId === clientId).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8)
-  const analysis = db.analyses.filter((a) => a.programId === program.id).sort((a, b) => b.weekN - a.weekN)[0]
-  const lastWeekN = week.n - 1
   const total = program.weeks.length
   const finished = today > addDays(program.weeks[total - 1].startDate, 6)
   const stats = weekStats(program, week.n)
@@ -168,31 +161,9 @@ export function TodayView({ clientId, onboardPath = '/onboarding', onOpenSession
         </div>
       )}
 
-      {libre && (
-        <div className="mt-4"><Button full variant="tinted" color="var(--muscu)" onClick={() => setExtra(true)}><Icon name="plus" size={18} strokeWidth={2.4} /> Séance en plus</Button></div>
-      )}
       {/* muscu MIND + course libre : une sortie à saisir librement (km, temps, ressenti) */}
       {!libre && program.type === 'muscu' && program.weeks.some((w) => w.startDate === mondayOf(today)) && (
         <div className="mt-4"><Button full variant="tinted" color="var(--course)" onClick={() => { const id = addExtraSession(program.id, 'course'); if (id) nav(`/session/${id}`) }}><SportIcon sport="course" size={18} /> Sortie libre</Button></div>
-      )}
-
-      {(program.type !== 'muscu' || libre || db.importedRuns.some((r) => r.clientId === clientId)) && (
-        <div className="mt-4"><Button full variant="tinted" color="var(--course)" onClick={() => setFit(true)}><Icon name="refresh" size={17} /> Importer une sortie (.FIT)</Button></div>
-      )}
-
-      {lastWeekN >= 1 && !analysis && program.weeks.some((w) => w.n === lastWeekN) && (
-        <div className="mt-4">
-          <Button variant="secondary" full disabled={busy} onClick={async () => {
-            setBusy(true); const src = await analyzeWeek(program.id, lastWeekN); setBusy(false)
-            toast(src === 'ia' ? 'Analyse de ta semaine par l\'IA prête' : 'Analyse de ta semaine prête')
-          }}><Icon name="sparkle" size={18} /> Analyser ma semaine</Button>
-        </div>
-      )}
-      {analysis && (
-        <Card className="p-4 mt-4">
-          <div className="flex items-center gap-2 t-over text-muted"><span style={{ color: 'var(--accent)' }}><Icon name="sparkle" size={16} /></span> Bilan de la semaine {analysis.weekN}{analysis.source === 'ia' ? ' · IA' : ''}</div>
-          <p className="text-[15.5px] mt-2 leading-snug">{analysis.summary}</p>
-        </Card>
       )}
 
       {thisWeek.length > 0 && (<>
@@ -237,8 +208,6 @@ export function TodayView({ clientId, onboardPath = '/onboarding', onOpenSession
         </Carousel>
       </>)}
 
-      <FitImportSheet open={fit} onClose={() => setFit(false)} clientId={clientId} onDone={(sid) => { if (sid) nav(`/session/${sid}?bilan=1`) }} />
-      {libre && <ExtraSessionSheet open={extra} onClose={() => setExtra(false)} program={program} />}
       <CheckinSheet open={!!checkin} onClose={() => setCheckin(null)} clientId={clientId} sessionId={checkin ?? ''} onDone={() => { const id = checkin; setCheckin(null); if (id) nav(`/session/${id}`) }} />
     </>
   )
