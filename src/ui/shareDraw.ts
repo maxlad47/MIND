@@ -15,11 +15,11 @@ type Align = 'start' | 'middle' | 'end'
 interface Pal { main: string; lab: string; acc: string; thin: string }
 /** `light` : texte clair (app en mode sombre) ; `dark` : texte foncé (app en mode clair). */
 const PAL: Record<Look, { light: Pal; dark: Pal }> = {
-  t1: { light: { main: '#FDFDFD', lab: '#D6D7D3', acc: '#3DAA73', thin: '#FDFDFD' }, dark: { main: '#060606', lab: '#3D3D3B', acc: '#016030', thin: '#060606' } },
+  t1: { light: { main: '#FDFDFD', lab: '#D5D8DE', acc: '#FF4C2B', thin: '#FDFDFD' }, dark: { main: '#080F1B', lab: '#3B414B', acc: '#C8361A', thin: '#080F1B' } },
   t2: { light: { main: '#FCFFFF', lab: '#8FD6F2', acc: '#FF4FAE', thin: '#FCFFFF' }, dark: { main: '#0B2430', lab: '#0583B0', acc: '#D83995', thin: '#0583B0' } },
 }
 /** Éditorial : chiffres et titres en Didone (`disp`), libellés en capitales espacées sans-serif, angles droits (`sq`),
- *  filet et code-barres à la place de la traînée. Kinetic : 800 serré, libellés en minuscules, traînée rose. */
+ *  filet, pavé orange et code-barres à la place de la traînée. Kinetic : 800 serré, libellés en minuscules, traînée rose. */
 const DIDONE = '"Didot", "Bodoni 72", "Bodoni Moda", "Bodoni MT", serif'
 const TYPE: Record<Look, { w: number; it: boolean; ls: number; up: boolean; lw: number; lls: number; uw: number; disp: string | null; sq: boolean }> = {
   t1: { w: 700, it: false, ls: -0.025, up: true, lw: 600, lls: 0.18, uw: 400, disp: DIDONE, sq: true },
@@ -93,7 +93,7 @@ function roundRect(c: Ctx, x: number, y: number, w: number, h: number, fill: str
   c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); c.restore()
 }
 
-/** La traînée du thème (rose Kinetic) : remplace le tracé GPS. En Éditorial : filet fin, pavé vert et code-barres. */
+/** La traînée du thème (rose Kinetic) : remplace le tracé GPS. En Éditorial : filet fin, pavé orange et code-barres. */
 function streak(c: Ctx, s: S, x0: number, x1: number, y: number, h = 16) {
   if (s.t.sq) {
     const bw = Math.min(170, (x1 - x0) * 0.36)

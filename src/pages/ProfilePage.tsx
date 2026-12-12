@@ -168,7 +168,7 @@ export function ProfileView({ userId }: { userId: string }) {
       <div className="mb-6">
         <div className="px-4 pb-1.5 text-[13px] uppercase tracking-wide text-muted font-medium">Thème</div>
         <div className="grid grid-cols-2 gap-2.5" role="radiogroup" aria-label="Thème de l'interface">
-          {([['t1', 'Thème 1', 'crème, noir, vert', ['#FDFDFD', '#060606', '#016030']], ['t2', 'Thème 2', 'bleu ciel, blanc, rose', ['#0593C6', '#FCFFFF', '#D83995']]] as [Look, string, string, string[]][]).map(([v, label, sub, cols]) => {
+          {([['t1', 'Thème 1', 'encre, noir, orange', ['#080F1B', '#FDFDFD', '#FF4C2B']], ['t2', 'Thème 2', 'bleu ciel, blanc, rose', ['#0593C6', '#FCFFFF', '#D83995']]] as [Look, string, string, string[]][]).map(([v, label, sub, cols]) => {
             const on = look === v
             const t1 = v === 't1'
             return (

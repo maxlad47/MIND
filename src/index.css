@@ -228,13 +228,13 @@ input[type="date"], input[type="time"] { min-height: 44px; }
 @media (max-height: 720px) { .hide-short { display: none !important; } }
 
 /* ==========================================================================
-   Thème 1 « Éditorial » : crème Skeleton #FDFDFD, noir Deep #060606, vert Pine #016030.
-   Magazine de mode : deux neutres calmes et une seule couleur (le vert). Titres en Didone
+   Thème 1 « Éditorial » : encre Midnight #080F1B, noir #000000, orange Vermilion #FF4C2B (crème #FDFDFD en clair).
+   Magazine de mode : deux neutres sombres et une seule couleur (l'orange). Titres en Didone
    à fort contraste, sur-titres en capitales espacées, filets de 1 px, angles droits, rendu plat.
-   En sombre, le vert est éclairci pour rester lisible sur le noir :
-     --accent #3DAA73 (texte, icônes, état actif : 6,9:1 sur #060606, 5,2:1 sur #262625),
-     --accent-fill #127543 (fond du bouton principal sous un texte crème : 5,6:1).
-   Aucun vert ne passe AA à la fois sur le noir ET sous un texte crème, d'où ces deux valeurs.
+   L'orange pur est lisible sur l'encre (5,8:1) mais pas sous forme de texte sur le crème (3,3:1) :
+     sombre : --accent #FF4C2B (texte, icônes, état actif) ;
+     clair  : --accent #C8361A (texte : 5,2:1 sur #FDFDFD), avec un texte crème quand il sert de fond ;
+     les deux : --accent-fill #FF4C2B (bouton principal) sous un texte encre #080F1B (5,8:1).
    ========================================================================== */
 @font-face {
   font-family: "Bodoni Moda";
@@ -253,78 +253,78 @@ input[type="date"], input[type="time"] { min-height: 44px; }
 :root[data-look="t1"] {
   /* Didot / Bodoni 72 sur iPhone et Mac ; Bodoni Moda (auto-hébergée, public/fonts) ailleurs */
   --font-didone: "Didot", "Bodoni 72", "Bodoni Moda", "Bodoni MT", serif;
-  --accent: #3DAA73;
-  --accent-fill: #127543;
-  --on-accent: #060606;
-  --on-accent-fill: #FDFDFD;
-  --muscu: #1F8650;
-  --course: #E6E6E0;
-  --on-course: #060606;
+  --accent: #FF4C2B;
+  --accent-fill: #FF4C2B;
+  --on-accent: #080F1B;
+  --on-accent-fill: #080F1B;
+  --muscu: #FF4C2B;
+  --course: #E6E8EC;
+  --on-course: #080F1B;
   --rule: rgba(253, 253, 253, 0.72);
   --r-xs: 2px; --r-sm: 2px; --r-md: 3px; --r-lg: 3px; --r-xl: 4px; --r-sheet: 4px;
-  --bg: #060606;
-  --surface: #111111;
-  --surface2: #1B1B1A;
-  --surface3: #262625;
+  --bg: #080F1B;
+  --surface: #000000;
+  --surface2: #111A28;
+  --surface3: #1B2535;
   --text: #FDFDFD;
-  --muted: #9A9A96;
-  --faint: #5C5C59;
-  --sep: rgba(253, 253, 253, 0.26);
-  --glass: rgba(6, 6, 6, 0.84);
-  --glass-strong: rgba(17, 17, 17, 0.94);
+  --muted: #9AA1AC;
+  --faint: #5A6270;
+  --sep: rgba(253, 253, 253, 0.24);
+  --glass: rgba(8, 15, 27, 0.84);
+  --glass-strong: rgba(0, 0, 0, 0.92);
   --scrim: rgba(0, 0, 0, 0.6);
-  --shadow-card: 0 0 0 1px rgba(253, 253, 253, 0.08) inset;
+  --shadow-card: 0 0 0 1px rgba(253, 253, 253, 0.09) inset;
   --shadow-float: 0 0 0 1px rgba(253, 253, 253, 0.12);
   --shadow-cover: none;
 }
 @media (prefers-color-scheme: light) {
   :root[data-look="t1"]:not([data-theme="dark"]) {
-    --accent: #016030;
-    --accent-fill: #016030;
+    --accent: #C8361A;
+    --accent-fill: #FF4C2B;
     --on-accent: #FDFDFD;
-    --on-accent-fill: #FDFDFD;
-    --muscu: #016030;
-    --course: #060606;
+    --on-accent-fill: #080F1B;
+    --muscu: #C8361A;
+    --course: #000000;
     --on-course: #FDFDFD;
-    --rule: #060606;
+    --rule: #000000;
     --bg: #FDFDFD;
-    --surface: #F4F4F1;
-    --surface2: #EAEAE6;
-    --surface3: #DDDDD8;
-    --text: #060606;
-    --muted: #5E5E5B;
-    --faint: #A3A39E;
-    --sep: rgba(6, 6, 6, 0.22);
+    --surface: #F3F4F6;
+    --surface2: #E8EAEE;
+    --surface3: #DCDFE4;
+    --text: #080F1B;
+    --muted: #5B616B;
+    --faint: #A0A5AD;
+    --sep: rgba(8, 15, 27, 0.22);
     --glass: rgba(253, 253, 253, 0.86);
     --glass-strong: rgba(253, 253, 253, 0.95);
-    --scrim: rgba(6, 6, 6, 0.36);
-    --shadow-card: 0 0 0 1px rgba(6, 6, 6, 0.1) inset;
-    --shadow-float: 0 0 0 1px rgba(6, 6, 6, 0.14);
+    --scrim: rgba(8, 15, 27, 0.36);
+    --shadow-card: 0 0 0 1px rgba(8, 15, 27, 0.1) inset;
+    --shadow-float: 0 0 0 1px rgba(8, 15, 27, 0.14);
     --shadow-cover: none;
   }
 }
 :root[data-look="t1"][data-theme="light"] {
-  --accent: #016030;
-  --accent-fill: #016030;
+  --accent: #C8361A;
+  --accent-fill: #FF4C2B;
   --on-accent: #FDFDFD;
-  --on-accent-fill: #FDFDFD;
-  --muscu: #016030;
-  --course: #060606;
+  --on-accent-fill: #080F1B;
+  --muscu: #C8361A;
+  --course: #000000;
   --on-course: #FDFDFD;
-  --rule: #060606;
+  --rule: #000000;
   --bg: #FDFDFD;
-  --surface: #F4F4F1;
-  --surface2: #EAEAE6;
-  --surface3: #DDDDD8;
-  --text: #060606;
-  --muted: #5E5E5B;
-  --faint: #A3A39E;
-  --sep: rgba(6, 6, 6, 0.22);
+  --surface: #F3F4F6;
+  --surface2: #E8EAEE;
+  --surface3: #DCDFE4;
+  --text: #080F1B;
+  --muted: #5B616B;
+  --faint: #A0A5AD;
+  --sep: rgba(8, 15, 27, 0.22);
   --glass: rgba(253, 253, 253, 0.86);
   --glass-strong: rgba(253, 253, 253, 0.95);
-  --scrim: rgba(6, 6, 6, 0.36);
-  --shadow-card: 0 0 0 1px rgba(6, 6, 6, 0.1) inset;
-  --shadow-float: 0 0 0 1px rgba(6, 6, 6, 0.14);
+  --scrim: rgba(8, 15, 27, 0.36);
+  --shadow-card: 0 0 0 1px rgba(8, 15, 27, 0.1) inset;
+  --shadow-float: 0 0 0 1px rgba(8, 15, 27, 0.14);
   --shadow-cover: none;
 }
 
@@ -449,14 +449,14 @@ input[type="date"], input[type="time"] { min-height: 44px; }
 
 
 /* ------------------------------------------------------------------ données santé selon le thème
-   Thème 1 : sommeil = le vert, pas = l'encre (crème en sombre, noir en clair), poids = gris, alimentation = vert pâle ;
-   phases du plus foncé (profond, vert Pine) au plus clair (éveillé, gris crème).
+   Thème 1 : sommeil = l'orange, pas = l'encre (crème en sombre, noir en clair), poids = gris, alimentation = orange pâle ;
+   phases du plus foncé (profond, orange brûlé) au plus clair (éveillé, gris clair).
    Thème 2 : sommeil = les bleus ; pas = le rose. */
-:root[data-look="t1"] { --sleep: #3DAA73; --steps: #E6E6E0; --weight: #B8B8B2; --diet: #8CC4A4; --on-data: #060606; --ph-deep: #127543; --ph-light: #3DAA73; --ph-rem: #9FD4B5; --ph-awake: #E6E6E0; }
+:root[data-look="t1"] { --sleep: #FF4C2B; --steps: #E6E8EC; --weight: #B4BAC4; --diet: #FFA48F; --on-data: #080F1B; --ph-deep: #A82D15; --ph-light: #FF4C2B; --ph-rem: #FF9A85; --ph-awake: #E6E8EC; }
 @media (prefers-color-scheme: light) {
-  :root[data-look="t1"]:not([data-theme="dark"]) { --sleep: #016030; --steps: #2B2B29; --weight: #5E5E5B; --diet: #3E7A5A; --on-data: #FDFDFD; --ph-deep: #016030; --ph-light: #3E9468; --ph-rem: #8CC4A4; --ph-awake: #C8C8C2; }
+  :root[data-look="t1"]:not([data-theme="dark"]) { --sleep: #C8361A; --steps: #1E2633; --weight: #5B616B; --diet: #B23A20; --on-data: #FDFDFD; --ph-deep: #8E2410; --ph-light: #E5431F; --ph-rem: #FF9A85; --ph-awake: #C9CDD4; }
 }
-:root[data-look="t1"][data-theme="light"] { --sleep: #016030; --steps: #2B2B29; --weight: #5E5E5B; --diet: #3E7A5A; --on-data: #FDFDFD; --ph-deep: #016030; --ph-light: #3E9468; --ph-rem: #8CC4A4; --ph-awake: #C8C8C2; }
+:root[data-look="t1"][data-theme="light"] { --sleep: #C8361A; --steps: #1E2633; --weight: #5B616B; --diet: #B23A20; --on-data: #FDFDFD; --ph-deep: #8E2410; --ph-light: #E5431F; --ph-rem: #FF9A85; --ph-awake: #C9CDD4; }
 :root[data-look="t2"] { --sleep: #3DB6E6; --steps: #E0449E; --ph-deep: #127BA8; --ph-light: #8FD6F2; --ph-rem: #E0449E; --ph-awake: #F5B3D6; }
 @media (prefers-color-scheme: light) {
   :root[data-look="t2"]:not([data-theme="dark"]) { --sleep: #0583B0; --steps: #D83995; --ph-deep: #045E80; --ph-light: #7CC9E8; --ph-rem: #D83995; --ph-awake: #F2A6CF; }
