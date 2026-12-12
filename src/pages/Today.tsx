@@ -148,7 +148,7 @@ export function TodayView({ clientId, onboardPath = '/onboarding', onOpenSession
       <DayTiles clientId={clientId} />
 
       {upcoming.length > 0 && (<>
-        <SectionTitle action={<button className="tap text-[14px] font-semibold pb-0.5" style={{ color: 'var(--accent)' }} onClick={() => nav('/app/program')}>Tout voir</button>}>À venir</SectionTitle>
+        <SectionTitle action={<button className="tap text-[14px] font-semibold px-2 -mx-2 pt-3 -mt-3 pb-3.5 -mb-3" style={{ color: 'var(--accent)' }} onClick={() => nav('/app/program')}>Tout voir</button>}>À venir</SectionTitle>
         <Card className="px-4 py-1">
           {upcoming.slice(0, 3).map((s, i) => {
             const c = tintOf(s) === 'course' ? 'var(--course)' : 'var(--muscu)'

@@ -25,7 +25,7 @@ import { Button, Card, Cover, DurationInput, Icon, NumberInput, Page, Ring, Sect
 import { AddExerciseSheet, FormatChips, formatPatch, GroupParams, GroupTag, PlanEditor, type GroupItem } from '@/ui/formats'
 import { coverSeed, ExercisePicker, sessionMeta, statusLabel, tintOf } from '@/ui/parts'
 import { CorrectSheet, maxHrOf, ReviewLine, ReviewSheet, RunEntry, RunReport } from '@/ui/runs'
-import { RunStepsView } from '@/ui/runsteps'
+import { RunStepsView, STEP_COLOR } from '@/ui/runsteps'
 import { ShareSheet } from '@/ui/ShareSheet'
 
 const startKey = (id: string) => `mind.start.${id}`
@@ -515,7 +515,7 @@ function RunDetail({ s, maxHr }: { s: Session; maxHr?: number }) {
   return (
     <Card className="p-4">
       <div className="flex flex-col gap-5">
-        <Step label="Échauffement" text={r.warmup} color="#FFD60A" />
+        <Step label="Échauffement" text={r.warmup} color={STEP_COLOR.echauffement} />
         <div className="flex gap-3">
           <div className="w-1 rounded-full shrink-0" style={{ background: 'var(--course)' }} />
           <div className="flex-1">
@@ -525,7 +525,7 @@ function RunDetail({ s, maxHr }: { s: Session; maxHr?: number }) {
             ))}
           </div>
         </div>
-        <Step label="Retour au calme" text={r.cooldown} color="#64D2FF" />
+        <Step label="Retour au calme" text={r.cooldown} color={STEP_COLOR.retour} />
       </div>
     </Card>
   )

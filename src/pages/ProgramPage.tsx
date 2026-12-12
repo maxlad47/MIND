@@ -159,7 +159,7 @@ function DayColumn({ date, children, today, past, onAdd }: { date: string; child
         <span className="text-[13px] text-muted">{shortDate(date)}</span>
         {today && <span className="text-[10.5px] font-extrabold tracking-wide rounded-full px-2 py-0.5" style={{ background: 'var(--accent)', color: 'var(--on-accent)' }}>AUJOURD'HUI</span>}
         {onAdd && (
-          <button onClick={onAdd} aria-label={`Ajouter une séance le ${DAY_NAMES[d]}`} className="tap ml-auto w-9 h-9 -my-1 rounded-full flex items-center justify-center" style={{ color: 'var(--accent)' }}>
+          <button onClick={onAdd} aria-label={`Ajouter une séance le ${DAY_NAMES[d]}`} className="tap ml-auto w-11 h-11 -my-2 -mr-1 rounded-full flex items-center justify-center" style={{ color: 'var(--accent)' }}>
             <Icon name="plus" size={20} strokeWidth={2.6} />
           </button>
         )}

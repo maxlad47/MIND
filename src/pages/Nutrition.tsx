@@ -57,10 +57,10 @@ function Journal({ clientId, canEdit, autoAdd }: { clientId: string; canEdit: bo
   return (
     <div>
       <div className="flex items-center justify-between mb-3">
-        <button className="w-10 h-10 rounded-full flex items-center justify-center bg-surface2" aria-label="Jour précédent" onClick={() => setDate(addDays(date, -1))}><Icon name="back" size={18} /></button>
+        <button className="hit w-10 h-10 rounded-full flex items-center justify-center bg-surface2" aria-label="Jour précédent" onClick={() => setDate(addDays(date, -1))}><Icon name="back" size={18} /></button>
         <div className="text-center"><div className="font-bold first-letter:uppercase">{date === today ? 'Aujourd\'hui' : date === addDays(today, -1) ? 'Hier' : prettyDate(date)}</div>
           {t.target && t.plan?.train !== undefined && <div className="text-[12px] text-muted">{t.trainingDay ? 'jour d\'entraînement' : 'jour de repos'}</div>}</div>
-        <button className="w-10 h-10 rounded-full flex items-center justify-center bg-surface2 disabled:opacity-30" aria-label="Jour suivant" disabled={date >= today} onClick={() => setDate(addDays(date, 1))}><Icon name="chevron" size={18} /></button>
+        <button className="hit w-10 h-10 rounded-full flex items-center justify-center bg-surface2 disabled:opacity-30" aria-label="Jour suivant" disabled={date >= today} onClick={() => setDate(addDays(date, 1))}><Icon name="chevron" size={18} /></button>
       </div>
       {canEdit && date === today && <SuggestionCard clientId={clientId} />}
       {!t.target && t.missing.length > 0 && (
