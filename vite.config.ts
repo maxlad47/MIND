@@ -4,8 +4,8 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import path from 'node:path'
-import { handleAI, type AIRoute } from './shared/ai-core'
-import { AI_MAX_BODY } from './shared/ai-guard'
+import { handleAI, type AIRoute } from './shared/ai-core.ts'
+import { AI_MAX_BODY } from './shared/ai-guard.ts'
 
 /** Serveur de dev : relaie /api/ai/* vers Claude avec la clé lue côté serveur (.env.local). Jamais exposée au navigateur.
  *  Le serveur écoute sur le réseau (`--host`) : le relais, lui, ne répond qu'à cet ordinateur, sinon tout appareil
@@ -70,7 +70,9 @@ export default defineConfig(({ mode }) => {
         strategies: 'injectManifest',
         srcDir: 'src',
         filename: 'sw.ts',
-        injectManifest: { globPatterns: ['**/*.{js,css,html,svg,png,ico}'] },
+        // écrans de démarrage (lus par iOS à l'ajout sur l'écran d'accueil, jamais par l'app) et icône de la fiche Garmin : hors du
+        // cache hors ligne, sinon chaque mise en ligne les faisait retélécharger à tout le monde (~2,3 Mo)
+        injectManifest: { globPatterns: ['**/*.{js,css,html,svg,png,ico}'], globIgnores: ['splash/**', 'icon-300.png'] },
         injectRegister: false, // enregistré à la main dans src/lib/update.ts (pas de rechargement surprise en pleine séance)
         includeAssets: ['apple-touch-icon.png', 'icon.svg'],
         manifest: {
