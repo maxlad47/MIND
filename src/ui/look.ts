@@ -16,7 +16,24 @@ let current: Look = (() => {
 })()
 const listeners = new Set<() => void>()
 
-function apply() { document.documentElement.dataset.look = current }
+function apply() {
+  document.documentElement.dataset.look = current
+  syncHomeScreen()
+}
+
+/**
+ * Écran d'accueil iPhone : l'icône et l'écran de démarrage suivent le thème (index.html pointe sur ceux du Thème 1,
+ * les fichiers du Thème 2 sont apple-touch-icon-t2.png et splash/t2/, générés par scripts/icons.mjs et splash.mjs).
+ * iOS les lit au moment de « Ajouter à l'écran d'accueil » : après un changement de thème, retirer l'app et la rajouter.
+ */
+function syncHomeScreen() {
+  const t2 = current === 't2'
+  document.querySelector('link[rel="apple-touch-icon"]')?.setAttribute('href', t2 ? './apple-touch-icon-t2.png' : './apple-touch-icon.png')
+  document.querySelectorAll('link[rel="apple-touch-startup-image"]').forEach((l) => {
+    const file = (l.getAttribute('href') ?? '').split('/').pop()
+    if (file) l.setAttribute('href', `./splash/${t2 ? 't2/' : ''}${file}`)
+  })
+}
 
 export function getLook(): Look { return current }
 export function setLook(l: Look) {
