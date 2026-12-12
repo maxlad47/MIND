@@ -2,9 +2,16 @@ node_modules
 dist
 .env
 .env.local
+# tout fichier d'environnement local (clés, secrets) : .env.garmin.local, .env.google.local, .env.audit…
+.env.*.local
+*.local
 *.tsbuildinfo
 .DS_Store
+Thumbs.db
 .env.garmin.local
 .env.google.local
 supabase/functions/deno.lock
 supabase/.temp/
+# Audit de sécurité (ne jamais commiter)
+.env.audit
+audit/
