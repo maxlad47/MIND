@@ -11,12 +11,12 @@ import { computePaces, hasRaceDate, riegel, runKindLabel } from './running'
 import { newRepeat, newStep, planFromSteps, stepsOf } from './runsteps'
 import { isRunType } from '../../shared/garmin/types.ts'
 import type {
-  ExerciseGroup, GroupSpec, ImportedRun, LibrePlan, LibrePlanning, Paces, PlannedSet, Program, Questionnaire, RunKind, RunPlan, RunStepDuration, RunTemplate,
-  Session, SessionExercise, SessionTemplate, TemplateExercise,
+  Exercise, ExerciseGroup, GroupSpec, ImportedRun, LibrePlan, LibrePlanning, Paces, PlannedSet, Program, Questionnaire, RunKind, RunPlan, RunStepDuration, RunTemplate,
+  Session, SessionExercise, SessionTemplate, Sport, TemplateExercise,
 } from './types'
 import { addDays, DAY_NAMES, mondayOf, uid, weekday } from './utils'
 
-export type FreeSport = 'muscu' | 'course'
+export type FreeSport = Sport
 
 /** Nombre de semaines générées d'avance (fenêtre glissante : un programme libre n'a pas de fin de cycle). */
 export const WEEKS_AHEAD = 4
@@ -24,6 +24,79 @@ export const WEEKS_AHEAD = 4
 export const isLibre = (p?: Pick<Program, 'mode'> | null): boolean => p?.mode === 'libre'
 
 export const hasLogs = (s: Session): boolean => (s.exercises ?? []).some((e) => e.logs.length > 0)
+
+// ------------------------------------------------------------------ accompagnement sport par sport
+
+/**
+ * Sports que MIND génère et adapte. Mode libre : aucun (ancien format « muscu libre + course MIND » : la course).
+ * Programme MIND : ceux de `type`.
+ */
+export function guidedSports(p: Pick<Program, 'mode' | 'type'>): Sport[] {
+  if (isLibre(p)) return p.type === 'mixte' ? ['course'] : []
+  return p.type === 'mixte' ? ['muscu', 'course'] : [p.type === 'course' ? 'course' : 'muscu']
+}
+
+/**
+ * Sports gérés par le client dans son carnet (séances modèles + planning).
+ * Mode libre : la muscu, et la course sauf avec l'ancien plan de course MIND. Programme MIND : `q.ownSport`.
+ */
+export function freeSports(p?: Pick<Program, 'mode' | 'type' | 'q' | 'libre'> | null): Sport[] {
+  if (!p?.libre) return []
+  if (isLibre(p)) return hasRunPlan(p.q) ? ['muscu'] : ['muscu', 'course']
+  const own = p.q.ownSport
+  return own && !guidedSports(p).includes(own) ? [own] : []
+}
+
+/** Le programme a-t-il un carnet actif (mode libre, ou sport géré à côté d'un programme MIND) ? */
+export const hasCarnet = (p?: Pick<Program, 'mode' | 'type' | 'q' | 'libre'> | null): boolean => freeSports(p).length > 0
+
+/** Séance du carnet : issue d'une séance modèle du client. MIND ne la modifie ni ne la déplace jamais. */
+export const isCarnet = (s: Pick<Session, 'templateId'>): boolean => !!s.templateId
+
+/** Choix du formulaire pour un sport : MIND l'accompagne, le client gère ses séances, ou il ne le pratique pas. */
+export type Coaching = 'mind' | 'libre' | 'non'
+
+/** Lecture du formulaire, sport par sport (l'ancien format « libre + plan de course MIND » est compris). */
+export function coachingOf(q: Pick<Questionnaire, 'mode' | 'programType' | 'ownSport'>): Record<Sport, Coaching> {
+  if (q.mode === 'libre') return q.programType === 'muscu' ? { muscu: 'libre', course: 'libre' } : { muscu: 'libre', course: 'mind' }
+  const g = q.programType
+  const of = (s: Sport): Coaching => (g === 'mixte' || g === s ? 'mind' : q.ownSport === s ? 'libre' : 'non')
+  return { muscu: of('muscu'), course: of('course') }
+}
+
+/** Écrit le choix sport par sport dans le formulaire (`mode`, `programType`, `ownSport`). Rien d'accompagné = mode libre. */
+export function withCoaching<T extends Pick<Questionnaire, 'mode' | 'programType' | 'ownSport'>>(q: T, c: Record<Sport, Coaching>): T {
+  const guided = (['muscu', 'course'] as const).filter((s) => c[s] === 'mind')
+  const { ownSport: _drop, ...rest } = q
+  if (!guided.length) return { ...rest, mode: 'libre', programType: 'muscu' } as T
+  const own = (['muscu', 'course'] as const).find((s) => c[s] === 'libre')
+  return { ...rest, mode: 'genere', programType: guided.length === 2 ? 'mixte' : guided[0], ...(own ? { ownSport: own } : {}) } as T
+}
+
+/** Formulaire à l'ancien format (« libre » + plan de course MIND) → programme de course MIND + muscu libre. */
+export function normalizeCoaching<T extends Pick<Questionnaire, 'mode' | 'programType' | 'ownSport'>>(q: T): T {
+  if (q.mode === 'libre' && q.programType !== 'muscu') return withCoaching(q, coachingOf(q))
+  if (q.mode !== 'libre' && q.ownSport && coachingOf(q)[q.ownSport] === 'mind') { const { ownSport: _drop, ...rest } = q; return rest as T }
+  return q
+}
+
+/** Carnet vide (aucune séance modèle). */
+export function emptyCarnet(customExercises: Exercise[] = []): LibrePlan {
+  return { templates: [], planning: emptyPlanning(), suggestLoads: false, customExercises }
+}
+
+/**
+ * Ancien format « muscu libre + course MIND » (mode libre avec un plan de course) → programme de course MIND
+ * avec la muscu dans le carnet. Les semaines, les séances et le carnet sont gardés tels quels. Renvoie null si rien à faire.
+ */
+export function migrateLegacyMix(program: Program): Program | null {
+  if (!isLibre(program) || program.type !== 'mixte') return null
+  const p = structuredClone(program)
+  p.mode = 'genere'
+  p.type = 'course'
+  p.q = normalizeCoaching(p.q)
+  return p
+}
 
 // ------------------------------------------------------------------ séances modèles
 
@@ -43,8 +116,8 @@ export const templatesOf = (plan: Pick<LibrePlan, 'templates'>, sport: FreeSport
 export const planningOf = (plan: LibrePlan, sport: FreeSport): LibrePlanning => (sport === 'course' ? plan.runPlanning ?? emptyPlanning() : plan.planning)
 const removedOf = (plan: LibrePlan, sport: FreeSport): string[] => (sport === 'course' ? plan.runRemoved : plan.removed) ?? []
 
-/** Avec un plan de course MIND, la course suit ce plan : les séances de course perso ne sont pas planifiées. */
-export const ownRunsActive = (p: Pick<Program, 'q'>): boolean => !hasRunPlan(p.q)
+/** Le client planifie ses propres séances de course (mode libre sans plan MIND, ou course gérée à côté d'un programme MIND). */
+export const ownRunsActive = (p?: Pick<Program, 'mode' | 'type' | 'q' | 'libre'> | null): boolean => freeSports(p).includes('course')
 
 /** VMA par défaut sans montre ni saisie (coureur loisir). */
 export const DEFAULT_LIBRE_VMA = 12.5
@@ -239,8 +312,15 @@ function ensureWeeks(p: Program, today: string, ahead: number, minLast = ''): vo
   }
 }
 
-/** Une séance prévue passée devient « manquée » (sans décalage ni rattrapage). Une séance en plus jamais commencée disparaît. */
+/**
+ * Une séance prévue passée devient « manquée » (sans décalage ni rattrapage). Une séance en plus jamais commencée disparaît.
+ * Programme MIND : seules les séances du carnet sont concernées (le reste suit `handleMissed`).
+ */
 function settlePast(p: Program, today: string): void {
+  if (!isLibre(p)) {
+    for (const w of p.weeks) for (const s of w.sessions) if (isCarnet(s) && !s.extra && s.status === 'prevue' && s.date < today) s.status = 'manquee'
+    return
+  }
   for (const w of p.weeks) {
     w.sessions = w.sessions.filter((s) => !(s.extra && s.status === 'prevue' && s.date < today && !hasLogs(s)))
     // les séances de course d'un plan MIND restent à `handleMissed` (déplacement des séances clés) ; seule la muscu libre est simplement « manquée »
@@ -369,10 +449,11 @@ export function describePlanning(plan: LibrePlan, sport: FreeSport = 'muscu'): s
  * `history` : séances d'autres programmes du même client (historique conservé après un changement de mode).
  */
 export function syncFree(program: Program, today: string, o: { weeksAhead?: number; history?: Session[]; watchVma?: number | null } = {}): Program {
-  if (!isLibre(program) || !program.libre) return program
+  if (!hasCarnet(program)) return program
   let p = structuredClone(program)
+  const libre = isLibre(p)
   // plan de course MIND sans course datée (« Garder la forme », distance sans date) : un nouveau cycle démarre quand le précédent est fini
-  if (hasRunPlan(p.q) && !hasRaceDate(p.q.run) && !allOf(p).some((s) => s.sport === 'course' && !s.extra && !s.templateId && s.date >= today)) {
+  if (libre && hasRunPlan(p.q) && !hasRaceDate(p.q.run) && !allOf(p).some((s) => s.sport === 'course' && !s.extra && !s.templateId && s.date >= today)) {
     p = applyRunPlan(p, p.q, today)
   }
   const plan = p.libre!
@@ -382,11 +463,12 @@ export function syncFree(program: Program, today: string, o: { weeksAhead?: numb
   if (plan.runRemoved) plan.runRemoved = plan.runRemoved.filter((d) => d >= today)
   settlePast(p, today)
   const ahead = o.weeksAhead ?? WEEKS_AHEAD
-  ensureWeeks(p, today, ahead)
+  // programme MIND : le carnet se place dans les semaines du programme, sans le prolonger
+  if (libre) ensureWeeks(p, today, ahead)
   // la fenêtre glissante ne concerne que les séances modèles (un plan de course MIND peut aller jusqu'à la date de course)
   const horizon = addDays(mondayOf(addDays(today, 7 * ahead)), 6)
-  // muscu toujours ; course perso seulement sans plan de course MIND (l'un ou l'autre, jamais les deux)
-  const sports: FreeSport[] = ownRunsActive(p) ? ['muscu', 'course'] : ['muscu']
+  // sports du carnet : jamais un sport que MIND accompagne (ses séances modèles restent gardées, hors planning)
+  const sports: FreeSport[] = freeSports(p)
   const slots = sports.flatMap((sp) => slotsFor(plan, allOf(p), today, horizon, sp).map((x) => ({ ...x, sport: sp })))
   const key = (sp: string, date: string) => `${sp}|${date}`
   const wanted = new Map(slots.map((s) => [key(s.sport, s.date), s.templateId]))
@@ -412,11 +494,14 @@ export function syncFree(program: Program, today: string, o: { weeksAhead?: numb
   }
   for (const w of p.weeks) w.sessions.sort((a, b) => a.date.localeCompare(b.date))
 
-  const ownRunDays = ownRunsActive(p) ? trainingDays(planningOf(plan, 'course')) : []
-  const runDays = p.type === 'mixte' ? (p.q.dayPrefs?.run ?? []) : ownRunDays
-  p.q = {
-    ...p.q, availableDays: [...new Set([...trainingDays(plan.planning), ...runDays])].sort(), muscuSessions: Math.max(1, trainingDays(plan.planning).length),
-    ...(ownRunDays.length ? { runSessions: ownRunDays.length } : {}),
+  // mode libre : les jours d'entraînement du formulaire suivent le planning (un programme MIND garde ceux de son formulaire)
+  if (libre) {
+    const ownRunDays = ownRunsActive(p) ? trainingDays(planningOf(plan, 'course')) : []
+    const runDays = p.type === 'mixte' ? (p.q.dayPrefs?.run ?? []) : ownRunDays
+    p.q = {
+      ...p.q, availableDays: [...new Set([...trainingDays(plan.planning), ...runDays])].sort(), muscuSessions: Math.max(1, trainingDays(plan.planning).length),
+      ...(ownRunDays.length ? { runSessions: ownRunDays.length } : {}),
+    }
   }
   applySuggestions(p, today, o.history)
   return p
@@ -433,8 +518,10 @@ function applySuggestions(p: Program, today: string, history: Session[] = []): v
     const done = [...history, ...allOf(p)].filter((s) => s.status === 'faite').sort((a, b) => a.date.localeCompare(b.date))
     for (const s of done) for (const e of s.exercises ?? []) if (e.logs.length) last.set(e.exerciseId, [...(last.get(e.exerciseId) ?? []).slice(-1), e])
   }
+  // programme MIND : les charges des séances guidées restent celles de MIND
+  const mine = isLibre(p) ? () => true : isCarnet
   for (const s of allOf(p)) {
-    if (s.status !== 'prevue' || s.date < today) continue
+    if (s.status !== 'prevue' || s.date < today || !mine(s)) continue
     for (const e of s.exercises ?? []) {
       if (e.logs.length || e.fixedKg) continue
       const inst = on ? last.get(e.exerciseId) : undefined
@@ -447,7 +534,13 @@ function applySuggestions(p: Program, today: string, history: Session[] = []): v
 // ------------------------------------------------------------------ séance en plus
 
 /** `copyOf` : une séance du programme refaite un autre jour (exercices et allures repris, rien de saisi). */
-export type ExtraSource = { templateId: string } | { copyOf: string } | 'vide' | 'course'
+/** `run` : séance de course construite pour l'occasion (type, étapes), sans l'ajouter au carnet. */
+export type ExtraSource = { templateId: string } | { copyOf: string } | { run: SessionTemplate } | 'vide' | 'course'
+
+/** Allures pour les séances de course du client : celles du plan MIND si la course est accompagnée, sinon celles du carnet. */
+export function runPacesOf(p: Program): Paces {
+  return guidedSports(p).includes('course') && p.paces ? p.paces : librePaces(p.libre ?? {})
+}
 
 /** Copie vierge d'une séance (nouveaux identifiants, aucune série ni sortie enregistrée). */
 function blankCopy(src: Session, date: string, weekN: number): Session {
@@ -483,6 +576,8 @@ export function withExtraSession(program: Program, today: string, src: ExtraSour
     }
   } else if (src === 'vide') {
     s = { id: uid('s'), weekN: w.n, date, sport: 'muscu', kind: 'fullbody', title: 'Séance libre', status: 'prevue', estMinutes: 8, exercises: [], extra: true }
+  } else if ('run' in src) {
+    s = sessionFromTemplate(src.run, date, w.n, true, runPacesOf(p))
   } else if ('copyOf' in src) {
     const from = p.weeks.flatMap((x) => x.sessions).find((x) => x.id === src.copyOf)
     if (!from) return { program, sessionId: '' }
@@ -493,7 +588,7 @@ export function withExtraSession(program: Program, today: string, src: ExtraSour
   }
   w.sessions.push(s)
   w.sessions.sort((a, b) => a.date.localeCompare(b.date))
-  if (isLibre(p)) applySuggestions(p, today, history)
+  if (hasCarnet(p)) applySuggestions(p, today, history)
   return { program: p, sessionId: s.id }
 }
 

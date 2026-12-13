@@ -1,12 +1,12 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { useMemo, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { DIST_KM, DIST_LABEL, PREP, assessTarget, pacesFromQuestionnaire, leadIn, phasePlan, predictRaceSeconds, prepWarnings, recommendedStartMode, referencesOf, startModeOf, volumeOutlook } from '@/engine/running'
-import { estimateLiftsFromHistory } from '@/engine/libre'
+import { DIST_KM, DIST_LABEL, PREP, runGoalLabel, assessTarget, pacesFromQuestionnaire, leadIn, phasePlan, predictRaceSeconds, prepWarnings, recommendedStartMode, referencesOf, startModeOf, volumeOutlook } from '@/engine/running'
+import { coachingOf, estimateLiftsFromHistory, withCoaching, type Coaching } from '@/engine/libre'
 import { KIT_LABEL } from '@/engine/renfo'
 import { SPLIT_DESC, SPLIT_LABEL, isUpperOnly, recommendedSplit, splitOptions } from '@/engine/strength'
-import { ZONES, type Goal, type Level, type Muscle, type Priority, type ProgramType, type Questionnaire, type RaceDistance, type RecentDistance, type RenfoKit, type RenfoSettings, type SplitKey, type Zone } from '@/engine/types'
-import { DAY_NAMES, DAY_SHORT, diffDays, fmtPace, fmtTime, mondayOf, todayISO, addDays } from '@/engine/utils'
+import { ZONES, type Goal, type Level, type Muscle, type Priority, type Questionnaire, type RaceDistance, type RecentDistance, type RenfoKit, type RenfoSettings, type SplitKey, type Zone } from '@/engine/types'
+import { DAY_NAMES, DAY_SHORT, ageFrom, diffDays, fmtPace, fmtTime, mondayOf, prettyDate, todayISO, addDays } from '@/engine/utils'
 import { clientSessions, currentUser, programOf, questionnaireOf, saveDraft, submitQuestionnaire, useDB } from '@/lib/store'
 import { fromBottom } from '@/lib/viewport'
 import { Button, Cover, DurationInput, Field, Icon, inputCls, NumberInput, onColor, Segmented, SportIcon, springT, toast } from '@/ui/kit'
@@ -70,6 +70,23 @@ const BODY_GROUPS: { id: string; label: string; muscles: Muscle[] }[] = [
   { id: 'abdos', label: 'Abdominaux', muscles: ['abdos'] },
 ]
 
+/**
+ * Chapitres du formulaire, dans l'ordre d'un coach : ce que tu veux, qui tu es, tes objectifs sport par sport,
+ * ton organisation, puis les réglages qui en dépendent (MIND pré-coche sa recommandation) et un récapitulatif.
+ */
+const CHAPTERS: { id: string; label: string; color?: string; steps: string[] }[] = [
+  { id: 'accomp', label: 'Ton accompagnement', steps: ['coach', 'own', 'prio'] },
+  { id: 'toi', label: 'Toi', steps: ['ident', 'injuries'] },
+  { id: 'course', label: 'Ta course', color: 'var(--course)', steps: ['dist', 'date', 'rlevel', 'refs', 'vol', 'obj'] },
+  { id: 'muscu', label: 'Ta muscu', color: 'var(--muscu)', steps: ['goal', 'mlevel', 'lifts', 'excl'] },
+  { id: 'semaine', label: 'Ta semaine', steps: ['msess', 'rsess', 'mdays', 'rdays', 'longday', 'dur'] },
+  { id: 'reglages', label: 'Derniers réglages', steps: ['startmode', 'peak', 'split', 'renfo'] },
+  { id: 'recap', label: 'Récapitulatif', steps: ['recap'] },
+]
+const chapterOf = (stepId: string) => CHAPTERS.find((c) => c.steps.includes(stepId))!
+/** Questions à choix : pas de « Passer » (il n'y a pas de réponse par défaut qui ait du sens). */
+const NO_SKIP = new Set(['coach', 'own', 'recap'])
+
 const EXPLAIN = `1) On part de ta VMA (donnée directement, ou déduite de tes chronos de référence).
 2) Ton allure sur 10 km vaut environ 90 % de ta VMA ; pour les autres distances on utilise la formule de Riegel (T2 = T1 × (D2 / D1)^1,06).
 3) Marge de progression jugée réaliste : 1,5 % + 0,4 % par semaine de préparation (entre 2 % et 8 %). Au-delà : « ambitieux » jusqu'à 1,4 fois cette marge, « très ambitieux » ensuite.
@@ -81,23 +98,34 @@ export default function Onboarding() {
   const nav = useNavigate()
   const [params] = useSearchParams()
   const edit = params.get('edit') === '1'
-  // Libre → MIND : le formulaire s'ouvre en mode génération, pré-rempli (charges de référence estimées d'après l'historique)
-  const switching = params.get('switch') === 'genere'
+  // depuis le profil : « MIND m'accompagne » pour un sport (`mind=muscu|course`) ; `switch=genere` = ancien lien (muscu)
+  const mindFor = params.get('mind') ?? (params.get('switch') === 'genere' ? 'muscu' : null)
   const targetId = params.get('client') ?? auth.id
   const me = db.profiles.find((p) => p.id === targetId) ?? auth
   const existing = questionnaireOf(db, me.id)
 
   const init = useMemo<Q>(() => {
-    if (edit && existing && switching) {
-      const lifts = { ...existing.strength.lifts, ...estimateLiftsFromHistory(clientSessions(db, me.id), todayISO()) }
-      return { ...existing, mode: 'genere', strength: { ...existing.strength, lifts } }
+    if (edit && existing) {
+      const c = coachingOf(existing)
+      if (mindFor === 'muscu' || mindFor === 'course') c[mindFor] = 'mind'
+      const q = withCoaching(existing, c)
+      // muscu jusqu'ici gérée par le client : charges de référence estimées d'après son historique
+      if (coachingOf(existing).muscu !== 'mind' && c.muscu === 'mind') {
+        const lifts = { ...existing.strength.lifts, ...estimateLiftsFromHistory(clientSessions(db, me.id), todayISO()) }
+        return { ...q, strength: { ...existing.strength, lifts } }
+      }
+      return q
     }
-    if (edit && existing) return existing
     const d = db.drafts[me.id]
     return d ? d.data : { firstName: me.firstName }
   }, [])
   const [q, setQ] = useState<Q>(init)
-  const [idx, setIdx] = useState(() => (edit ? 0 : db.drafts[me.id]?.step ?? 0))
+  // modification : on part du récapitulatif (index trop grand = dernière étape) ; depuis le profil pour passer un sport sous MIND,
+  // on part de son chapitre (`startAt`, résolu au premier rendu)
+  const [idx, setIdx] = useState(() => (edit ? (mindFor ? 0 : 999) : db.drafts[me.id]?.step ?? 0))
+  const [startAt, setStartAt] = useState<string | null>(edit && mindFor ? mindFor : null)
+  /** Chapitre ouvert depuis le récapitulatif : à sa fin, on y revient. */
+  const [backToRecap, setBackToRecap] = useState(false)
   const [dir, setDir] = useState(1)
   const [busy, setBusy] = useState(false)
   const [refMode, setRefMode] = useState<'chrono' | 'allure'>('chrono')
@@ -116,11 +144,23 @@ export default function Onboarding() {
   const setS = (p: Partial<Questionnaire['strength']>) => set({ strength: { ...m.strength, ...p } })
   const setR = (p: Partial<Questionnaire['run']>) => set({ run: { ...m.run, ...p } })
 
+  // accompagnement sport par sport : MIND, mes propres séances, ou je n'en fais pas
+  const coach = coachingOf(m)
   const libre = m.mode === 'libre'
-  /** Renfo coureur : désactivé pour un programme existant, proposé à 1 fois par semaine pour un nouveau programme. */
-  const renfoOf = (x: Questionnaire): RenfoSettings => x.run.renfo ?? (edit ? { perWeek: 0, kit: 'nu' } : { perWeek: 1, kit: 'nu' })
-  const hasM = m.programType !== 'course'
-  const hasR = m.programType !== 'muscu'
+  const setCoach = (c: Record<'muscu' | 'course', Coaching>) => {
+    const n: Q = withCoaching({ mode: m.mode, programType: m.programType, ownSport: m.ownSport }, c)
+    set({ mode: n.mode, programType: n.programType, ownSport: n.ownSport }) // `ownSport: undefined` efface l'ancien choix
+  }
+  /** Le sport accompagné quand il n'y en a qu'un (sinon null). */
+  const single = !libre && m.programType !== 'mixte' ? m.programType : null
+  const other = single === 'muscu' ? 'course' : 'muscu'
+  /**
+   * Renfo coureur : désactivé pour un programme existant ou quand le client fait sa propre muscu,
+   * proposé à 1 fois par semaine pour un nouveau programme.
+   */
+  const renfoOf = (x: Questionnaire): RenfoSettings => x.run.renfo ?? (edit || x.ownSport === 'muscu' ? { perWeek: 0, kit: 'nu' } : { perWeek: 1, kit: 'nu' })
+  const hasM = !libre && m.programType !== 'course'
+  const hasR = !libre && m.programType !== 'muscu'
   const today = todayISO()
   const forme = !!m.run.forme
   // pas de date : plan de durée idéale (terminé par une course test) ; « Garder la forme » : cycle de 8 semaines
@@ -128,9 +168,11 @@ export default function Onboarding() {
   const raceWeeks = forme ? 8 : m.run.raceDate ? diffDays(mondayOf(today), mondayOf(m.run.raceDate)) / 7 + 1 : PREP[m.run.distance].idealMax
   const raceWarn = hasR && !forme && m.run.raceDate ? prepWarnings({ ...m.run, objective: 'finir' }, raceWeeks, pacesFromQuestionnaire(m.run)) : []
 
-  // jours par sport (anciens programmes : tous les jours disponibles) ; availableDays = union des deux
-  const muscuDays = m.dayPrefs?.muscu ?? m.availableDays
-  const runDays = m.dayPrefs?.run ?? m.availableDays
+  // jours par sport (anciens programmes : tous les jours disponibles) ; availableDays = union des deux.
+  // Nouveau formulaire : aucun jour pré-coché, le client choisit lui-même.
+  const daysChosen = !!q.dayPrefs || !!q.availableDays
+  const muscuDays = m.dayPrefs?.muscu ?? (daysChosen ? m.availableDays : [])
+  const runDays = m.dayPrefs?.run ?? (daysChosen ? m.availableDays : [])
   const allDays = [...new Set([...(hasM ? muscuDays : []), ...(hasR ? runDays : [])])].sort()
   const setDays = (kind: 'muscu' | 'run', days: number[]) => {
     const prefs = { ...m.dayPrefs, muscu: muscuDays, run: runDays, [kind]: days }
@@ -140,25 +182,42 @@ export default function Onboarding() {
   }
 
   const steps: Step[] = [
-    { id: 'mode', title: 'Comment veux-tu utiliser MIND ?', sub: 'Tu pourras changer d\'avis plus tard, sans perdre ton historique.', when: () => !edit,
+    { id: 'coach', title: 'Sur quoi veux-tu que MIND t\'accompagne ?', sub: 'MIND crée ton programme et l\'adapte au fil des semaines. Tu pourras changer d\'avis plus tard, sans perdre ton historique.',
+      render: () => {
+        const both = (a: Coaching, b: Coaching) => ({ muscu: a, course: b })
+        // l'autre sport garde la réponse déjà donnée (« mes propres séances »), sinon « je n'en fais pas »
+        const keep = (s: 'muscu' | 'course'): Coaching => (coach[s] === 'libre' ? 'libre' : 'non')
+        const opts: [string, string, string, ReactNode, boolean, () => void][] = [
+          ['Musculation', 'Hypertrophie, force ou mixte', 'var(--muscu)', <SportIcon sport="muscu" size={24} />, single === 'muscu', () => setCoach(both('mind', keep('course')))],
+          ['Course à pied', '5 km, 10 km, semi, marathon ou garder la forme', 'var(--course)', <SportIcon sport="course" size={24} />, single === 'course', () => setCoach(both(keep('muscu'), 'mind'))],
+          ['Les deux', 'Musculation + course, sans conflit entre elles', 'var(--accent)', <span className="flex gap-0.5"><SportIcon sport="muscu" size={19} /><SportIcon sport="course" size={19} /></span>, !libre && m.programType === 'mixte', () => setCoach(both('mind', 'mind'))],
+          ['Rien, j\'ai déjà mon programme', 'MIND devient ton carnet : tu crées tes séances, tu les places dans ta semaine et tu notes tes charges.', 'var(--muscu)', <Icon name="edit" size={22} />, libre, () => setCoach(both('libre', 'libre'))],
+        ]
+        return <Big>{opts.map(([t, sub, c, icon, active, onClick]) => <Option key={t} accent={c} active={active} title={t} sub={sub} icon={icon} onClick={onClick} />)}</Big>
+      } },
+    { id: 'own', title: single === 'course' ? 'Et la musculation ?' : 'Et la course ?', when: () => !!single,
+      sub: single === 'course' ? 'MIND t\'accompagne pour la course. Tu fais aussi de la muscu de ton côté ?' : 'MIND t\'accompagne pour la musculation. Tu cours aussi de ton côté ?',
       render: () => (
         <Big>
-          <Option active={!libre} title="MIND me crée mon programme" sub="Quelques questions, puis MIND génère un programme de musculation et/ou de course adapté à toi." onClick={() => set({ mode: 'genere' })} icon={<Icon name="sparkle" size={24} />} />
-          <Option active={libre} title="J'ai déjà mon programme" sub="Tu le suis déjà : MIND devient ton carnet. Tu crées tes séances, tu les places dans ta semaine et tu notes tes charges." onClick={() => set({ mode: 'libre' })} icon={<Icon name="edit" size={22} />} accent="var(--muscu)" />
+          <Option accent={other === 'muscu' ? 'var(--muscu)' : 'var(--course)'} active={coach[other] === 'libre'} icon={<SportIcon sport={other} size={24} />}
+            title="J'en fais, avec mes propres séances"
+            sub={other === 'muscu'
+              ? 'Tu crées tes séances de muscu et tu les places dans ta semaine comme tu veux. MIND te prévient si l\'une d\'elles gêne ta sortie longue ou ton fractionné.'
+              : 'Tu crées tes séances de course (EF, fractionné, sortie longue…) et tu les places dans ta semaine. MIND te prévient si l\'une d\'elles gêne une grosse séance de jambes.'}
+            onClick={() => setCoach({ ...coach, [other]: 'libre' })} />
+          <Option active={coach[other] === 'non'} title="Je n'en fais pas" sub={other === 'muscu' ? 'Juste la course.' : 'Juste la musculation.'} icon={<Icon name="x" size={20} />}
+            onClick={() => setCoach({ ...coach, [other]: 'non' })} />
         </Big>) },
-    { id: 'name', title: 'Comment t\'appelles-tu ?', sub: 'Juste ton prénom.', valid: (x) => !!x.firstName?.trim(),
-      render: (x) => <input autoFocus className={`${inputCls} text-[22px] h-16`} placeholder="Prénom" value={x.firstName ?? ''} onChange={(e) => set({ firstName: e.target.value })} /> },
-    { id: 'birth', title: 'Ta date de naissance et ton sexe', sub: 'Pour adapter les repères de ton programme.', valid: (x) => !!x.birthDate,
+    { id: 'ident', title: 'Faisons connaissance', sub: 'Pour adapter les repères de ton programme.', valid: (x) => !!x.firstName?.trim() && !!x.birthDate,
       render: (x) => (
         <div className="flex flex-col gap-4">
+          <Field label="Prénom"><input className={inputCls} placeholder="Prénom" autoComplete="given-name" value={x.firstName ?? ''} onChange={(e) => set({ firstName: e.target.value })} /></Field>
           <Field label="Date de naissance"><input type="date" className={inputCls} value={x.birthDate ?? ''} max={today} onChange={(e) => set({ birthDate: e.target.value })} /></Field>
-          <Big>{(['homme', 'femme', 'autre'] as const).map((s) => <Option key={s} active={(x.sex ?? 'homme') === s} title={s[0].toUpperCase() + s.slice(1)} onClick={() => set({ sex: s })} />)}</Big>
-        </div>) },
-    { id: 'body', title: 'Poids et taille',
-      render: () => (
-        <div className="flex flex-col gap-6 items-center pt-4">
-          <Field label="Poids"><NumberInput value={m.weightKg} onChange={(v) => set({ weightKg: v ?? 70 })} min={30} max={250} step={0.5} suffix="kg" /></Field>
-          <Field label="Taille"><NumberInput value={m.heightCm} onChange={(v) => set({ heightCm: v ?? 175 })} min={120} max={230} suffix="cm" /></Field>
+          <Field label="Sexe"><Segmented value={x.sex ?? 'homme'} onChange={(v) => set({ sex: v })} options={[{ value: 'homme', label: 'Homme' }, { value: 'femme', label: 'Femme' }, { value: 'autre', label: 'Autre' }]} /></Field>
+          <div className="grid grid-cols-2 gap-3 [&_.inline-flex]:!w-full">
+            <Field label="Poids"><NumberInput value={m.weightKg} onChange={(v) => set({ weightKg: v ?? 70 })} min={30} max={250} step={0.5} suffix="kg" width={56} /></Field>
+            <Field label="Taille"><NumberInput value={m.heightCm} onChange={(v) => set({ heightCm: v ?? 175 })} min={120} max={230} suffix="cm" width={56} /></Field>
+          </div>
         </div>) },
     { id: 'injuries', title: 'Des blessures ou limitations ?', sub: 'Choisis les zones concernées : les exercices contre-indiqués seront exclus ou remplacés automatiquement.',
       render: (x) => (
@@ -173,12 +232,6 @@ export default function Onboarding() {
           <textarea className={`${inputCls} h-24 py-3`} placeholder="Autre précision (facultatif)" value={x.injuryNote ?? ''} onChange={(e) => set({ injuryNote: e.target.value })} />
           <p className="text-[13px] text-muted bg-surface rounded-xl p-3">En cas de doute sur ta santé, consulte un médecin avant de commencer. MIND ne remplace pas un avis médical.</p>
         </div>) },
-    { id: 'librerun', title: 'Et la course ?', sub: 'Tes séances de muscu restent libres. Pour la course, c\'est l\'un ou l\'autre : tes propres séances, ou un plan MIND qui s\'adapte à toi.', when: () => libre,
-      render: () => (
-        <Big>
-          <Option active={m.programType === 'muscu'} title="Mes propres séances" sub="Tu crées tes séances de course (fractionné, EF, fartlek, sortie longue…) et tu les places dans ta semaine, comme la muscu. Ou rien du tout si tu ne cours pas." onClick={() => set({ programType: 'muscu' })} icon={<SportIcon sport="muscu" size={24} />} accent="var(--muscu)" />
-          <Option active={m.programType !== 'muscu'} title="Un plan de course MIND" sub="MIND génère et adapte ton plan (5 km, 10 km, semi, marathon ou juste garder la forme). Ta muscu reste 100 % libre. Tu pourras ajouter une sortie en plus à la main, mais pas tes propres séances récurrentes." onClick={() => set({ programType: 'mixte' })} icon={<SportIcon sport="course" size={24} />} accent="#FF9F0A" />
-        </Big>) },
     { id: 'excl', title: 'Une partie du corps à ne pas travailler ?', sub: 'Facultatif. Aucun exercice ne la ciblera.', when: () => hasM,
       render: () => {
         const ex = m.excludedMuscles ?? []
@@ -194,13 +247,6 @@ export default function Onboarding() {
             <p className="text-[13px] text-muted bg-surface rounded-xl p-3">{ex.length ? 'Les séances seront construites sans ces muscles. Sans jambes, tu auras des séances Push, Pull et Full body, et jamais de « bas du corps ».' : 'Par exemple : ne pas travailler les jambes. Tu peux passer cette étape.'}</p>
           </div>)
       } },
-    { id: 'type', title: 'Quel programme veux-tu ?',
-      render: (x) => (
-        <Big>
-          {([['muscu', 'Musculation', 'Hypertrophie, force ou mixte', 'var(--muscu)'], ['course', 'Course à pied', '5 km, 10 km, semi, marathon ou garder la forme', 'var(--course)'], ['mixte', 'Musculation + course', 'Les deux, sans conflit entre eux', 'var(--accent)']] as [ProgramType, string, string, string][]).map(([v, t, s, c]) =>
-            <Option key={v} accent={c} active={(x.programType ?? 'muscu') === v} title={t} sub={s} onClick={() => set({ programType: v })}
-              icon={v === 'mixte' ? <span className="flex gap-0.5"><SportIcon sport="muscu" size={19} /><SportIcon sport="course" size={19} /></span> : <SportIcon sport={v} size={24} />} />)}
-        </Big>) },
     { id: 'msess', title: 'Combien de séances de musculation par semaine ?', when: () => hasM,
       render: () => (
         <div className="grid grid-cols-3 gap-3">
@@ -218,18 +264,18 @@ export default function Onboarding() {
       render: () => (
         <div className="flex flex-col gap-4">
           <DayPicker days={muscuDays} color="var(--muscu)" onChange={(d) => setDays('muscu', d)} />
-          <p className="text-[14px] text-muted px-1">{m.muscuSessions} séance{m.muscuSessions > 1 ? 's' : ''} de muscu par semaine sur {muscuDays.length} jour{muscuDays.length > 1 ? 's' : ''}.
-            {m.muscuSessions > muscuDays.length ? ' Choisis-en davantage pour éviter deux séances de muscu le même jour.' : ''}</p>
+          <p className="text-[14px] text-muted px-1">{muscuDays.length === 0 ? `Choisis au moins ${m.muscuSessions} jour${m.muscuSessions > 1 ? 's' : ''} pour tes ${m.muscuSessions} séance${m.muscuSessions > 1 ? 's' : ''} de muscu.` : <>{m.muscuSessions} séance{m.muscuSessions > 1 ? 's' : ''} de muscu par semaine sur {muscuDays.length} jour{muscuDays.length > 1 ? 's' : ''}.
+            {m.muscuSessions > muscuDays.length ? ' Choisis-en davantage pour éviter deux séances de muscu le même jour.' : ''}</>}</p>
         </div>) },
-    { id: 'rdays', title: 'Quels jours pour la course ?', sub: libre ? 'MIND place tes sorties de course sur ces jours. Évite tes jours de muscu si tu veux séparer les deux.' : 'MIND place tes sorties de course uniquement sur ces jours.', when: () => hasR,
+    { id: 'rdays', title: 'Quels jours pour la course ?', sub: coach.muscu === 'libre' ? 'MIND place tes sorties de course uniquement sur ces jours. Garde de préférence d\'autres jours pour ta muscu.' : 'MIND place tes sorties de course uniquement sur ces jours.', when: () => hasR,
       valid: () => runDays.length > 0,
       render: () => (
         <div className="flex flex-col gap-4">
           <DayPicker days={runDays} color="var(--course)" onChange={(d) => setDays('run', d)} />
-          <p className="text-[14px] text-muted px-1">{m.runSessions} sortie{m.runSessions > 1 ? 's' : ''} par semaine sur {runDays.length} jour{runDays.length > 1 ? 's' : ''}.
+          <p className="text-[14px] text-muted px-1">{runDays.length === 0 ? `Choisis au moins ${m.runSessions} jours pour tes ${m.runSessions} sorties.` : <>{m.runSessions} sortie{m.runSessions > 1 ? 's' : ''} par semaine sur {runDays.length} jour{runDays.length > 1 ? 's' : ''}.
             {m.runSessions > runDays.length ? ' Choisis-en davantage pour éviter deux sorties le même jour.' : ''}
             {m.runSessions >= 3 && runDays.length < m.runSessions + 2 ? ' Garde un jour d\'écart entre une endurance et ta sortie longue : avec peu de jours, elles risquent de se suivre.' : ''}
-            {hasM && hasR && (m.muscuSessions + m.runSessions) > allDays.length ? ' Certains jours auront deux séances (course le matin, muscu le soir).' : ''}</p>
+            {hasM && hasR && (m.muscuSessions + m.runSessions) > allDays.length ? ' Certains jours auront deux séances (course le matin, muscu le soir).' : ''}</>}</p>
         </div>) },
     { id: 'longday', title: 'Quel jour pour ta sortie longue ?', sub: 'La plus longue sortie de la semaine, toujours placée ce jour-là. Les autres séances s\'organisent autour.', when: () => hasR && m.runSessions >= 2,
       render: () => (
@@ -436,22 +482,133 @@ export default function Onboarding() {
                 <div className="text-[13px] uppercase tracking-wide text-muted font-medium px-1">Quel matériel ?</div>
                 <Big>{kits.map((k) => <Option key={k} accent="var(--course)" active={cur.kit === k} title={KIT_LABEL[k]} onClick={() => setR({ renfo: { perWeek: cur.perWeek, kit: k } })} />)}</Big>
                 <p className="text-[13px] text-muted bg-surface rounded-xl p-3 leading-snug">
-                  {m.programType === 'mixte' && !libre
+                  {m.programType === 'mixte'
                     ? 'Ton programme mélange muscu et course : pas de séance à part. MIND ajoute 2 ou 3 exercices de coureur (mollets en excentrique, gainage latéral, un exercice unilatéral) à la fin de tes séances de muscu.'
                     : 'Le renfo se place après une séance de qualité, ou un jour sans course : jamais la veille de ta sortie longue ni d\'une séance difficile. Il s\'allège avec l\'affûtage, sans pliométrie dans les 10 jours avant la course.'}
                 </p>
               </div>)}
           </div>)
       } },
+    { id: 'recap', title: m.firstName?.trim() ? `C'est prêt, ${m.firstName.trim()}` : 'C\'est prêt', sub: 'Vérifie une dernière fois : touche une ligne pour la modifier.', render: () => <Recap /> },
   ]
 
-  // Mode libre : seulement l'identité et les blessures ; toutes les étapes de génération sont sautées
-  const LIBRE_STEPS = ['mode', 'name', 'birth', 'body', 'injuries', 'librerun', ...(hasR ? ['rsess', 'rdays', 'longday', 'dur', 'dist', 'date', 'rlevel', 'refs', 'obj', 'vol', 'startmode', 'peak', 'renfo'] : [])]
-  const active = steps.filter((s) => (!libre || LIBRE_STEPS.includes(s.id)) && (!s.when || s.when(q)))
-  const cur = active[Math.min(idx, active.length - 1)]
-  const isLast = idx >= active.length - 1
+  // Mode libre (rien d'accompagné) : seulement l'identité et les blessures ; toutes les étapes de génération sont sautées
+  const LIBRE_STEPS = ['coach', 'ident', 'injuries', 'recap']
+  const byId = new Map(steps.map((s) => [s.id, s]))
+  const ordered = CHAPTERS.flatMap((c) => c.steps).map((id) => byId.get(id)!)
+  const active = ordered.filter((s) => (!libre || LIBRE_STEPS.includes(s.id)) && (!s.when || s.when(q)))
+  if (startAt) {
+    const i = active.findIndex((s) => chapterOf(s.id).id === startAt)
+    setStartAt(null)
+    if (i >= 0) setIdx(i)
+  }
+  const at = Math.min(idx, active.length - 1)
+  const cur = active[at]
+  const chapter = chapterOf(cur.id)
+  const isLast = at >= active.length - 1
   const canNext = cur.valid ? cur.valid(q) : true
-  const go = (d: number) => { setDir(d); const n = Math.max(0, Math.min(active.length - 1, idx + d)); setIdx(n); if (!edit) saveDraft(me.id, { step: n, data: q }) }
+  const moveTo = (n: number, d: number) => { setDir(d); setIdx(n); if (!edit) saveDraft(me.id, { step: n, data: q }) }
+  const go = (d: number) => moveTo(Math.max(0, Math.min(active.length - 1, at + d)), d)
+  /** Continuer : à la fin d'un chapitre rouvert depuis le récapitulatif, retour au récapitulatif. */
+  const next = () => {
+    const n = active[at + 1]
+    if (backToRecap && n && chapterOf(n.id).id !== chapter.id) { setBackToRecap(false); moveTo(active.length - 1, 1); return }
+    go(1)
+  }
+  // chapitres présents (selon l'accompagnement) et avancement dans chacun
+  const chapters = CHAPTERS.map((c) => ({ ...c, list: active.filter((s) => c.steps.includes(s.id)) })).filter((c) => c.list.length > 0)
+  const openChapter = (id: string) => {
+    const i = active.findIndex((s) => chapterOf(s.id).id === id)
+    if (i < 0) return
+    // l'accompagnement peut ajouter des chapitres (un sport passe sous MIND) : on reprend alors tout le formulaire depuis là
+    setBackToRecap(id !== 'accomp')
+    moveTo(i, -1)
+  }
+
+  /** Récapitulatif : une carte par chapitre, avec « Modifier ». */
+  function Recap() {
+    const LEVEL = { debutant: 'débutant', intermediaire: 'intermédiaire', avance: 'avancé' } as const
+    const GOAL = { hypertrophie: 'Hypertrophie', force: 'Force', mixte: 'Powerbuilding' } as const
+    const raceDate = !forme && hasDate ? m.run.raceDate : undefined
+    const weeks = raceDate ? Math.max(1, Math.round(diffDays(today, raceDate) / 7)) : undefined
+    const guided: ('muscu' | 'course')[] = libre ? [] : [...(hasM ? ['muscu' as const] : []), ...(hasR ? ['course' as const] : [])]
+    // la carte principale : ce que MIND prépare
+    const headline = libre ? 'Ton carnet d\'entraînement'
+      : [hasR ? (forme ? 'Garder la forme' : runGoalLabel(m.run)) : '', hasM ? GOAL[m.strength.goal] : ''].filter(Boolean).join(' + ')
+    const subline = libre ? 'Tu crées tes séances, MIND t\'aide à les suivre'
+      : raceDate ? `${prettyDate(raceDate)} · dans ${weeks} semaine${weeks! > 1 ? 's' : ''}`
+      : hasR && !forme ? 'Sans date : MIND te prépare une course test'
+      : hasR ? 'Un plan continu, renouvelé toutes les 8 semaines' : `${m.muscuSessions} séances par semaine`
+    const pill = (sport: 'muscu' | 'course') => {
+      const c = coach[sport]
+      if (c === 'non') return null
+      return (
+        <span key={sport} className="inline-flex items-center gap-1.5 h-7 pl-2 pr-2.5 rounded-full text-[13px] font-semibold" style={{ background: 'rgba(255,255,255,.16)', color: '#fff', backdropFilter: 'blur(8px)' }}>
+          <SportIcon sport={sport} size={14} color="#fff" />{sport === 'muscu' ? 'Muscu' : 'Course'} · {c === 'mind' ? 'MIND' : 'tes séances'}
+        </span>
+      )
+    }
+    const renfo = renfoOf(m).perWeek
+    const rows: { id: string; icon: string; color: string; title: string; sub?: string; extra?: ReactNode }[] = [
+      { id: 'toi', icon: 'profile', color: 'var(--accent)', title: `${m.firstName?.trim() || 'Toi'}${m.birthDate ? `, ${ageFrom(m.birthDate)} ans` : ''}`,
+        sub: `${String(m.weightKg).replace('.', ',')} kg · ${m.heightCm} cm · ${m.injuries.length ? m.injuries.map((z) => ZONES.find((x) => x.id === z)?.label.toLowerCase()).join(', ') : 'aucune blessure'}` },
+      { id: 'course', icon: 'target', color: 'var(--course)', title: `Niveau ${LEVEL[m.run.level]} · ${m.run.weeklyKm} km/sem`,
+        sub: forme ? 'Courir régulièrement, sans course en vue' : `Objectif : ${m.run.objective === 'chrono' && m.run.targetSeconds ? `${fmtTime(m.run.targetSeconds)}` : 'finir'}` },
+      { id: 'muscu', icon: 'flame', color: 'var(--muscu)', title: `${GOAL[m.strength.goal]} · niveau ${LEVEL[m.strength.level]}`,
+        sub: m.excludedMuscles?.length ? `Sans ${BODY_GROUPS.filter((g) => g.muscles.every((x) => m.excludedMuscles!.includes(x))).map((g) => g.label.toLowerCase()).join(', ')}` : 'Tous les groupes musculaires' },
+      { id: 'semaine', icon: 'calendar', color: '#5E8BFF', title: [hasM && `${m.muscuSessions} muscu`, hasR && `${m.runSessions} sorties max`].filter(Boolean).join(' · '),
+        sub: [hasR && m.dayPrefs?.longRun !== undefined && `sortie longue le ${DAY_NAMES[m.dayPrefs.longRun]}`, `${m.maxMinutes} min max par séance`].filter(Boolean).join(' · '), extra: <WeekDots /> },
+      { id: 'reglages', icon: 'bolt', color: '#8E8E93', title: hasR ? `Démarrage ${startModeOf(m.run) === 'progressif' ? 'progressif' : 'direct'}` : `Formule ${m.strength.split ? SPLIT_LABEL[m.strength.split].toLowerCase() : 'conseillée par MIND'}`,
+        sub: [hasR && !forme && `pic ${m.run.peakKm ? `${m.run.peakKm} km/sem` : 'conseillé par MIND'}`, hasR && (renfo ? `renfo ${renfo}×/sem` : 'sans renfo'), hasR && hasM && `formule ${m.strength.split ? SPLIT_LABEL[m.strength.split].toLowerCase() : 'conseillée'}`].filter(Boolean).join(' · ') || undefined },
+    ]
+    const present = new Set(chapters.map((c) => c.id))
+    return (
+      <div className="flex flex-col gap-5">
+        {/* la carte principale */}
+        <Cover seed={`recap-${m.firstName ?? ''}`} sports={guided.length ? guided : ['muscu', 'course']} className="rounded-[24px] min-h-[168px]" style={{ boxShadow: 'var(--shadow-cover)' }}>
+          <button onClick={() => openChapter('accomp')} className="tap text-left w-full h-full min-h-[168px] p-5 flex flex-col justify-end">
+            <div className="text-[13px] font-semibold uppercase tracking-wide" style={{ color: 'rgba(255,255,255,.75)' }}>{libre ? 'MIND t\'accompagne' : 'MIND te prépare'}</div>
+            <div className="text-[28px] leading-[1.1] font-extrabold text-white mt-1" style={{ letterSpacing: '-0.02em' }}>{headline}</div>
+            <div className="text-[15px] mt-1" style={{ color: 'rgba(255,255,255,.85)' }}>{subline}</div>
+            <div className="flex flex-wrap gap-1.5 mt-3">{(['course', 'muscu'] as const).map(pill)}</div>
+          </button>
+        </Cover>
+        {/* le détail, chapitre par chapitre */}
+        <div className="bg-surface rounded-[var(--r-lg)] overflow-hidden" style={{ boxShadow: 'var(--shadow-card)' }}>
+          {rows.filter((r) => present.has(r.id)).map((r, i, all) => (
+            <button key={r.id} onClick={() => openChapter(r.id)} aria-label={`Modifier : ${CHAPTERS.find((c) => c.id === r.id)!.label}`}
+              className="tap-soft w-full text-left flex gap-3 px-4 py-3.5 relative active:bg-surface2">
+              <span className="w-[34px] h-[34px] rounded-[10px] flex items-center justify-center shrink-0" style={{ background: `color-mix(in srgb, ${r.color} 18%, transparent)`, color: r.color }}><Icon name={r.icon} size={19} strokeWidth={2.1} /></span>
+              <span className="flex-1 min-w-0">
+                <span className="block text-[16px] font-semibold leading-snug">{r.title}</span>
+                {r.sub && <span className="block text-[14px] text-muted leading-snug mt-0.5">{r.sub}</span>}
+                {r.extra}
+              </span>
+              <span className="text-muted self-center shrink-0"><Icon name="chevron" size={18} /></span>
+              {i < all.length - 1 && <span className="absolute bottom-0 right-0 h-px bg-sep" style={{ left: 62 }} />}
+            </button>
+          ))}
+        </div>
+      </div>
+    )
+  }
+
+  /** La semaine type en 7 pastilles : muscu, course, sortie longue entourée. */
+  function WeekDots() {
+    const long = hasR ? m.dayPrefs?.longRun : undefined
+    return (
+      <span className="flex gap-1.5 mt-2.5">
+        {DAY_SHORT.map((d, i) => {
+          const mu = hasM && muscuDays.includes(i), ru = hasR && runDays.includes(i)
+          const bg = mu && ru ? 'linear-gradient(135deg, var(--muscu) 50%, var(--course) 50%)' : mu ? 'var(--muscu)' : ru ? 'var(--course)' : 'var(--surface2)'
+          return (
+            <span key={i} title={DAY_NAMES[i]} className="w-[30px] h-[30px] rounded-full flex items-center justify-center text-[13px] font-bold"
+              style={{ background: bg, color: ru && !mu ? 'var(--on-course)' : mu ? 'var(--on-accent)' : 'var(--muted)', boxShadow: long === i ? '0 0 0 2px var(--bg), 0 0 0 4px var(--course)' : undefined }}>{d}</span>
+          )
+        })}
+      </span>
+    )
+  }
 
   const finish = async () => {
     setBusy(true)
@@ -462,26 +619,33 @@ export default function Onboarding() {
     if (full.run.objective === 'finir') full.run.targetSeconds = undefined
     full.strength.split = full.strength.split
     full.startDate = today
+    // accompagnement : réécrit proprement (mode, sports guidés, sport géré par le client)
+    const norm = withCoaching(full, coachingOf(full))
+    full.mode = norm.mode
+    full.programType = norm.programType
+    if (norm.ownSport) full.ownSport = norm.ownSport
+    else delete full.ownSport
     if (full.mode === 'libre') {
-      full.programType = full.programType === 'muscu' ? 'muscu' : 'mixte' // muscu libre, avec ou sans plan de course MIND
       submitQuestionnaire(me.id, full, today)
       toast(edit ? 'Formulaire mis à jour' : 'Bienvenue ! Crée ta première séance')
       nav(targetId !== auth.id ? `/coach/client/${targetId}` : edit ? '/app/profile' : '/app/sessions', { replace: true })
       return
     }
-    full.mode = 'genere'
     const p = submitQuestionnaire(me.id, full, today)
     // couche IA chargée à la demande (fermée par défaut) : son validateur de réponses ne pèse pas sur le démarrage de l'app
     void import('@/lib/ai').then((ai) => ai.personalizeInBackground(p.id)).catch(() => { /* hors ligne : le moteur de règles suffit */ })
-    toast(edit ? 'Programme mis à jour' : 'Ton programme est prêt')
-    nav(targetId !== auth.id ? `/coach/client/${targetId}` : '/app/today', { replace: true })
+    // sport géré par le client et pas encore de séance : direction « Mes séances » pour créer les siennes
+    const own = full.ownSport && !(p.libre?.templates ?? []).some((t) => (t.sport ?? 'muscu') === full.ownSport)
+    toast(edit ? 'Programme mis à jour' : own ? `Ton programme est prêt. Crée maintenant tes séances de ${full.ownSport === 'muscu' ? 'muscu' : 'course'}` : 'Ton programme est prêt')
+    nav(targetId !== auth.id ? `/coach/client/${targetId}` : own ? '/app/sessions' : '/app/today', { replace: true })
   }
 
-  const progress = (idx + 1) / (active.length + 1)
   const hasProgram = !!programOf(db, me.id)
   const MUSCU_STEPS = ['mdays', 'excl', 'msess', 'goal', 'mlevel', 'lifts', 'split']
   const RUN_STEPS = ['rdays', 'longday', 'rsess', 'dist', 'date', 'rlevel', 'refs', 'obj', 'vol', 'startmode', 'peak', 'renfo']
   const glowSports: ('muscu' | 'course')[] = MUSCU_STEPS.includes(cur.id) ? ['muscu'] : RUN_STEPS.includes(cur.id) ? ['course'] : ['muscu', 'course']
+  const chapNo = chapters.findIndex((c) => c.id === chapter.id)
+  const inChap = chapters[chapNo].list.findIndex((s) => s.id === cur.id)
 
   return (
     <div className="flex flex-col max-w-xl mx-auto px-5 relative" style={{ minHeight: '100dvh', paddingTop: 'calc(env(safe-area-inset-top) + 8px)', paddingBottom: 'calc(16px + env(safe-area-inset-bottom))' }}>
@@ -494,17 +658,25 @@ export default function Onboarding() {
       </AnimatePresence>
 
       <div className="relative flex items-center gap-3 h-11">
-        <button className="tap w-11 h-11 -ml-2 flex items-center justify-center rounded-full" aria-label="Étape précédente" style={{ opacity: idx === 0 && !edit ? 0.2 : 1 }} disabled={idx === 0 && !edit}
-          onClick={() => (idx === 0 ? nav(-1) : go(-1))}><Icon name="back" size={24} strokeWidth={2.4} /></button>
-        <div className="flex-1 h-1.5 rounded-full bg-surface3/70 overflow-hidden">
-          <motion.div className="h-full rounded-full" style={{ background: 'linear-gradient(90deg,var(--muscu),var(--course))' }} animate={{ width: `${progress * 100}%` }} transition={springT} />
+        <button className="tap w-11 h-11 -ml-2 flex items-center justify-center rounded-full" aria-label="Étape précédente" style={{ opacity: at === 0 && !edit ? 0.2 : 1 }} disabled={at === 0 && !edit}
+          onClick={() => (at === 0 ? nav(-1) : go(-1))}><Icon name="back" size={24} strokeWidth={2.4} /></button>
+        {/* une barre par chapitre : pleine quand le chapitre est fait, partielle pour le chapitre en cours */}
+        <div className="flex-1 flex gap-1" aria-label={`Chapitre ${chapNo + 1} sur ${chapters.length} : ${chapter.label}`}>
+          {chapters.map((c, i) => (
+            <div key={c.id} className="h-1.5 rounded-full bg-surface3/70 overflow-hidden" style={{ flex: c.id === 'recap' ? 0.5 : 1 }}>
+              <motion.div className="h-full rounded-full" style={{ background: c.color ?? 'var(--accent)' }} animate={{ width: `${i < chapNo ? 100 : i > chapNo ? 0 : ((inChap + 1) / c.list.length) * 100}%` }} transition={springT} />
+            </div>
+          ))}
         </div>
-        {(edit || hasProgram) ? <button className="tap text-[16px] font-medium h-11 px-1 -mr-1" style={{ color: 'var(--accent)' }} onClick={() => nav(-1)}>Annuler</button> : <span className="text-[13px] text-muted font-semibold num w-11 text-right">{Math.min(idx + 1, active.length)}/{active.length}</span>}
+        {(edit || hasProgram) && <button className="tap text-[16px] font-medium h-11 px-1 -mr-1" style={{ color: 'var(--accent)' }} onClick={() => nav(-1)}>Annuler</button>}
       </div>
 
       <div className="relative flex-1 pt-7 -mx-1 px-1" style={{ overflowX: 'clip' }}>
         <AnimatePresence mode="wait" custom={dir}>
           <motion.div key={cur.id} custom={dir} initial={{ opacity: 0, x: 44 * dir }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -44 * dir }} transition={{ duration: 0.22 }}>
+            <div className="text-[13px] uppercase tracking-wide font-bold mb-2" style={{ color: chapter.color ?? 'var(--accent)' }}>
+              {chapter.id === 'recap' ? chapter.label : `${chapNo + 1} · ${chapter.label}${chapters[chapNo].list.length > 1 ? ` · ${inChap + 1}/${chapters[chapNo].list.length}` : ''}`}
+            </div>
             <h1 className="t-onb">{cur.title.replace(' ?', '\u00A0?')}</h1>
             {cur.sub && <p className="text-muted text-[16px] mt-2.5 leading-snug">{cur.sub}</p>}
             <div className="mt-6 pb-4">{cur.render(q, set)}</div>
@@ -514,11 +686,11 @@ export default function Onboarding() {
 
       <div className="sticky -mx-5 px-5 pt-5 z-10" style={{ bottom: fromBottom(), background: 'linear-gradient(to top, var(--bg) 70%, transparent)', paddingBottom: 'env(safe-area-inset-bottom)' }}>
         {isLast ? (
-          <Button full disabled={!canNext || busy} onClick={finish}>{busy ? (libre ? 'Un instant…' : 'Génération en cours…') : libre ? (edit ? 'Enregistrer' : 'Accéder à mes séances') : edit && !switching ? 'Régénérer mon programme' : 'Générer mon programme'}</Button>
+          <Button full disabled={!canNext || busy} onClick={finish}>{busy ? (libre ? 'Un instant…' : 'Génération en cours…') : libre ? (edit ? 'Enregistrer' : 'Accéder à mes séances') : edit && !mindFor ? 'Régénérer mon programme' : 'Générer mon programme'}</Button>
         ) : (
-          <Button full disabled={!canNext} onClick={() => go(1)}>Continuer</Button>
+          <Button full disabled={!canNext} onClick={next}>{backToRecap && chapterOf(active[at + 1]?.id ?? 'recap').id !== chapter.id ? 'Revenir au récapitulatif' : 'Continuer'}</Button>
         )}
-        {!isLast && cur.valid === undefined && <button className="tap w-full text-center text-muted text-[15px] h-11 mt-1 font-medium" onClick={() => go(1)}>Passer</button>}
+        {!isLast && cur.valid === undefined && !NO_SKIP.has(cur.id) && <button className="tap w-full text-center text-muted text-[15px] h-11 mt-1 font-medium" onClick={next}>Passer</button>}
       </div>
     </div>
   )

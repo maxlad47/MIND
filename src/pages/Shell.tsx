@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
-import { isLibre } from '@/engine/libre'
+import { hasCarnet, isLibre } from '@/engine/libre'
 import { useGarminAuto } from '@/lib/garmin'
 import { currentUser, programOf, useDB } from '@/lib/store'
 import { Page, PageSkeleton, TabBar } from '@/ui/kit'
@@ -15,22 +15,25 @@ const ProgressView = lazy(() => import('./Progress').then((m) => ({ default: m.P
 export function ClientShell() {
   const db = useDB()
   const me = currentUser(db)!
-  const libre = isLibre(programOf(db, me.id))
+  const program = programOf(db, me.id)
+  const libre = isLibre(program)
+  // « Mes séances » : mode libre, ou sport géré par le client à côté de son programme MIND
+  const carnet = hasCarnet(program)
   useGarminAuto(me.id)
   return (
     <>
       <PageFade><Routes>
         <Route path="today" element={<TodayPage clientId={me.id} />} />
-        <Route path="sessions" element={libre ? <Page title="Mes séances"><FreeSessionsView clientId={me.id} /></Page> : <Navigate to="/app/today" replace />} />
+        <Route path="sessions" element={carnet ? <Page title="Mes séances"><FreeSessionsView clientId={me.id} /></Page> : <Navigate to="/app/today" replace />} />
         <Route path="program" element={<Page title="Programme"><ProgramView clientId={me.id} /></Page>} />
         <Route path="progress" element={<Page title="Progrès"><Suspense fallback={<PageSkeleton />}><ProgressView clientId={me.id} /></Suspense></Page>} />
         <Route path="profile" element={<Page title="Profil"><ProfileView userId={me.id} /></Page>} />
         <Route path="*" element={<Navigate to="today" replace />} />
       </Routes></PageFade>
-      <TabBar tabs={libre ? [
+      <TabBar tabs={carnet ? [
         { to: '/app/today', label: 'Aujourd\'hui', icon: 'today' },
         { to: '/app/sessions', label: 'Mes séances', icon: 'program' },
-        { to: '/app/program', label: 'Agenda', icon: 'calendar' },
+        { to: '/app/program', label: libre ? 'Agenda' : 'Programme', icon: 'calendar' },
         { to: '/app/progress', label: 'Progrès', icon: 'progress' },
         { to: '/app/profile', label: 'Profil', icon: 'profile' },
       ] : [

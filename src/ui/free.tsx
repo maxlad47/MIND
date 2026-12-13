@@ -5,15 +5,16 @@ import { allSessions } from '@/engine/adapt'
 import { exerciseOf, isTimed } from '@/engine/exercises'
 import { applyGroupDefaults, clearPlan, defaultGroup, describePlan, formatLabel, GROUP_COLOR, groupMembers, groupOf, letterOf, normalizeGroups } from '@/engine/formats'
 import {
-  describePlanning, duplicateTemplate, librePaces, newRunTemplate, newTemplate, newTemplateExercise, ownRunsActive,
+  describePlanning, duplicateTemplate, freeSports, runPacesOf, guidedSports, hasCarnet, librePaces, newRunTemplate, newTemplate, newTemplateExercise,
   planningOf, previewPlanning, RUN_TEMPLATE_KINDS, runPreset, runTemplateSummary, sportOf, templateMinutes, templatesOf, trainingDays, type FreeSport,
 } from '@/engine/libre'
+import { planningWarnings } from '@/engine/mix'
 import { estimateSteps, stepsOf } from '@/engine/runsteps'
 import { runKindLabel } from '@/engine/running'
 import type { GroupSpec, LibrePlanning, Program, RunKind, RunTemplate, SessionTemplate, TemplateExercise } from '@/engine/types'
 import { DAY_NAMES, DAY_SHORT, fmtPace, prettyDate, todayISO, weekday } from '@/engine/utils'
 import { addCustomExercise, addExtraSession, addRenfoTemplates, currentUser, customExercisesOf, deleteTemplate, programOf, refuseRenfoTemplates, saveTemplate, setManualVma, setPlanning, useDB } from '@/lib/store'
-import { Button, Card, Cover, EmptyState, Icon, ink, NumberInput, onColor, Segmented, SectionTitle, Sheet, SportIcon, toast } from './kit'
+import { Button, Card, Cover, EmptyState, Icon, ink, NumberInput, onColor, Segmented, SectionTitle, Sheet, SportIcon, toast, Toggle } from './kit'
 import { maxHrOf } from './runs'
 import { Frise, Select, StepsEditor } from './runsteps'
 import { AddExerciseSheet, FormatChips, formatPatch, GroupParams, GroupTag, PlanEditor } from './formats'
@@ -194,9 +195,18 @@ export function TemplateEditor({ open, onClose, program, template }: { open: boo
 
 const fmtMinutes = (m: number) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`)
 
-export function RunTemplateEditor({ open, onClose, program, template }: { open: boolean; onClose: () => void; program: Program; template?: SessionTemplate }) {
+/**
+ * Éditeur de séance de course. Avec `extra`, la même construction (type, étapes, allures) sert à une séance en plus le jour `extra.date` :
+ * elle n'entre pas dans le carnet, sauf si le client coche « Garder dans mes séances ».
+ */
+export function RunTemplateEditor({ open, onClose, program, template, extra }: {
+  open: boolean; onClose: () => void; program: Program; template?: SessionTemplate
+  extra?: { date: string; onAdded: (sessionId: string, date: string) => void }
+}) {
   const db = useDB()
-  const paces = librePaces(program.libre ?? {})
+  const paces = extra ? runPacesOf(program) : librePaces(program.libre ?? {})
+  const canKeep = !!extra && hasCarnet(program) && freeSports(program).includes('course')
+  const [keep, setKeep] = useState(false)
   const maxHr = maxHrOf(db, program.clientId)
   /** Le brouillon est toujours en étapes (un ancien modèle est converti à l'ouverture). */
   const load = (t: SessionTemplate): SessionTemplate => {
@@ -207,24 +217,35 @@ export function RunTemplateEditor({ open, onClose, program, template }: { open: 
   const blank = (): SessionTemplate => ({ ...newRunTemplate(), run: { kind: 'ef', steps: [] } })
   const [draft, setDraft] = useState<SessionTemplate>(blank)
   const [kindSet, setKindSet] = useState(false)
-  useEffect(() => { if (open) { setDraft(template ? load(structuredClone(template)) : blank()); setKindSet(!!template) } }, [open])
+  useEffect(() => { if (open) { setDraft(template ? load(structuredClone(template)) : blank()); setKindSet(!!template); setKeep(false) } }, [open])
   const run = draft.run ?? { kind: 'ef' as RunKind, steps: [] }
   const steps = run.steps ?? []
   const setRun = (p: Partial<RunTemplate>) => setDraft((d) => ({ ...d, run: { ...(d.run ?? { kind: 'ef' as RunKind }), ...p } }))
   const pickKind = (kind: RunKind | '') => { if (kind) { setRun({ kind }); setKindSet(true) } }
   const est = estimateSteps(steps, paces)
-  const valid = draft.name.trim().length > 0 && kindSet && est.steps > 0
-  const missing = !draft.name.trim() ? 'Donne un nom à ta séance' : !kindSet ? 'Choisis le type de séance' : 'Ajoute au moins une étape'
+  const named = draft.name.trim().length > 0 || (!!extra && !keep) // séance en plus : le nom est facultatif (sinon, le type)
+  const valid = named && kindSet && est.steps > 0
+  const missing = !named ? 'Donne un nom à ta séance' : !kindSet ? 'Choisis le type de séance' : 'Ajoute au moins une étape'
   const final = (): SessionTemplate => ({ ...draft, sport: 'course', exercises: [], name: draft.name.trim(), run: { kind: run.kind, steps, ...(run.note ? { note: run.note } : {}) } })
+  const addExtra = () => {
+    if (!extra) return
+    const t = { ...final(), name: draft.name.trim() || runKindLabel(run.kind) }
+    if (keep) saveTemplate(program.id, t)
+    const id = addExtraSession(program.id, keep ? { templateId: t.id } : { run: t }, todayISO(), extra.date)
+    onClose()
+    if (id) extra.onAdded(id, extra.date)
+    else toast('Impossible d\'ajouter une séance ce jour-là')
+  }
   const save = () => {
+    if (extra) return addExtra()
     saveTemplate(program.id, final())
     toast(template ? 'Séance enregistrée' : 'Séance de course créée')
     onClose()
   }
   return (
-    <Sheet open={open} onClose={onClose} title={template ? 'Modifier la séance de course' : 'Nouvelle séance de course'} tall>
+    <Sheet open={open} onClose={onClose} title={extra ? 'Séance de course en plus' : template ? 'Modifier la séance de course' : 'Nouvelle séance de course'} tall>
       <div className="flex flex-col gap-3">
-        <input className="w-full h-14 rounded-[16px] bg-surface2 px-4 outline-none focus:ring-2 focus:ring-inset focus:ring-accent/60 text-[19px] font-bold" placeholder="Nom (ex. 10 × 400 m, 10 km du samedi)" aria-label="Nom de la séance" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+        <input className="w-full h-14 rounded-[16px] bg-surface2 px-4 outline-none focus:ring-2 focus:ring-inset focus:ring-accent/60 text-[19px] font-bold" placeholder={extra && !keep ? 'Nom (facultatif)' : 'Nom (ex. 10 × 400 m, 10 km du samedi)'} aria-label="Nom de la séance" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
         <div className="flex items-center gap-3">
           <span className="font-semibold text-[15px] shrink-0">Type</span>
           <div className="flex-1"><Select<RunKind | ''> label="Type de séance" value={kindSet ? run.kind : ''} options={[...(kindSet ? [] : [{ value: '' as const, label: 'Choisir…' }]), ...RUN_TEMPLATE_KINDS.map((k) => ({ value: k.kind, label: k.label }))]} onChange={pickKind} /></div>
@@ -232,7 +253,13 @@ export function RunTemplateEditor({ open, onClose, program, template }: { open: 
         <div className="text-[13px] uppercase tracking-wide text-muted font-medium px-1 mt-1 -mb-0.5">Étapes</div>
         <StepsEditor steps={steps} maxHr={maxHr} onChange={(s) => setRun({ steps: s })} />
         <input className="w-full h-11 rounded-[12px] bg-surface2 px-3 outline-none focus:ring-2 focus:ring-inset focus:ring-accent/60 text-[15px]" placeholder="Note sur la séance (facultatif)" aria-label="Note" value={run.note ?? ''} onChange={(e) => setRun({ note: e.target.value || undefined })} />
-        {template && (
+        {canKeep && (
+          <div className="flex items-center gap-3 bg-surface2 rounded-[14px] px-4 py-3">
+            <div className="flex-1 min-w-0"><div className="font-semibold text-[15px]">Garder dans mes séances</div><div className="text-[13px] text-muted leading-snug">Pour la reprendre plus tard ou la mettre dans ton planning.</div></div>
+            <Toggle checked={keep} onChange={() => setKeep(!keep)} label="Garder dans mes séances" />
+          </div>
+        )}
+        {template && !extra && (
           <div className="flex gap-2">
             <Button full small variant="secondary" onClick={() => { saveTemplate(program.id, duplicateTemplate(final())); toast('Séance dupliquée'); onClose() }}>Dupliquer la séance</Button>
             <Button full small variant="danger" onClick={() => { if (confirm(`Supprimer la séance « ${template.name} » ? Les séances futures prévues seront retirées, ton historique reste intact.`)) { deleteTemplate(program.id, template.id); toast('Séance supprimée'); onClose() } }}>Supprimer</Button>
@@ -246,7 +273,7 @@ export function RunTemplateEditor({ open, onClose, program, template }: { open: 
               <div className="text-[15.5px] font-bold num leading-tight">{est.steps ? `≈ ${String(est.km).replace('.', ',')} km · ${fmtMinutes(est.minutes)}` : 'Aucune étape'}</div>
               <div className="text-[12.5px] text-muted leading-tight mt-0.5">{!valid ? missing : est.laps ? 'Estimé, hors étapes « Lap »' : 'Estimé'}</div>
             </div>
-            <Button small disabled={!valid} onClick={save} color={COURSE}>Enregistrer</Button>
+            <Button small disabled={!valid} onClick={save} color={COURSE}>{extra ? 'Ajouter' : 'Enregistrer'}</Button>
           </div>
         </div>
       </div>
@@ -321,6 +348,8 @@ export function PlanningEditor({ open, onClose, program, sport = 'muscu' }: { op
   useEffect(() => { if (open) setDraft(structuredClone(current)) }, [open])
   const name = (id: string) => plan.templates.find((t) => t.id === id)?.name ?? '—'
   const preview = useMemo(() => (open ? previewPlanning(program, draft, todayISO(), 14, sport) : []), [open, draft, program])
+  // sport guidé par MIND à côté : ce qui gênerait ses séances clés, avant même d'enregistrer
+  const warns = useMemo(() => planningWarnings(program, preview, librePaces(plan)), [preview, program])
   const valid = draft.mode === 'fixe' || (draft.days.length > 0 && draft.order.length > 0)
   return (
     <Sheet open={open} onClose={onClose} title={sport === 'course' ? 'Mon planning de course' : 'Mon planning'} tall>
@@ -381,8 +410,22 @@ export function PlanningEditor({ open, onClose, program, sport = 'muscu' }: { op
           <div className="bg-surface2 rounded-[18px] p-3.5">
             <div className="text-[12px] uppercase tracking-wide text-muted font-semibold mb-2">Tes 2 prochaines semaines</div>
             <div className="flex flex-wrap gap-x-4 gap-y-1.5">
-              {preview.map((s) => <span key={s.date} className="text-[14px]"><span className="text-muted capitalize">{DAY_NAMES[weekday(s.date)].slice(0, 3)}. {Number(s.date.slice(8))}</span> <b>{name(s.templateId)}</b></span>)}
+              {preview.map((s) => <span key={s.date} className="text-[14px]"><span className="text-muted capitalize">{DAY_NAMES[weekday(s.date)].slice(0, 3)}. {Number(s.date.slice(8))}</span> <b>{name(s.templateId)}</b>{warns.has(`${s.date}|${s.templateId}`) && <span className="ml-1 align-middle inline-block" style={{ color: 'var(--warn)' }} aria-label="Avertissement"><Icon name="alert" size={14} strokeWidth={2.4} /></span>}</span>)}
             </div>
+          </div>
+        )}
+        {warns.size > 0 && (
+          <div className="rounded-[18px] p-3.5" data-testid="planning-warnings" style={{ background: 'color-mix(in srgb, var(--warn) 13%, var(--surface))', boxShadow: 'inset 0 0 0 1px color-mix(in srgb, var(--warn) 28%, transparent)' }}>
+            <div className="flex gap-2.5"><span style={{ color: 'var(--warn)' }}><Icon name="alert" size={20} /></span>
+              <div className="flex-1 min-w-0">
+                <div className="font-bold text-[15px]">MIND te prévient</div>
+                <ul className="mt-1 flex flex-col gap-0.5">
+                  {preview.filter((s) => warns.has(`${s.date}|${s.templateId}`)).map((s) => (
+                    <li key={s.date} className="text-[13.5px] leading-snug"><span className="text-muted capitalize">{DAY_NAMES[weekday(s.date)].slice(0, 3)}. {Number(s.date.slice(8))} · {name(s.templateId)} :</span> {warns.get(`${s.date}|${s.templateId}`)!.join(' · ')}</li>
+                  ))}
+                </ul>
+                <p className="text-[12.5px] text-muted mt-1.5 leading-snug">C'est toi qui décides : tu peux enregistrer quand même.</p>
+              </div></div>
           </div>
         )}
         <Button full disabled={!valid} color={color} onClick={() => { setPlanning(program.id, draft, sport); toast('Planning enregistré'); onClose() }}>Enregistrer le planning</Button>
@@ -402,7 +445,7 @@ export function PlanningEditor({ open, onClose, program, sport = 'muscu' }: { op
 function RenfoTemplatesCard({ program, className = '' }: { program: Program; className?: string }) {
   const names = ['Renfo coureur · sans matériel', 'Renfo coureur · avec élastique']
   const have = new Set((program.libre?.templates ?? []).map((t) => t.name))
-  if (program.type !== 'muscu' || program.libre?.renfoOffer || names.every((n) => have.has(n))) return null
+  if (!freeSports(program).includes('muscu') || program.libre?.renfoOffer || names.every((n) => have.has(n))) return null
   return (
     <Card className={`p-4 ${className}`} style={{ background: 'color-mix(in srgb, var(--course) 11%, var(--surface))' }}>
       <div className="flex gap-3" data-testid="renfo-offer">
@@ -447,13 +490,18 @@ export function FreeSessionsView({ clientId }: { clientId: string }) {
   const setPlanning_ = (sp: FreeSport | null) => { if (sp) setPlanSport(sp); setPlanningOpen(sp) }
   const today = todayISO()
   const plan = program?.libre
-  if (!program || !plan) return <EmptyState icon="program" title="Pas de séances" text="Ce compte n'est pas en mode libre." />
+  if (!program || !plan || !hasCarnet(program)) return <EmptyState icon="program" title="Pas de séances" text="Ce compte n'a pas de séances à lui : tout son programme est accompagné par MIND." />
 
   // « Séance en plus » : seulement pour le client lui-même (pas depuis la fiche d'un client vue par le coach)
   const self = currentUser(db)?.id === clientId
-  const muscuT = templatesOf(plan, 'muscu')
+  const isLibreProgram = program.mode === 'libre'
+  // sports gérés par le client ; un sport accompagné par MIND n'apparaît pas ici (ses anciennes séances restent gardées)
+  const sports = freeSports(program)
+  const ownMuscu = sports.includes('muscu')
+  const ownRuns = sports.includes('course')
+  const guided = guidedSports(program)
+  const muscuT = ownMuscu ? templatesOf(plan, 'muscu') : []
   const runT = templatesOf(plan, 'course')
-  const ownRuns = ownRunsActive(program)
   const next = (t: SessionTemplate) => allSessions(program).filter((s) => s.templateId === t.id && !s.extra && s.status === 'prevue' && s.date >= today).sort((a, b) => a.date.localeCompare(b.date))[0]
   const open = (t: SessionTemplate) => (sportOf(t) === 'course' ? setRunEditing(t) : setEditing(t))
 
@@ -461,7 +509,7 @@ export function FreeSessionsView({ clientId }: { clientId: string }) {
     <div className="flex flex-col gap-2.5">
       {ts.map((t) => {
         const n = next(t)
-        const inPlanning = sport === 'muscu' || ownRuns
+        const inPlanning = sport === 'muscu' ? ownMuscu : ownRuns
         return (
           <Card key={t.id} onClick={() => open(t)} className="p-3 flex items-center gap-3.5">
             <TemplateCover t={t} size={64} />
@@ -485,6 +533,7 @@ export function FreeSessionsView({ clientId }: { clientId: string }) {
   )
   // plannings : une ligne par sport, dans une seule carte
   const plannings: FreeSport[] = [...(muscuT.length ? ['muscu' as const] : []), ...(ownRuns && runT.length ? ['course' as const] : [])]
+  const firstSport: FreeSport = ownMuscu ? 'muscu' : 'course'
   const planningRow = (sport: FreeSport, i: number) => {
     const pl = planningOf(plan, sport)
     const color = colorOf(sport)
@@ -500,21 +549,30 @@ export function FreeSessionsView({ clientId }: { clientId: string }) {
       </button>
     )
   }
-  const empty = plan.templates.length === 0
+  const empty = muscuT.length === 0 && (ownRuns ? runT.length === 0 : true)
+  /** Le sport accompagné par MIND à côté du carnet : où le retrouver. */
+  const guidedNote = !isLibreProgram && guided.length > 0 && (
+    <Card className="p-4 mb-4" style={{ background: `color-mix(in srgb, ${colorOf(guided[0])} 11%, var(--surface))` }}>
+      <div className="flex gap-3" data-testid="guided-note"><span style={{ color: colorOf(guided[0]) }}><SportIcon sport={guided[0]} size={22} /></span>
+        <div className="flex-1"><div className="font-bold">{guided[0] === 'course' ? 'Ta course suit ton plan MIND' : 'Ta muscu suit ton programme MIND'}</div>
+          <p className="text-[14px] text-muted mt-0.5 leading-snug">Tu la retrouves dans « Programme » et « Aujourd'hui ». Ici, tes propres séances de {firstSport === 'muscu' ? 'muscu' : 'course'} : MIND les place dans ta semaine selon ton planning et te prévient si l'une d'elles gêne une séance clé.</p></div></div>
+    </Card>
+  )
 
   return (
     <div>
+      {guidedNote}
       {empty && (
         <div className="flex flex-col items-center text-center pt-1 mb-5">
-          <div className="w-[56px] h-[56px] rounded-[19px] flex items-center justify-center mb-3" style={{ background: 'linear-gradient(145deg, color-mix(in srgb, var(--muscu) 30%, transparent), color-mix(in srgb, var(--muscu) 10%, transparent))', color: MUSCU }}><Icon name="program" size={26} /></div>
+          <div className="w-[56px] h-[56px] rounded-[19px] flex items-center justify-center mb-3" style={{ background: `linear-gradient(145deg, color-mix(in srgb, ${colorOf(firstSport)} 30%, transparent), color-mix(in srgb, ${colorOf(firstSport)} 10%, transparent))`, color: colorOf(firstSport) }}><Icon name="program" size={26} /></div>
           <div className="t-title3">Crée ta première séance</div>
-          <p className="text-muted text-[14.5px] max-w-[300px] leading-snug mt-1.5">Une séance de muscu (ex. Push){ownRuns ? ' ou de course (ex. 10 × 400 m)' : ''}, puis règle ton planning. MIND te montre ce que tu as fait la dernière fois.</p>
+          <p className="text-muted text-[14.5px] max-w-[300px] leading-snug mt-1.5">{ownMuscu ? `Une séance de muscu (ex. Push)${ownRuns ? ' ou de course (ex. 10 × 400 m)' : ''}` : 'Une séance de course (ex. 10 × 400 m, sortie longue)'}, puis règle ton planning. MIND te montre ce que tu as fait la dernière fois.</p>
         </div>
       )}
 
       {/* créer une séance : muscu et course au même endroit */}
-      <div className={`grid gap-2.5 ${ownRuns ? 'grid-cols-2' : 'grid-cols-1'}`}>
-        <NewTemplateTile sport="muscu" onClick={() => setEditing('new')} />
+      <div className={`grid gap-2.5 ${ownRuns && ownMuscu ? 'grid-cols-2' : 'grid-cols-1'}`}>
+        {ownMuscu && <NewTemplateTile sport="muscu" onClick={() => setEditing('new')} />}
         {ownRuns && <NewTemplateTile sport="course" onClick={() => setRunEditing('new')} />}
       </div>
       {self && (
@@ -530,9 +588,9 @@ export function FreeSessionsView({ clientId }: { clientId: string }) {
 
       {empty ? (<>
         <div className="w-full bg-surface rounded-[18px] mt-5 text-left" style={{ boxShadow: 'var(--shadow-card)' }}>
-          {[['1', 'Crée tes séances', ownRuns ? 'Muscu : des exercices · Course : fractionné, EF, sortie longue…' : 'Des exercices, dans l\'ordre où tu les fais'], ['2', 'Règle ton planning', ownRuns ? 'Muscu et course chacun le leur, dans le même agenda' : 'Les jours où tu t\'entraînes'], ['3', 'Entraîne-toi', 'Avec ta dernière performance sous les yeux']].map(([n, t, sub], i) => (
+          {[['1', 'Crée tes séances', ownRuns && ownMuscu ? 'Muscu : des exercices · Course : fractionné, EF, sortie longue…' : ownRuns ? 'Fractionné, EF, sortie longue, côtes…' : 'Des exercices, dans l\'ordre où tu les fais'], ['2', 'Règle ton planning', ownRuns && ownMuscu ? 'Muscu et course chacun le leur, dans le même agenda' : guided.length && !isLibreProgram ? 'Tes jours à toi, à côté de ton plan MIND' : 'Les jours où tu t\'entraînes'], ['3', 'Entraîne-toi', 'Avec ta dernière performance sous les yeux']].map(([n, t, sub], i) => (
             <div key={n} className="flex items-center gap-3 px-3.5 py-2.5 relative">
-              <div className="w-[26px] h-[26px] rounded-full flex items-center justify-center text-[13px] font-bold text-white shrink-0" style={{ background: MUSCU }}>{n}</div>
+              <div className="w-[26px] h-[26px] rounded-full flex items-center justify-center text-[13px] font-bold text-white shrink-0" style={{ background: colorOf(firstSport) }}>{n}</div>
               <div className="min-w-0"><div className="font-semibold text-[15px] leading-tight">{t}</div><div className="text-[12.5px] text-muted leading-snug truncate">{sub}</div></div>
               {i < 2 && <span className="absolute bottom-0 right-0 h-px bg-sep" style={{ left: 54 }} />}
             </div>
@@ -548,15 +606,7 @@ export function FreeSessionsView({ clientId }: { clientId: string }) {
           {list(muscuT, 'muscu')}
         </>)}
 
-        {!ownRuns ? (<>
-          <SectionTitle>Course</SectionTitle>
-          <Card className="p-4" style={{ background: 'color-mix(in srgb, var(--course) 11%, var(--surface))' }}>
-            <div className="flex gap-3"><span style={{ color: COURSE }}><SportIcon sport="course" size={22} /></span>
-              <div className="flex-1"><div className="font-bold">Ta course suit ton plan MIND</div>
-                <p className="text-[14px] text-muted mt-0.5 leading-snug">C'est l'un ou l'autre : avec le plan MIND, tes propres séances de course ne sont pas planifiées. Pour une sortie ponctuelle, utilise « Séance en plus ». Pour passer à tes propres séances, retire le plan de course dans « Modifier mon formulaire ».</p></div></div>
-          </Card>
-          {runT.length > 0 && <div className="mt-2.5">{list(runT, 'course')}</div>}
-        </>) : runT.length > 0 && (<>
+        {ownRuns && runT.length > 0 && (<>
           <SectionTitle>Course</SectionTitle>
           {list(runT, 'course')}
         </>)}
@@ -583,28 +633,47 @@ export function FreeSessionsView({ clientId }: { clientId: string }) {
 
 // ------------------------------------------------------------------ « Séance en plus »
 
+/** Les deux façons d'ajouter une course : construite comme une séance du carnet, ou sortie libre (km, temps, ressenti). */
+export function ExtraRunOptions({ onBuild, onFree }: { onBuild: () => void; onFree: () => void }) {
+  return (
+    <>
+      <button className="tap flex items-center gap-3 bg-surface2 rounded-[18px] px-4 text-left min-h-[56px]" onClick={onBuild}>
+        <SportIcon sport="course" size={20} /><span className="min-w-0 flex-1"><span className="font-bold block">Séance de course</span><span className="text-[13px] text-muted block">Type, étapes, allures : je la construis</span></span>
+      </button>
+      <button className="tap flex items-center gap-3 bg-surface2 rounded-[18px] px-4 text-left min-h-[56px]" onClick={onFree}>
+        <SportIcon sport="course" size={20} /><span className="min-w-0 flex-1"><span className="font-bold block">Sortie libre</span><span className="text-[13px] text-muted block">Juste km, temps, ressenti</span></span>
+      </button>
+    </>
+  )
+}
+
 export function ExtraSessionSheet({ open, onClose, program }: { open: boolean; onClose: () => void; program: Program }) {
   const nav = useNavigate()
+  const [runOpen, setRunOpen] = useState(false)
   const plan = program.libre
   if (!plan) return null
+  const sports = freeSports(program)
   const go = (src: Parameters<typeof addExtraSession>[1]) => {
     const id = addExtraSession(program.id, src)
     onClose()
     if (id) nav(`/session/${id}`)
   }
   return (
+    <>
+    <RunTemplateEditor open={runOpen} onClose={() => setRunOpen(false)} program={program} extra={{ date: todayISO(), onAdded: (id) => nav(`/session/${id}`) }} />
     <Sheet open={open} onClose={onClose} title="Séance en plus">
       <p className="text-[14px] text-muted mb-3 leading-snug">Une séance de plus aujourd'hui. Elle compte dans tes stats, mais ne décale pas ton planning.</p>
       <div className="flex flex-col gap-2">
-        {plan.templates.map((t) => (
+        {plan.templates.filter((t) => sports.includes(sportOf(t))).map((t) => (
           <button key={t.id} className="tap flex items-center gap-3 bg-surface2 rounded-[18px] p-2.5 text-left min-h-[64px]" onClick={() => go({ templateId: t.id })}>
             <TemplateCover t={t} size={48} />
             <div className="min-w-0 flex-1"><div className="font-bold truncate">{t.name}</div><div className="text-[13px] text-muted truncate">{templateMeta(t, program)}</div></div>
           </button>
         ))}
-        <button className="tap flex items-center gap-3 bg-surface2 rounded-[18px] px-4 text-left min-h-[56px]" onClick={() => go('vide')}><span style={{ color: MUSCU }}><Icon name="plus" size={20} strokeWidth={2.4} /></span><span className="font-bold">Séance vide</span><span className="text-[13px] text-muted">J'ajoute mes exercices</span></button>
-        <button className="tap flex items-center gap-3 bg-surface2 rounded-[18px] px-4 text-left min-h-[56px]" onClick={() => go('course')}><SportIcon sport="course" size={20} /><span className="font-bold">Sortie de course</span><span className="text-[13px] text-muted">km, temps, ressenti</span></button>
+        {sports.includes('muscu') && <button className="tap flex items-center gap-3 bg-surface2 rounded-[18px] px-4 text-left min-h-[56px]" onClick={() => go('vide')}><span style={{ color: MUSCU }}><Icon name="plus" size={20} strokeWidth={2.4} /></span><span className="font-bold">Séance vide</span><span className="text-[13px] text-muted">J'ajoute mes exercices</span></button>}
+        <ExtraRunOptions onBuild={() => { onClose(); setRunOpen(true) }} onFree={() => go('course')} />
       </div>
     </Sheet>
+    </>
   )
 }

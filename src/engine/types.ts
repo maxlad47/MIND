@@ -78,8 +78,14 @@ export type SplitKey =
 
 export interface Lift { kg: number; reps: number }
 
-/** « genere » : MIND crée le programme. « libre » : le client suit son propre programme, MIND sert de carnet. Absent = « genere ». */
+/**
+ * « genere » : MIND accompagne au moins un sport (`programType` = sports guidés). « libre » : MIND n'accompagne rien,
+ * il sert de carnet. Absent = « genere ».
+ */
 export type ProgramMode = 'genere' | 'libre'
+
+/** Un sport, pour le choix « MIND m'accompagne » ou « je gère mes séances ». */
+export type Sport = 'muscu' | 'course'
 
 /** Matériel du renfo coureur : à la maison sans matériel, avec élastique et haltères, ou en salle. */
 export type RenfoKit = 'nu' | 'elastique' | 'salle'
@@ -97,7 +103,13 @@ export interface Questionnaire {
   injuryNote: string
   /** Muscles que le client ne veut pas travailler (ex. les jambes). */
   excludedMuscles?: Muscle[]
+  /** Programme MIND : sports que MIND génère et adapte (mode « libre » : sans objet). */
   programType: ProgramType
+  /**
+   * Programme MIND sur un seul sport : l'autre sport, que le client pratique avec ses propres séances (carnet à côté du plan MIND).
+   * Exemple : marathon accompagné par MIND + muscu libre. Absent = le client ne pratique pas l'autre sport.
+   */
+  ownSport?: Sport
   muscuSessions: number
   runSessions: number
   availableDays: number[] // 0 = lundi … 6 = dimanche (union des jours de muscu et de course)
@@ -468,7 +480,10 @@ export interface Program {
   clientId: string
   /** Absent = « genere ». */
   mode?: ProgramMode
-  /** Séances modèles et planning (mode libre uniquement). */
+  /**
+   * Carnet : séances modèles et planning du client. En mode libre, pour tous ses sports ; dans un programme MIND,
+   * pour le sport qu'il gère lui-même (`q.ownSport`). Gardé tel quel quand ce sport repasse sous MIND (rien n'est perdu).
+   */
   libre?: LibrePlan
   type: ProgramType
   goal: Goal

@@ -4,7 +4,8 @@ import {
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { allSessions, currentWeek } from '@/engine/adapt'
-import { isLibre, sportOf, type ExtraSource } from '@/engine/libre'
+import { freeSports, hasCarnet, isCarnet, isLibre, sportOf, type ExtraSource } from '@/engine/libre'
+import { programWarnings } from '@/engine/mix'
 import { bestDayFor, conflictsOfWeek, daysFor } from '@/engine/combine'
 import type { Session } from '@/engine/types'
 import { addDays, DAY_NAMES, shortDate, todayISO, weekday } from '@/engine/utils'
@@ -13,11 +14,11 @@ import { tick } from '@/lib/haptics'
 import { motion } from 'framer-motion'
 import { Button, Card, Chip, Cover, EmptyState, Icon, ink, Sheet, SectionTitle, SportIcon, spring, toast } from '@/ui/kit'
 import { coverSeed, sessionMeta, statusLabel, tintOf } from '@/ui/parts'
-import { templateMeta } from '@/ui/free'
+import { ExtraRunOptions, RunTemplateEditor, templateMeta } from '@/ui/free'
 import { PHASE_COLOR } from '@/ui/cover'
 
 
-function SessionRow({ s, canEdit, onOpen, onMenu, dragging }: { s: Session; canEdit: boolean; onOpen: () => void; onMenu?: () => void; dragging?: boolean }) {
+function SessionRow({ s, canEdit, onOpen, onMenu, dragging, warnings }: { s: Session; canEdit: boolean; onOpen: () => void; onMenu?: () => void; dragging?: boolean; warnings?: string[] }) {
   const movable = canEdit && s.status === 'prevue'
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: s.id, disabled: !movable })
   const stColor = s.status === 'faite' ? 'var(--ok)' : s.status === 'manquee' ? 'var(--bad)' : 'var(--muted)'
@@ -33,6 +34,8 @@ function SessionRow({ s, canEdit, onOpen, onMenu, dragging }: { s: Session; canE
           <div className="font-bold text-[16px] leading-tight truncate">{s.title}</div>
           <div className="text-[13px] text-muted mt-0.5">{sessionMeta(s)}{s.slot ? ` · ${s.slot === 'am' ? 'matin' : 'soir'}` : ''}</div>
           {s.movedFrom && <div className="text-[12px] font-semibold" style={{ color: 'var(--warn)' }}>Déplacée</div>}
+          {/* séance du client qui gêne une séance clé de MIND : un simple avertissement, rien n'est déplacé */}
+          {warnings?.map((w) => <div key={w} className="text-[12px] font-semibold leading-snug flex items-start gap-1 mt-0.5" style={{ color: 'var(--warn)' }} data-testid="mix-warning"><span className="shrink-0 mt-[1px]"><Icon name="alert" size={13} strokeWidth={2.4} /></span><span className="whitespace-normal">{w}</span></div>)}
         </div>
       </button>
       {s.status !== 'prevue' && (
@@ -191,10 +194,14 @@ export function ProgramView({ clientId, canEdit = true }: { clientId: string; ca
   const [openSwipe, setOpenSwipe] = useState<string | null>(null)
   const [confirmDel, setConfirmDel] = useState<Session | null>(null)
   const [addDay, setAddDay] = useState<string | null>(null)
+  /** Jour d'une séance de course en plus en cours de construction (éditeur de course). */
+  const [runFor, setRunFor] = useState<string | null>(null)
 
   if (!program) return <EmptyState icon="program" title="Pas encore de programme" text="Le programme apparaîtra ici dès que le formulaire d'entrée sera rempli." />
 
   const libre = isLibre(program)
+  const carnet = hasCarnet(program)
+  const warns = programWarnings(program, today)
   const curN = currentWeek(program, today).n
   const n = idx ?? curN
   const week = program.weeks.find((w) => w.n === n) ?? program.weeks[0]
@@ -238,7 +245,9 @@ export function ProgramView({ clientId, canEdit = true }: { clientId: string; ca
     else toast(`Séance ajoutée le ${DAY_NAMES[weekday(date)]} ${shortDate(date)}`)
   }
   // séances de la semaine qu'on peut refaire un autre jour (une par titre)
-  const copyable = [...new Map(week.sessions.filter((s) => !(s.extra && s.sport === 'course' && !s.run?.blocks.length)).map((s) => [s.title, s])).values()]
+  // (programme MIND avec carnet : les séances du client se refont depuis leurs modèles, juste au-dessus)
+  const copyable = [...new Map(week.sessions.filter((s) => !(s.extra && s.sport === 'course' && !s.run?.blocks.length) && !(carnet && !libre && isCarnet(s))).map((s) => [s.title, s])).values()]
+  const ownTemplates = carnet && program.libre ? program.libre.templates.filter((t) => freeSports(program).includes(sportOf(t))) : []
   const doDelete = (s: Session) => {
     const undo = deleteSession(program.id, s.id)
     toast(`« ${s.title} » supprimée`, { label: 'Annuler', run: () => { undo(); toast('Séance remise dans l\'agenda') } })
@@ -297,7 +306,7 @@ export function ProgramView({ clientId, canEdit = true }: { clientId: string; ca
                     <div className="text-[13px] text-faint font-medium rounded-[14px] border border-dashed border-sep px-3 h-10 flex items-center">{available.length && !available.includes(weekday(date)) ? 'Repos' : 'Libre'}</div>
                   )
                 ) : list.map((s) => {
-                  const row = <SessionRow key={s.id} s={s} canEdit={canEdit} onOpen={() => nav(`/session/${s.id}`)} onMenu={() => setMenu(s)} />
+                  const row = <SessionRow key={s.id} s={s} canEdit={canEdit} onOpen={() => nav(`/session/${s.id}`)} onMenu={() => setMenu(s)} warnings={warns.get(s.id)} />
                   return canEdit ? <SwipeToDelete key={s.id} id={s.id} openId={openSwipe} setOpenId={setOpenSwipe} onDelete={() => askDelete(s)}>{row}</SwipeToDelete> : row
                 })}
               </DayColumn>
@@ -359,28 +368,29 @@ export function ProgramView({ clientId, canEdit = true }: { clientId: string; ca
         {addDay && (
           <div className="flex flex-col gap-2">
             <p className="text-[14px] text-muted mb-1 leading-snug">Une séance en plus ce jour-là. Elle compte dans tes stats, mais ne décale pas le reste du programme.</p>
-            {libre && program.libre ? program.libre.templates.map((t) => (
+            {ownTemplates.map((t) => (
               <button key={t.id} className="tap flex items-center gap-3 bg-surface2 rounded-[18px] px-4 text-left min-h-[56px]" onClick={() => doAdd({ templateId: t.id })}>
                 <SportIcon sport={sportOf(t)} size={20} />
                 <span className="min-w-0 flex-1"><span className="font-bold block truncate">{t.name || 'Séance'}</span><span className="text-[13px] text-muted block truncate">{templateMeta(t, program)}</span></span>
               </button>
-            )) : copyable.map((s) => (
+            ))}
+            {!libre && copyable.map((s) => (
               <button key={s.id} className="tap flex items-center gap-3 bg-surface2 rounded-[18px] px-4 text-left min-h-[56px]" onClick={() => doAdd({ copyOf: s.id })}>
                 <SportIcon sport={s.sport} size={20} />
                 <span className="min-w-0 flex-1"><span className="font-bold block truncate">{s.title}</span><span className="text-[13px] text-muted">{sessionMeta(s)}</span></span>
               </button>
             ))}
-            {libre && (
+            {carnet && freeSports(program).includes('muscu') && (
               <button className="tap flex items-center gap-3 bg-surface2 rounded-[18px] px-4 text-left min-h-[56px]" onClick={() => doAdd('vide')}>
                 <span style={{ color: 'var(--accent)' }}><Icon name="plus" size={20} strokeWidth={2.4} /></span><span className="font-bold">Séance vide</span><span className="text-[13px] text-muted">J'ajoute mes exercices</span>
               </button>
             )}
-            <button className="tap flex items-center gap-3 bg-surface2 rounded-[18px] px-4 text-left min-h-[56px]" onClick={() => doAdd('course')}>
-              <SportIcon sport="course" size={20} /><span className="font-bold">Sortie de course</span><span className="text-[13px] text-muted">km, temps, ressenti</span>
-            </button>
+            <ExtraRunOptions onBuild={() => { setRunFor(addDay); setAddDay(null) }} onFree={() => doAdd('course')} />
           </div>
         )}
       </Sheet>
+      <RunTemplateEditor open={!!runFor} onClose={() => setRunFor(null)} program={program}
+        extra={{ date: runFor ?? today, onAdded: (id, date) => (date === today ? nav(`/session/${id}`) : toast(`Séance ajoutée le ${DAY_NAMES[weekday(date)]} ${shortDate(date)}`)) }} />
 
       <Sheet open={!!confirmDel} onClose={() => setConfirmDel(null)} title="Supprimer cette séance ?">
         {confirmDel && (

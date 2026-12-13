@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { adminUsers, currentUser, useDB, type AdminUser } from '@/lib/store'
 import type { Program } from '@/engine/types'
-import { isLibre } from '@/engine/libre'
+import { freeSports, guidedSports } from '@/engine/libre'
+import { coachingSummary } from '@/ui/coaching'
 import { shortDate } from '@/engine/utils'
 import { motion } from 'framer-motion'
 import { Button, Card, Cover, EmptyState, Icon, Page, spring, toast } from '@/ui/kit'
@@ -11,13 +12,13 @@ import { REMOTE } from '@/lib/supabase'
 
 /** Ce que suit un utilisateur, en quelques mots (pas de statut de suivi : la vue admin sert à aider, pas à surveiller). */
 export function programLabel(p?: Program): string {
-  if (!p) return 'Sans programme'
-  if (isLibre(p)) return p.type === 'mixte' ? 'Muscu libre + course MIND' : 'Mode libre'
-  return p.type === 'mixte' ? 'Muscu + course' : p.type === 'course' ? 'Course' : 'Musculation'
+  return p ? coachingSummary(p) : 'Sans programme'
 }
 
 function sportsOf(p?: Program): ('muscu' | 'course')[] {
-  return p ? (p.type === 'mixte' ? ['muscu', 'course'] : [p.type === 'course' ? 'course' : 'muscu']) : ['muscu']
+  if (!p) return ['muscu']
+  const all = (['muscu', 'course'] as const).filter((s) => guidedSports(p).includes(s) || freeSports(p).includes(s))
+  return all.length ? [...all] : ['muscu']
 }
 
 function UserCard({ u, onClick, i = 0 }: { u: AdminUser; onClick: () => void; i?: number }) {

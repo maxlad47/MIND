@@ -133,7 +133,7 @@ describe('synchronisation en ligne', () => {
     await cli.r.remoteSignUp('nina@test.fr', 'secret12', 'Nina')
     const me = cli.s.currentUser()!
     const today = todayISO()
-    const prog = cli.s.submitQuestionnaire(me.id, { ...P_MIXTE, firstName: 'Nina', mode: 'libre' }, today)
+    const prog = cli.s.submitQuestionnaire(me.id, { ...P_MIXTE, firstName: 'Nina', mode: 'libre', programType: 'muscu' }, today)
     expect(prog.mode).toBe('libre')
     const push = newTemplate('Push')
     push.exercises = [newTemplateExercise('dev_couche_barre')]
@@ -173,7 +173,7 @@ describe('synchronisation en ligne', () => {
     await phone.r.remoteSignUp('max@test.fr', 'secret12', 'Max')
     const me = phone.s.currentUser()!
     const today = todayISO()
-    const prog = phone.s.submitQuestionnaire(me.id, { ...P_MIXTE, firstName: 'Max', mode: 'libre' }, today)
+    const prog = phone.s.submitQuestionnaire(me.id, { ...P_MIXTE, firstName: 'Max', mode: 'libre', programType: 'muscu' }, today)
     phone.s.runDailyJobs(today)
     await phone.r.pushNow()
 
@@ -203,7 +203,7 @@ describe('synchronisation en ligne', () => {
     await phone.r.remoteSignUp('max@test.fr', 'secret12', 'Max')
     const me = phone.s.currentUser()!
     const today = todayISO()
-    const prog = phone.s.submitQuestionnaire(me.id, { ...P_MIXTE, firstName: 'Max', mode: 'libre' }, today)
+    const prog = phone.s.submitQuestionnaire(me.id, { ...P_MIXTE, firstName: 'Max', mode: 'libre', programType: 'muscu' }, today)
     phone.s.runDailyJobs(today)
     await phone.r.pushNow()
     const pc = await device(server)

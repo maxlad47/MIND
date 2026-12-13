@@ -13,19 +13,20 @@ import {
 } from '@/engine/formats'
 import { renfoTemplates } from '@/engine/renfo'
 import {
-  applyRunPlan, hasLogs, isFreeRun, isLibre, libreFromProgram, newLibreProgram, sportOf, syncFree, templateFromSession, vmaFromWatch, withExtraSession, weekRecap, type ExtraSource, type FreeSport,
+  applyRunPlan, coachingOf, emptyCarnet, guidedSports, hasCarnet, hasLogs, isCarnet, isFreeRun, isLibre, libreFromProgram, migrateLegacyMix, newLibreProgram, normalizeCoaching, sportOf, syncFree,
+  templateFromSession, templatesOf, vmaFromWatch, withCoaching, withExtraSession, weekRecap, type Coaching, type ExtraSource, type FreeSport,
 } from '@/engine/libre'
 import { generateProgram, nextStrengthCycle, regenerateProgram } from '@/engine/program'
 import { epley } from '@/engine/strength'
 import type {
-  Adaptation, Checkin, Exercise, ExerciseGroup, GarminLink, GarminSettings, GroupResult, GroupSpec, HealthDay, ImportedRun, ModuleSettings, WeightEntry, ImportSource, LibrePlanning, Muscle, PlannedSet, Program,
-  Questionnaire, RunBlock, RunData, RunLog, RunReason, RunRespect, Session, SessionExercise, SessionTemplate, SetFormat, SetLog, Zone,
+  Adaptation, Checkin, Exercise, ExerciseGroup, GarminLink, GarminSettings, GroupResult, GroupSpec, HealthDay, ImportedRun, ModuleSettings, WeightEntry, ImportSource, LibrePlan, LibrePlanning, Muscle, PlannedSet, Program,
+  Questionnaire, Sport, RunBlock, RunData, RunLog, RunReason, RunRespect, Session, SessionExercise, SessionTemplate, SetFormat, SetLog, Zone,
 } from '@/engine/types'
 import type { CustomFood, FoodEntry, Meal, NutritionDay, NutritionSettings, Recipe } from '@/engine/nutrition'
 import { liftEntries, liftRecords, liftsOf, recordKey, repRecordsBeaten, runRecords, vmaFromRecord, RECORD_LABEL, type LiftRecords, type ManualRecord, type RecordSettings, type RunRecordLine } from '@/engine/records'
 import { defaultSettings } from '@/engine/nutrition'
 import { attachRun, detachRun, manualRun, pendingRuns, plannedMeasures, runIdOf } from '@/engine/runs'
-import { roundRunPlan } from '@/engine/running'
+import { hasRaceDate, roundRunPlan } from '@/engine/running'
 import { addDays, fmtKm, fmtTime, mondayOf, todayISO, uid, weekday } from '@/engine/utils'
 import { skipRest } from './rest'
 import { REMOTE } from './supabase'
@@ -462,45 +463,131 @@ export function saveDraft(clientId: string, draft: Draft): void {
   mutate((d) => { d.drafts[clientId] = draft })
 }
 
-export function submitQuestionnaire(clientId: string, q: Questionnaire, today = todayISO()): Program {
-  let program!: Program
-  mutate((d) => {
-    const version = d.questionnaires.filter((x) => x.clientId === clientId).length + 1
-    d.questionnaires.push({ id: uid('q'), clientId, version, data: q, at: new Date().toISOString() })
-    const existing = programOf(d, clientId)
-    let changed = !!existing // « programme régénéré » seulement quand un programme est remplacé
-    if (q.mode === 'libre' && existing && isLibre(existing)) {
-      // mode libre déjà en place : le formulaire (identité, blessures, course) se met à jour ; les séances libres et le planning ne bougent pas,
-      // seul le plan de course MIND (s'il y en a un) est régénéré
+/**
+ * Carnet du client pour le formulaire `q` : celui du programme actuel s'il en a un (séances, plannings, exercices perso, allures),
+ * sinon un carnet vide. Muscu qui passe de MIND au client avec `fromCurrent` : un modèle par séance de muscu de la semaine.
+ */
+function carnetFor(d: DB, clientId: string, existing: Program | undefined, q: Questionnaire, today: string, fromCurrent: boolean): LibrePlan {
+  const plan: LibrePlan = existing?.libre ? structuredClone(existing.libre) : emptyCarnet(customExercisesOf(d, clientId))
+  if (fromCurrent && existing && coachingOf(q).muscu === 'libre' && guidedSports(existing).includes('muscu') && !templatesOf(plan, 'muscu').length) {
+    const conv = libreFromProgram(existing, today)
+    plan.templates.push(...conv.templates)
+    plan.planning = conv.planning
+  }
+  return plan
+}
+
+/** Ancien format « muscu libre + course MIND » → programme de course MIND + muscu dans le carnet (en place, rien n'est perdu). */
+function migrateInPlace(p: Program | undefined): void {
+  const m = p && migrateLegacyMix(p)
+  if (p && m) Object.assign(p, m)
+}
+
+/**
+ * Applique un formulaire au compte : programme MIND (sports accompagnés) avec, à côté, le carnet du sport que le client gère lui-même,
+ * ou mode libre (rien d'accompagné). L'historique est toujours gardé. Renvoie le programme actif et le texte du journal.
+ */
+function applyQuestionnaire(d: DB, clientId: string, q: Questionnaire, today: string, fromCurrent: boolean): { program: Program; log?: string } {
+  const existing = programOf(d, clientId)
+  migrateInPlace(existing)
+  if (q.mode === 'libre') {
+    if (existing && isLibre(existing)) {
+      // mode libre déjà en place : le formulaire (identité, blessures) se met à jour ; les séances libres et le planning ne bougent pas
       existing.q = { ...existing.q, ...q, mode: 'libre' }
       Object.assign(existing, applyRunPlan(existing, existing.q, today))
       syncLibre(d, existing, today)
-      program = existing
-      changed = false
-    } else if (q.mode === 'libre') {
-      if (existing) existing.status = 'archive'
-      program = newLibreProgram(q, { clientId, now: today, customExercises: customExercisesOf(d, clientId) })
-      d.programs.push(program)
-      syncLibre(d, program, today)
-    } else if (existing && isLibre(existing)) {
-      // Libre → MIND : l'ancien programme est archivé, son historique reste lisible (lastPerformance, Progress)
-      existing.status = 'archive'
-      program = generateProgram({ ...q, mode: 'genere', startDate: q.startDate || today }, { clientId, now: today })
-      program.clientId = clientId
-      d.programs.push(program)
-    } else {
-      program = existing ? regenerateProgram(existing, q, today) : generateProgram({ ...q, startDate: q.startDate || today }, { clientId, now: today })
-      program.clientId = clientId
-      if (existing) d.programs = d.programs.filter((p) => p.id !== existing.id)
-      d.programs.push(program)
+      return { program: existing }
     }
+    const plan = carnetFor(d, clientId, existing, q, today, fromCurrent)
+    if (existing) existing.status = 'archive'
+    const program = newLibreProgram(q, { clientId, now: today, templates: plan.templates, planning: plan.planning, customExercises: plan.customExercises, suggestLoads: plan.suggestLoads })
+    program.libre = plan // tout le carnet : plannings, allures, exercices perso, réponses déjà données
+    d.programs.push(program)
+    syncLibre(d, program, today)
+    return { program, log: existing ? 'Passage en mode libre.' : undefined }
+  }
+  const plan = q.ownSport ? carnetFor(d, clientId, existing, q, today, fromCurrent) : existing?.libre && structuredClone(existing.libre)
+  let program: Program
+  let log: string | undefined
+  if (existing && isLibre(existing)) {
+    // Libre → MIND : l'ancien programme est archivé, son historique reste lisible (lastPerformance, Progress)
+    existing.status = 'archive'
+    program = generateProgram({ ...q, mode: 'genere', startDate: q.startDate || today }, { clientId, now: today })
+    log = 'Passage de « J\'ai déjà mon programme » à un programme MIND.'
+  } else if (existing) {
+    program = regenerateProgram(existing, q, today)
+    carryCarnetSessions(existing, program, today)
+    d.programs = d.programs.filter((p) => p.id !== existing.id)
+    log = 'Programme régénéré après modification du formulaire.'
+  } else {
+    program = generateProgram({ ...q, startDate: q.startDate || today }, { clientId, now: today })
+  }
+  program.clientId = clientId
+  // carnet : actif pour le sport géré par le client, gardé en sommeil sinon (ses séances reviennent s'il repasse en libre)
+  if (plan) program.libre = plan
+  d.programs.push(program)
+  if (hasCarnet(program)) syncLibre(d, program, today)
+  return { program, log }
+}
+
+/** Séances du carnet ou « en plus » déjà commencées à partir d'aujourd'hui : gardées quand le programme est régénéré. */
+function carryCarnetSessions(from: Program, to: Program, today: string): void {
+  for (const s of allSessions(from)) {
+    if (!(isCarnet(s) || s.extra) || s.date < today || !sessionHasData(s)) continue
+    const w = to.weeks.find((x) => x.startDate === mondayOf(s.date))
+    if (!w || w.sessions.some((x) => x.id === s.id)) continue
+    w.sessions.push({ ...s, weekN: w.n })
+    w.sessions.sort((a, b) => a.date.localeCompare(b.date))
+  }
+}
+
+export function submitQuestionnaire(clientId: string, q0: Questionnaire, today = todayISO(), opts: { fromCurrent?: boolean } = {}): Program {
+  let program!: Program
+  // ancien format « libre + plan de course MIND » : compris comme « course MIND + muscu libre »
+  const q = normalizeCoaching(q0)
+  mutate((d) => {
+    const version = d.questionnaires.filter((x) => x.clientId === clientId).length + 1
+    d.questionnaires.push({ id: uid('q'), clientId, version, data: q, at: new Date().toISOString() })
+    const isNew = !programOf(d, clientId)
+    const res = applyQuestionnaire(d, clientId, q, today, opts.fromCurrent ?? true)
+    program = res.program
     delete d.drafts[clientId]
     const pr = d.profiles.find((p) => p.id === clientId)
     if (pr) { pr.onboarded = true; pr.firstName = q.firstName || pr.firstName }
-    if (changed) logEdit(d, program, isLibre(existing) ? 'Passage de « J\'ai déjà mon programme » à un programme MIND.' : q.mode === 'libre' ? 'Passage en mode libre.' : 'Programme régénéré après modification du formulaire.')
-    else if (!existing) for (const c of coachIds(d)) if (c !== clientId) notify(d, c, 'Nouveau programme', q.mode === 'libre' ? `${q.firstName || 'Un client'} utilise MIND comme carnet (mode libre).` : `${q.firstName || 'Un client'} vient de remplir son formulaire.`, `/coach/client/${clientId}`)
+    if (res.log) logEdit(d, program, res.log)
+    else if (isNew) for (const c of coachIds(d)) if (c !== clientId) notify(d, c, 'Nouveau programme', q.mode === 'libre' ? `${q.firstName || 'Un client'} utilise MIND comme carnet (mode libre).` : `${q.firstName || 'Un client'} vient de remplir son formulaire.`, `/coach/client/${clientId}`)
   })
   return program
+}
+
+/**
+ * Change l'accompagnement d'un sport sans repasser par le formulaire : « libre » (le client gère ses séances) ou « non » (il ne le pratique pas).
+ * Passer un sport sous MIND demande ses réponses : c'est le formulaire (`/onboarding?edit=1`).
+ * `fromCurrent` : muscu MIND → libre, un modèle par séance de muscu de la semaine en cours (sinon, carnet vide).
+ */
+export function setCoaching(clientId: string, sport: Sport, choice: Exclude<Coaching, 'mind'>, opts: { fromCurrent?: boolean; today?: string } = {}): Program | undefined {
+  const today = opts.today ?? todayISO()
+  let created: Program | undefined
+  mutate((d) => {
+    const cur = programOf(d, clientId)
+    if (!cur) return
+    migrateInPlace(cur)
+    const c = coachingOf(cur.q)
+    if (c[sport] === choice) return
+    c[sport] = choice
+    const other: Sport = sport === 'muscu' ? 'course' : 'muscu'
+    // course MIND dont la course est passée : plus de plan à garder
+    if (c[other] === 'mind' && other === 'course' && hasRaceDate(cur.q.run) && cur.q.run.raceDate <= today) c.course = 'libre'
+    const q = withCoaching({ ...cur.q, startDate: today }, c)
+    d.questionnaires.push({ id: uid('q'), clientId, version: d.questionnaires.filter((x) => x.clientId === clientId).length + 1, data: q, at: new Date().toISOString() })
+    const res = applyQuestionnaire(d, clientId, q, today, opts.fromCurrent ?? true)
+    created = res.program
+    const label = sport === 'muscu' ? 'musculation' : 'course'
+    logEdit(d, created, choice === 'libre' ? `${label[0].toUpperCase()}${label.slice(1)} : le client gère ses propres séances.` : `${label[0].toUpperCase()}${label.slice(1)} : retirée du programme.`)
+    const m = me(d)
+    if (m.role === 'coach' && m.id !== clientId) notify(d, clientId, `${m.firstName} a modifié ton accompagnement`, choice === 'libre' ? `Ta ${label} : tes propres séances, dans « Mes séances ».` : `Ta ${label} n'est plus dans ton programme.`, choice === 'libre' ? '/app/sessions' : '/app/today')
+  })
+  return created
 }
 
 export function replaceProgram(program: Program): void {
@@ -523,8 +610,10 @@ export function startNextCycle(clientId: string): void {
     const cur = programOf(d, clientId)
     if (!cur || isLibre(cur)) return // pas de fin de cycle en mode libre
     const next = nextStrengthCycle(cur)
+    if (cur.libre) next.libre = structuredClone(cur.libre) // le carnet suit le nouveau cycle
     cur.status = 'termine'
     d.programs.push(next)
+    if (hasCarnet(next)) syncLibre(d, next)
     logEdit(d, next, `Cycle ${next.cycle} généré.`)
   })
 }
@@ -579,7 +668,7 @@ export function deleteSession(programId: string, sessionId: string, today = toda
     const s = p && findSession(p, sessionId)
     if (!p || !s) return
     for (const w of p.weeks) w.sessions = w.sessions.filter((x) => x.id !== s.id)
-    if (isLibre(p) && p.libre && s.templateId && !s.extra) {
+    if (hasCarnet(p) && p.libre && s.templateId && !s.extra) {
       const days = [s.date, s.movedFrom].filter((x): x is string => !!x && x >= today)
       if (s.sport === 'course') p.libre.runRemoved = [...new Set([...(p.libre.runRemoved ?? []), ...days])].sort()
       else p.libre.removed = [...new Set([...(p.libre.removed ?? []), ...days])].sort()
@@ -588,7 +677,7 @@ export function deleteSession(programId: string, sessionId: string, today = toda
       if (r.matchedSessionId === s.id) { r.status = 'ignoree'; r.matchedSessionId = undefined; r.note = 'Séance supprimée de l\'agenda.' }
     }
     refreshSlots(p, [s.date])
-    if (isLibre(p) && p.libre) syncLibre(d, p, today)
+    if (hasCarnet(p)) syncLibre(d, p, today)
     logEdit(d, p, `« ${s.title} » du ${s.date} supprimée.`)
   })
   return () => {
@@ -830,8 +919,8 @@ export function finishStrength(programId: string, sessionId: string, feeling: nu
         d.records.push({ id: uid('pr'), clientId: p.clientId, exerciseId: e.exerciseId, kg: best.kg, reps: best.reps, e1rm: e1, date: s.date, sessionId: s.id })
       }
     }
-    if (isLibre(p)) {
-      // mode libre : la rotation repart du dernier modèle fait, les charges ne sont suggérées que si l'interrupteur est activé
+    if (isLibre(p) || (hasCarnet(p) && isCarnet(s))) {
+      // mode libre ou séance du carnet : la rotation repart du dernier modèle fait, les charges ne sont suggérées que si l'interrupteur est activé
       syncLibre(d, p, today)
     } else {
       const res = adjustLoadsAfterSession(p, sessionId, today)
@@ -872,8 +961,10 @@ export function addCheckin(c: Omit<Checkin, 'id'>, today = todayISO()): void {
     d.checkins.push(full)
     const p = programOf(d, c.clientId)
     if (!p || !c.sessionId) return
-    // mode libre : MIND ne remplace ni n'allège rien tout seul (la course MIND, elle, s'adapte)
-    if (isLibre(p) && findSession(p, c.sessionId)?.sport !== 'course') return
+    // mode libre et séances du carnet : MIND ne remplace ni n'allège rien tout seul (le sport qu'il accompagne, lui, s'adapte)
+    const cs = findSession(p, c.sessionId)
+    if (cs && isCarnet(cs)) return
+    if (isLibre(p) && cs?.sport !== 'course') return
     // plus d'alerte de suivi envoyée à l'admin (décision du 2026-12-11) : la douleur ne sert qu'à adapter la séance
     const res = applyCheckin(p, c.sessionId, full, today)
     Object.assign(p, res.program)
@@ -942,6 +1033,8 @@ export function runDailyJobs(today = todayISO()): void {
     for (const cid of new Set(d.programs.filter((x) => x.status === 'actif' && (!REMOTE || x.clientId === d.sessionUserId)).map((x) => x.clientId))) proposeRecordPaces(d, cid, today)
     // en ligne, chacun ne gère que son propre programme (le coach ne rejoue pas les tâches de ses clients)
     for (const p of d.programs.filter((x) => x.status === 'actif' && (!REMOTE || x.clientId === d.sessionUserId))) {
+      // ancien format « muscu libre + course MIND » : devient un programme de course MIND avec la muscu dans le carnet
+      migrateInPlace(p)
       if (isLibre(p)) {
         // mode libre : séances manquées simplement « manquées », fenêtre glissante prolongée, bilan du dimanche sans suggestion
         syncLibre(d, p, today)
@@ -956,6 +1049,8 @@ export function runDailyJobs(today = todayISO()): void {
         }
         continue
       }
+      // sport géré par le client : ses séances passées non faites deviennent « manquées », la fenêtre du carnet avance
+      if (hasCarnet(p)) syncLibre(d, p, today)
       const res = handleMissed(p, today, p.q.availableDays)
       if (res.adaptations.length) {
         Object.assign(p, res.program)
@@ -994,9 +1089,10 @@ function libreEdited(d: DB, p: Program, what: string, log: string): void {
   const m = me(d)
   if (m.role === 'coach' && m.id !== p.clientId) notify(d, p.clientId, `${m.firstName} ${what}`, 'Ouvre « Mes séances » pour voir le changement.', '/app/sessions')
 }
+/** Programme dont le carnet est actif (mode libre, ou sport géré par le client à côté d'un programme MIND). */
 const libreOf = (d: DB, programId: string): Program | undefined => {
   const p = d.programs.find((x) => x.id === programId)
-  return p && isLibre(p) && p.libre ? p : undefined
+  return p && hasCarnet(p) && p.libre ? p : undefined
 }
 
 /** Crée ou met à jour une séance modèle ; les séances futures vierges sont recalculées. */
@@ -1105,7 +1201,7 @@ export function addExtraSession(programId: string, src: ExtraSource, today = tod
   let sessionId = ''
   mutate((d) => {
     // programme MIND : sortie libre (course) ou copie d'une de ses séances ; modèles et séance vide = mode libre
-    const p = src === 'course' || (typeof src === 'object' && 'copyOf' in src) ? d.programs.find((x) => x.id === programId) : libreOf(d, programId)
+    const p = src === 'course' || (typeof src === 'object' && ('copyOf' in src || 'run' in src)) ? d.programs.find((x) => x.id === programId) : libreOf(d, programId)
     if (!p) return
     const res = withExtraSession(p, today, src, historyOf(d, p), date ? { date } : {})
     if (!res.sessionId) return
@@ -1134,28 +1230,14 @@ export function applySessionToTemplate(programId: string, sessionId: string): vo
 }
 
 /**
- * MIND → Libre. L'ancien programme passe en « archive » (son historique reste visible dans lastPerformance et Progress).
+ * MIND → muscu libre (« J'ai déjà mon programme de musculation »). Un plan de course MIND est gardé (régénéré à partir d'aujourd'hui)
+ * tant que la course n'est pas passée : on obtient alors « course MIND + muscu libre ». Sinon, mode libre.
  * `fromCurrent` : un modèle par séance de muscu distincte de la semaine en cours + le planning en jours fixes correspondant.
  */
 export function switchToLibre(clientId: string, fromCurrent: boolean, today = todayISO()): Program | undefined {
-  let created: Program | undefined
-  mutate((d) => {
-    const cur = programOf(d, clientId)
-    if (!cur || isLibre(cur) || cur.type === 'course') return // pas de muscu à libérer dans un programme de course seule
-    const conv = fromCurrent ? libreFromProgram(cur, today) : undefined
-    // muscu libre + course MIND : le plan de course est conservé (régénéré à partir d'aujourd'hui) tant que la course n'est pas passée
-    const keepRun = cur.type === 'mixte' && cur.q.run.raceDate > today
-    const q: Questionnaire = { ...cur.q, mode: 'libre', programType: keepRun ? 'mixte' : 'muscu' }
-    cur.status = 'archive'
-    d.questionnaires.push({ id: uid('q'), clientId, version: d.questionnaires.filter((x) => x.clientId === clientId).length + 1, data: q, at: new Date().toISOString() })
-    created = newLibreProgram(q, { clientId, now: today, templates: conv?.templates, planning: conv?.planning, customExercises: customExercisesOf(d, clientId) })
-    d.programs.push(created)
-    syncLibre(d, created, today)
-    logEdit(d, created, fromCurrent ? 'Passage en mode libre à partir du programme MIND.' : 'Passage en mode libre.')
-    const m = me(d)
-    if (m.role === 'coach' && m.id !== clientId) notify(d, clientId, `${m.firstName} a passé ton programme en mode libre`, 'Retrouve tes séances dans « Mes séances ».', '/app/sessions')
-  })
-  return created
+  const cur = programOf(db, clientId)
+  if (!cur || isLibre(cur) || !guidedSports(cur).includes('muscu')) return undefined // pas de muscu MIND à libérer
+  return setCoaching(clientId, 'muscu', 'libre', { fromCurrent, today })
 }
 
 // ------------------------------------------------------------------ commentaires & notifications

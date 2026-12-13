@@ -8,12 +8,12 @@ Elle s'installe sur l'écran d'accueil de l'iPhone et s'utilise comme une app na
 **D'où elle vient.** MIND est né d'un besoin simple : avoir un programme prêt avant chaque séance, et un seul endroit où ranger tout le reste (musculation, course, pesée quotidienne, diète) au lieu de plusieurs apps et notes. D'autres personnes avec le même besoin l'utilisent depuis, et leurs retours font évoluer l'app.
 
 **L'objectif.** N'importe qui doit pouvoir utiliser MIND pour :
-- se faire construire un programme de course, de muscu ou des deux, ou suivre son propre programme (mode libre) ;
+- choisir, sport par sport, ce que MIND accompagne : un programme de course, de muscu ou des deux, avec ses propres séances pour l'autre sport (ex. marathon MIND + muscu libre), ou suivre entièrement son propre programme (mode libre) ;
 - suivre tout le reste au même endroit : poids, diète, récupération, records, montre.
 
 **Le compte « coach » est une vue d'administrateur, pas du coaching.** Il ne sert pas à faire des retours aux utilisateurs. Il permet de voir ce que font les comptes et d'aider quelqu'un quand quelque chose bloque. Dans le code et dans ce README, « coach » et « client » désignent seulement ces deux rôles.
 
-**Depuis le 2026-12-11, l'admin a la même app que tout le monde** (Aujourd'hui, Programme, Progrès, Profil). Sa partie admin est dans **Profil** : l'étiquette « Admin », puis « Utilisateurs » (`/admin`, `src/pages/Admin.tsx`) avec le code d'invitation et la fiche de chaque compte (`/coach/client/:id`, adresse gardée pour les anciennes notifications). Ce qu'on peut y faire : voir les données, modifier le programme ou le formulaire, passer en mode libre, supprimer le compte. **Plus aucune alerte de suivi** : ni statut « en retard / décroche », ni page Alertes, ni notification « Douleur signalée » / « Motivation en baisse » envoyée à l'admin (la douleur sert seulement à adapter la séance).
+**Depuis le 2026-12-11, l'admin a la même app que tout le monde** (Aujourd'hui, Programme, Progrès, Profil). Sa partie admin est dans **Profil** : l'étiquette « Admin », puis « Utilisateurs » (`/admin`, `src/pages/Admin.tsx`) avec le code d'invitation et la fiche de chaque compte (`/coach/client/:id`, adresse gardée pour les anciennes notifications). Ce qu'on peut y faire : voir les données, modifier le programme ou le formulaire, changer l'accompagnement de chaque sport, supprimer le compte. **Plus aucune alerte de suivi** : ni statut « en retard / décroche », ni page Alertes, ni notification « Douleur signalée » / « Motivation en baisse » envoyée à l'admin (la douleur sert seulement à adapter la séance).
 
 **Où en est le projet.** MIND est utilisé par un petit groupe de personnes et continue d'évoluer. L'ambition est d'en faire le meilleur produit possible. Les étapes envisagées pour l'ouvrir plus largement sont une app sur l'App Store et un accès Garmin officiel pour tout le monde, sans clé personnelle. Ce n'est pas pour tout de suite.
 
@@ -78,7 +78,7 @@ Profils testés : débutant hypertrophie 3×/sem · intermédiaire force 4×/sem
 - **distance sans date** : plan de la durée idéale (`PREP[distance].idealMax`, ex. 10 semaines pour un 10 km), terminé par une **course test en solo** le jour de la sortie longue ; `Program.raceDate` reste vide ;
 - **Garder la forme** (`run.forme`) : cycle de 8 semaines sans course ni affûtage, phase `Base`, volume stable autour du volume actuel, une semaine allégée toutes les 4, **une seule séance rythmée** qui alterne fartlek, côtes et seuil. Les étapes « objectif chrono » et « volume au pic » sont sautées.
 
-Un plan sans course datée repart pour un nouveau cycle : bouton « Générer le cycle suivant » (programme MIND), automatiquement en mode libre avec plan de course MIND (`syncFree`).
+Un plan sans course datée repart pour un nouveau cycle : bouton « Générer le cycle suivant » (le carnet du sport géré par le client suit le nouveau cycle).
 
 ## 4. Comment ça marche
 
@@ -96,9 +96,20 @@ shared/        Code IA partagé avec les Edge Functions
 supabase/      Schéma SQL, sécurité (RLS), fonctions serveur
 ```
 
-### Mode libre (« J'ai déjà mon programme »)
+### Accompagnement sport par sport
 
-Au premier écran du formulaire, le client choisit entre « MIND me crée mon programme » (défaut) et « J'ai déjà mon programme ». En mode libre, MIND ne génère rien : il sert de carnet d'entraînement.
+Deux questions ouvrent le formulaire (`src/pages/Onboarding.tsx`) :
+1. **« Sur quoi veux-tu que MIND t'accompagne ? »** Musculation, Course à pied, Les deux, ou « Rien, j'ai déjà mon programme » (mode libre).
+2. Si un seul sport est accompagné, **« Et la musculation ? » / « Et la course ? »** : « J'en fais, avec mes propres séances » ou « Je n'en fais pas ».
+
+- **Données** : `q.programType` = sports accompagnés, `q.ownSport` = sport géré par le client à côté (ex. `programType: 'course', ownSport: 'muscu'`), `mode: 'libre'` = rien d'accompagné. Lecture et écriture : `coachingOf` / `withCoaching` (`src/engine/libre.ts`). Le programme MIND porte alors un **carnet** (`program.libre`) pour l'autre sport : mêmes séances modèles, plannings et « Mes séances » que le mode libre. `syncFree` le place dans les semaines du programme sans toucher aux séances de MIND ; MIND ne déplace, n'allège ni ne personnalise jamais une séance du carnet (`isCarnet`), et ses bilans ne s'appuient que sur les séances qu'il accompagne.
+- **Avertissement, jamais de déplacement** (`src/engine/mix.ts`) : jambes chargées (≥ 6 séries hors mollets) le jour ou le lendemain de la sortie longue, ou la veille d'une sortie longue ou d'une séance de qualité ; côté course libre, une sortie longue ou de qualité collée de la même façon à une grosse séance de jambes de MIND. Affiché sous la séance dans l'agenda, et dans l'aperçu du planning (« MIND te prévient »).
+- **Profil → Mon accompagnement** (`src/ui/coaching.tsx`, aussi sur la fiche d'un client) : une ligne par sport. « Mes propres séances » et « Je n'en fais pas » s'appliquent tout de suite (`setCoaching`, avec « Partir de mon programme actuel / de zéro » pour la muscu) ; « MIND m'accompagne » ouvre le formulaire (`/onboarding?edit=1&mind=muscu|course`). Le carnet d'un sport repassé sous MIND est gardé en sommeil.
+- **Ancien format** « J'ai déjà mon programme + plan de course MIND » (mode libre avec `type: 'mixte'`) : converti en place au lancement (`migrateLegacyMix`, tâches du jour) en programme de course MIND + muscu dans le carnet, séances et historique gardés ; un ancien formulaire est compris de la même façon (`normalizeCoaching`).
+
+### Mode libre (« Rien, j'ai déjà mon programme »)
+
+En mode libre, MIND ne génère rien : il sert de carnet d'entraînement, pour la muscu comme pour la course.
 
 - **Séances modèles** (Push, Pull, Legs…) : exercices ordonnés par glisser-déposer, séries, reps min–max, repos, poids de départ et note facultatifs. Exercices perso possibles (ids `custom:…`, suivis comme les autres, sans alternatives automatiques).
 - **Planning** : *jours fixes* (un modèle par jour) ou *à la suite* (jours cochés + ordre des modèles, MIND enchaîne A → B → C → A…). En rotation, une séance manquée ne consomme pas son tour.
@@ -108,7 +119,7 @@ Au premier écran du formulaire, le client choisit entre « MIND me crée mon pr
 - **Allures de la course libre** (carte « Mes allures ») : **celles de la montre en priorité** (`vmaFromWatch` : meilleure sortie d'au moins 3 km des 120 derniers jours, ramenée au 10 km par Riegel puis à la VMA), sinon la VMA saisie (`manualVma`), sinon une valeur par défaut. Les séances futures sont recalculées à chaque synchronisation. Les fractionnés perso sont comparés aux tours de la montre comme ceux du plan MIND.
 - **Fin de séance** : si la séance diffère de son modèle, MIND propose de garder les changements. **Séance en plus** (bouton sur Aujourd'hui) : n'avance pas la rotation ; un modèle de muscu ou de course, une séance vide, ou une sortie de course libre (km, temps, ressenti).
 - **Suggestions de charge** (Profil, désactivées par défaut) : double progression du moteur (`nextLoad`, `src/engine/adapt.ts`).
-- **Course : plan MIND ou séances perso, l'un ou l'autre** (dans le formulaire libre, « Et la course ? ») : *mes propres séances* (course libre ci-dessus), ou *un plan de course MIND* généré et adapté par MIND (séances clés manquées déplacées, VMA, allègement sur douleur), dans les mêmes semaines que le carnet ; la muscu libre n'est jamais touchée. Avec le plan MIND, les séances de course perso ne sont pas planifiées (seule une « Séance en plus » ponctuelle reste possible). *Muscu MIND + course libre* : bouton « Sortie libre » sur Aujourd'hui (km, temps, ressenti).
+- **Course MIND + muscu libre, muscu MIND + course libre** : voir « Accompagnement sport par sport » ci-dessus. Un programme MIND garde aussi le bouton « Sortie libre » sur Aujourd'hui (km, temps, ressenti).
 - Aucun décalage automatique, aucune semaine allégée, aucun remplacement d'exercice. Restent actifs : alertes douleur / « décroche » / commentaires, et un bilan du dimanche sans suggestion de structure.
 - **Passer d'un mode à l'autre** (Profil, ou fiche client côté coach) : l'ancien programme est archivé, l'historique (`lastPerformance`, Progrès) est conservé.
 - **Données** : tout vit dans l'enregistrement `Program` (`mode`, `libre`), donc synchronisé avec le coach comme le reste ; aucune migration SQL. Code : `src/engine/libre.ts` (pur), écrans `src/ui/free.tsx`.

@@ -42,7 +42,8 @@ export function handleMissed(program: Program, today: string, availableDays: num
   for (const w of p.weeks) {
     // une sortie libre / séance en plus jamais commencée n'est pas une séance manquée : elle disparaît
     w.sessions = w.sessions.filter((s) => !(s.extra && s.status === 'prevue' && s.date < today && !(s.exercises ?? []).some((e) => e.logs.length)))
-    const missed = w.sessions.filter((s) => s.status === 'prevue' && s.date < today)
+    // séances du carnet (sport géré par le client) : jamais déplacées par MIND, `syncFree` les marque « manquées »
+    const missed = w.sessions.filter((s) => s.status === 'prevue' && s.date < today && !s.templateId)
     for (const s of missed.sort((a, b) => priorityOf(a) - priorityOf(b))) {
       const important = s.kind === 'longue' || isQuality(s.kind)
       const snapshot = [clone(s)]
@@ -311,9 +312,17 @@ const WATCH_SOURCES = new Set(['garmin', 'google', 'fit'])
  * sinon leurs km (données Garmin / Google) partiraient vers Claude dans un total que le filtre `stripWatchData` ne peut plus voir.
  */
 export function weekStatsForAI(p: Program, weekN: number): WeekStats {
-  const q = clone(p)
+  const q = guidedOnly(p)
   for (const w of q.weeks) w.sessions = w.sessions.filter((s) => !(s.runLog && WATCH_SOURCES.has(s.runLog.source)))
   return weekStats(q, weekN)
+}
+
+/** Le programme sans les séances du carnet : les suggestions de MIND ne portent que sur ce qu'il accompagne. */
+export function guidedOnly(p: Program): Program {
+  if (!p.weeks.some((w) => w.sessions.some((s) => s.templateId))) return clone(p)
+  const q = clone(p)
+  for (const w of q.weeks) w.sessions = w.sessions.filter((s) => !s.templateId)
+  return q
 }
 
 export interface Suggestion { type: 'scale_week'; weekN: number; factor: number }
@@ -323,7 +332,7 @@ export function applyScale(program: Program, weekN: number, factor: number): Pro
   const w = p.weeks.find((x) => x.n === weekN)
   if (!w) return p
   for (const s of w.sessions) {
-    if (s.status !== 'prevue') continue
+    if (s.status !== 'prevue' || s.templateId) continue // les séances du carnet restent celles du client
     for (const e of s.exercises ?? []) resizeSets(e, Math.max(1, Math.round(e.sets * factor)))
     syncRoundsFromMembers(s)
     if (s.run && s.kind !== 'course') {
@@ -337,10 +346,12 @@ export function applyScale(program: Program, weekN: number, factor: number): Pro
 /** Fallback sans IA : propose des ajustements prudents pour la semaine suivante. */
 export function ruleBasedWeeklyAnalysis(p: Program, weekN: number, today: string): { summary: string; suggestions: Adaptation[] } {
   const st = weekStats(p, weekN)
+  // suggestions : d'après les séances accompagnées par MIND seulement (une séance libre sautée n'allège pas le plan MIND)
+  const sg = p.weeks.some((w) => w.sessions.some((s) => s.templateId)) ? weekStats(guidedOnly(p), weekN) : st
   const next = weekN + 1
   const sug: Adaptation[] = []
   const parts: string[] = []
-  const rate = st.planned ? st.done / st.planned : 1
+  const rate = sg.planned ? sg.done / sg.planned : 1
   parts.push(`${st.done} séance${st.done > 1 ? 's' : ''} sur ${st.planned} prévue${st.planned > 1 ? 's' : ''}.`)
   if (st.km) parts.push(`${fmtKm(st.km)} km courus.`)
   if (st.tonnage) parts.push(`Tonnage : ${Math.round(st.tonnage).toLocaleString('fr-FR')} kg.`)
@@ -352,13 +363,13 @@ export function ruleBasedWeeklyAnalysis(p: Program, weekN: number, today: string
         text: `Semaine chargée à reprendre doucement : réduire de 20 % le volume de la semaine ${next} pour retrouver du rythme.`,
         payload: { type: 'scale_week', weekN: next, factor: 0.8 } satisfies Suggestion,
       })
-    } else if (st.avgFeeling !== null && st.avgFeeling >= 8) {
+    } else if (sg.avgFeeling !== null && sg.avgFeeling >= 8) {
       sug.push({
         id: uid('ad'), clientId: p.clientId, programId: p.id, date: today, kind: 'suggestion_ia', status: 'propose',
-        text: `Ressenti très dur cette semaine (${st.avgFeeling.toFixed(1).replace('.', ',')}/10) : alléger la semaine ${next} de 15 %.`,
+        text: `Ressenti très dur cette semaine (${sg.avgFeeling.toFixed(1).replace('.', ',')}/10) : alléger la semaine ${next} de 15 %.`,
         payload: { type: 'scale_week', weekN: next, factor: 0.85 } satisfies Suggestion,
       })
-    } else if (st.easyRate !== null && st.easyRate > 0.6 && rate >= 0.8) {
+    } else if (sg.easyRate !== null && sg.easyRate > 0.6 && rate >= 0.8) {
       parts.push('Les séries étaient faciles : les charges vont monter plus vite.')
     } else if (rate === 1) {
       parts.push('Semaine complète : bravo, continue comme ça.')

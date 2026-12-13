@@ -319,6 +319,8 @@ export function generateProgram(q: Questionnaire, opts: GenerateOptions = {}): P
 export function nextStrengthCycle(prev: Program, today = todayISO()): Program {
   const keepRun = prev.q.programType !== 'muscu' && !hasRaceDate(prev.q.run)
   const q: Questionnaire = { ...prev.q, startDate: addDays(mondayOf(today), 7), programType: keepRun ? prev.q.programType : 'muscu' }
+  // sport géré par le client : seulement s'il n'est pas (devenu) accompagné par MIND ; son carnet suit le programme (store)
+  if (q.ownSport && (q.programType === 'mixte' || q.programType === q.ownSport)) delete q.ownSport
   const next = generateProgram(q, { clientId: prev.clientId, now: today })
   next.cycle = prev.cycle + 1
   return next

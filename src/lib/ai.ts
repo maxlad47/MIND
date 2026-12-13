@@ -41,7 +41,8 @@ export async function personalizeInBackground(programId: string): Promise<boolea
     raceDistance: p.raceDistance, objective: p.objective,
     weeks: p.weeks.map((w) => ({
       n: w.n, phase: w.phase, light: w.light,
-      sessions: w.sessions.map((s) => ({
+      // séances du client (carnet) : jamais envoyées ni modifiées, seules celles de MIND se personnalisent
+      sessions: w.sessions.filter((s) => !s.templateId).map((s) => ({
         id: s.id, title: s.title, kind: s.kind,
         exercises: (s.exercises ?? []).map((e) => ({ exerciseId: e.exerciseId, alternatives: alternativesFor(e.exerciseId, p.q.injuries, p.q.strength.level).slice(0, 4).map((a) => a.id) })),
       })),
@@ -57,7 +58,7 @@ export async function personalizeInBackground(programId: string): Promise<boolea
     const pr = d.programs.find((x) => x.id === programId)
     if (!pr) return
     for (const sw of out.swaps) {
-      const s = allSessions(pr).find((x) => x.id === sw.sessionId)
+      const s = allSessions(pr).find((x) => x.id === sw.sessionId && !x.templateId)
       const e = s?.exercises?.find((x) => x.exerciseId === sw.exerciseId)
       if (!e || !EXERCISE_BY_ID[sw.replacementId]) continue
       const ok = alternativesFor(sw.exerciseId, pr.q.injuries, pr.q.strength.level).some((a) => a.id === sw.replacementId)

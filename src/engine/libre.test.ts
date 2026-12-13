@@ -3,7 +3,7 @@ import { allSessions, handleMissed } from './adapt'
 import { EXERCISE_BY_ID, exerciseOf, makeCustomExercise, registerCustomExercises } from './exercises'
 import { BASE_Q, P_DEBUTANT, P_MIXTE } from './fixtures'
 import {
-  applyRunPlan, diffSessionTemplate, emptyPlanning, estimateLiftsFromHistory, isFreeRun, libreFromProgram, newLibreProgram, newTemplate, newTemplateExercise,
+  applyRunPlan, diffSessionTemplate, newRunTemplate, emptyPlanning, estimateLiftsFromHistory, isFreeRun, libreFromProgram, newLibreProgram, newTemplate, newTemplateExercise,
   syncFree, templateFromSession, withExtraSession, WEEKS_AHEAD,
 } from './libre'
 import { generateProgram } from './program'
@@ -197,6 +197,17 @@ describe('mode libre : séance en plus', () => {
     expect(run.sport).toBe('course')
     expect(isFreeRun(run)).toBe(true)
     expect(isFreeRun(find(program, MON))).toBe(false)
+  })
+
+  it('séance de course construite (type, étapes) : prévue avec ses étapes, sans entrer dans le carnet', () => {
+    const p = mk([PUSH], fixed({ 0: PUSH }))
+    const t = { ...newRunTemplate('vma', '6 × 800 m') }
+    const { program, sessionId } = withExtraSession(p, MON, { run: t })
+    const run = allSessions(program).find((s) => s.id === sessionId)!
+    expect(run).toMatchObject({ sport: 'course', kind: 'vma', title: '6 × 800 m', extra: true, date: MON })
+    expect(run.run?.steps?.length).toBeGreaterThan(0)
+    expect(isFreeRun(run)).toBe(false)
+    expect(program.libre!.templates.some((x) => x.id === t.id)).toBe(false)
   })
 })
 

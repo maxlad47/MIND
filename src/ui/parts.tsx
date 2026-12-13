@@ -117,7 +117,10 @@ function Scale({ label, value, onChange, low, high }: { label: string; value: nu
 
 export function CheckinSheet({ open, onClose, clientId, sessionId, onDone }: { open: boolean; onClose: () => void; clientId: string; sessionId: string; onDone: () => void }) {
   const db = useDB()
-  const libre = isLibre(programOf(db, clientId))
+  // mode libre, ou séance du carnet dans un programme MIND : MIND n'adapte rien tout seul
+  const prog = programOf(db, clientId)
+  const sess = prog?.weeks.flatMap((w) => w.sessions).find((x) => x.id === sessionId)
+  const libre = isLibre(prog) || !!sess?.templateId
   const [energy, setEnergy] = useState(4)
   const garminNight = healthOn(db.health, clientId, todayISO())?.sleepMinutes
   const [sleep, setSleep] = useState<number>(garminNight ? sleepScoreFromMinutes(garminNight) : 4)

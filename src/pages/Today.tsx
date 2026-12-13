@@ -2,7 +2,7 @@ import { motion } from 'framer-motion'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { allSessions, currentWeek, weekStats } from '@/engine/adapt'
-import { isFreeRun, isLibre, ownRunsActive, planningOf, templatesOf, trainingDays } from '@/engine/libre'
+import { freeSports, isFreeRun, isLibre, planningOf, templatesOf, trainingDays } from '@/engine/libre'
 import { hasRaceDate } from '@/engine/running'
 import type { Program } from '@/engine/types'
 import { addDays, mondayOf, prettyDate, shortDate, todayISO } from '@/engine/utils'
@@ -105,8 +105,16 @@ export function TodayView({ clientId, onboardPath = '/onboarding', onOpenSession
       <div className="mt-4" />
       <PendingReviewCards program={program} />
 
-      {libre && program.libre && ((templatesOf(program.libre, 'muscu').length > 0 && trainingDays(program.libre.planning).length === 0)
-        || (ownRunsActive(program) && templatesOf(program.libre, 'course').length > 0 && trainingDays(planningOf(program.libre, 'course')).length === 0)) && (
+      {!libre && freeSports(program).map((sp) => program.libre && templatesOf(program.libre, sp).length === 0 && (
+        <Card key={sp} className="p-4 mb-4" style={{ background: `color-mix(in srgb, var(--${sp}) 13%, var(--surface))`, boxShadow: `inset 0 0 0 1px color-mix(in srgb, var(--${sp}) 30%, transparent)` }}>
+          <div className="flex gap-3"><span style={{ color: `var(--${sp})` }}><SportIcon sport={sp} size={22} /></span>
+            <div className="flex-1"><div className="font-bold">{sp === 'muscu' ? 'Tes séances de muscu' : 'Tes séances de course'}</div>
+              <p className="text-[14px] text-muted mt-0.5 leading-snug">{sp === 'muscu' ? 'MIND s\'occupe de ta course. Crée tes séances de muscu et place-les dans ta semaine : MIND te prévient si l\'une d\'elles gêne ta sortie longue ou ton fractionné.' : 'MIND s\'occupe de ta muscu. Crée tes séances de course et place-les dans ta semaine : MIND te prévient si l\'une d\'elles gêne une grosse séance de jambes.'}</p>
+              <div className="mt-3"><Button small color={`var(--${sp})`} onClick={openSessions}>Créer mes séances</Button></div></div></div>
+        </Card>
+      ))}
+
+      {program.libre && freeSports(program).some((sp) => templatesOf(program.libre!, sp).length > 0 && trainingDays(planningOf(program.libre!, sp)).length === 0) && (
         <Card className="p-4 mb-4" style={{ background: 'color-mix(in srgb, var(--muscu) 13%, var(--surface))', boxShadow: 'inset 0 0 0 1px color-mix(in srgb, var(--muscu) 30%, transparent)' }}>
           <div className="flex gap-3"><span style={{ color: 'var(--muscu)' }}><Icon name="calendar" /></span>
             <div className="flex-1"><div className="font-bold">Règle ton planning</div><p className="text-[14px] text-muted mt-0.5 leading-snug">Choisis tes jours d'entraînement pour que tes séances apparaissent ici.</p>

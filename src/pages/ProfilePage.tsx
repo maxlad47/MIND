@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { isLibre } from '@/engine/libre'
-import { adminUsers, deleteMyAccountLocal, exportMyData, googleLinkOf, programOf, questionnaireOf, resetDB, stepGoalOf, setSuggestLoads, switchToLibre, updateProfile, useDB } from '@/lib/store'
+import { freeSports, guidedSports, hasCarnet, isLibre } from '@/engine/libre'
+import { adminUsers, deleteMyAccountLocal, exportMyData, googleLinkOf, programOf, questionnaireOf, resetDB, stepGoalOf, setSuggestLoads, updateProfile, useDB } from '@/lib/store'
 import { signOut } from '@/lib/auth'
 import { deleteMyAccountRemote } from '@/lib/remote'
 import { unlinkGoogleHealth } from '@/lib/garmin'
@@ -22,6 +22,7 @@ import { StepGoalSheet } from '@/ui/recovery'
 import { lastNight } from '@/engine/recovery'
 import { fmtSleep, fmtSteps } from '@/engine/runs'
 import { recordsSummary } from '@/ui/records'
+import { CoachingGroup } from '@/ui/coaching'
 import { applyUpdate, checkForUpdate, useUpdate, versionLabel } from '@/lib/update'
 
 function InstallGuide({ open, onClose, onGranted }: { open: boolean; onClose: () => void; onGranted: () => void }) {
@@ -61,7 +62,6 @@ export function ProfileView({ userId }: { userId: string }) {
   const q = questionnaireOf(db, userId)
   const program = programOf(db, userId)
   const [guide, setGuide] = useState(false)
-  const [switching, setSwitching] = useState(false)
   const [goalSheet, setGoalSheet] = useState(false)
   const night = lastNight(db.health, userId, todayISO())
   const stepGoal = stepGoalOf(db, userId)
@@ -70,7 +70,7 @@ export function ProfileView({ userId }: { userId: string }) {
 
   return (
     <div>
-      <Cover seed={'profile-' + me.id} sports={me.role === 'coach' ? ['muscu', 'course'] : (program?.type === 'course' ? ['course'] : program?.type === 'mixte' ? ['muscu', 'course'] : ['muscu'])} className="rounded-[26px] mb-6" style={{ boxShadow: 'var(--shadow-cover)' }}>
+      <Cover seed={'profile-' + me.id} sports={me.role === 'coach' || !program ? ['muscu', 'course'] : (['muscu', 'course'] as const).filter((s) => guidedSports(program).includes(s) || freeSports(program).includes(s))} className="rounded-[26px] mb-6" style={{ boxShadow: 'var(--shadow-cover)' }}>
         <div className="p-5 flex items-center gap-4 text-white min-h-[116px]">
           <div className="w-[68px] h-[68px] rounded-full glass-light border border-white/30 flex items-center justify-center text-[30px] font-extrabold shrink-0">{me.firstName[0]?.toUpperCase()}</div>
           <div className="min-w-0"><div className="text-[26px] leading-tight font-extrabold tracking-tight">{me.firstName}</div><div className="text-[14px] opacity-90 truncate">{me.email}</div>
@@ -80,25 +80,15 @@ export function ProfileView({ userId }: { userId: string }) {
 
       {me.role === 'coach' && <AdminGroup userId={userId} />}
 
-      {program && q && libre && (<>
-        <Group header="Mon carnet" footer="Désactivées, aucune charge cible n'est affichée. Activées, MIND propose ta prochaine charge (double progression) d'après ta dernière performance.">
-          <Row><RowIcon name="bolt" color="#FF9F0A" /><div className="flex-1"><div className="font-semibold">Suggestions de charge</div><div className="text-[13px] text-muted">{program.libre?.suggestLoads ? 'Activées' : 'Désactivées'}</div></div>
-            <Toggle checked={!!program.libre?.suggestLoads} label="Suggestions de charge" onChange={() => setSuggestLoads(program.id, !program.libre?.suggestLoads)} /></Row>
-          <Row onClick={() => nav(`/onboarding?edit=1`)}><RowIcon name="edit" color="var(--accent)" /><div className="flex-1"><div className="font-semibold">Modifier mon formulaire</div><div className="text-[13px] text-muted">{program.type === 'mixte' ? `Muscu libre + plan de course MIND (${runGoalLabel(q.run)})` : 'Plan de course MIND ou tes propres séances de course'}</div></div><Icon name="chevron" size={18} color="var(--faint)" /></Row>
-        </Group>
-        <Group header="Mode" footer="Ton historique de séances et de charges est conservé dans les deux sens.">
-          <Row onClick={() => nav('/onboarding?edit=1&switch=genere')}><RowIcon name="sparkle" color="var(--muscu)" /><div className="flex-1"><div className="font-semibold">Passer à un programme MIND</div><div className="text-[13px] text-muted">MIND crée ton programme</div></div><Icon name="chevron" size={18} color="var(--faint)" /></Row>
-        </Group>
-      </>)}
-      {program && q && !libre && (<>
-        <Group header="Mon programme" footer="Modifier le formulaire régénère la suite du programme en gardant ton historique.">
-          <Row><RowIcon name="target" color="var(--muscu)" /><div className="flex-1"><div className="font-semibold">{program.type === 'muscu' ? 'Musculation' : program.type === 'course' ? 'Course à pied' : 'Musculation + course'}</div>
-            <div className="text-[13px] text-muted">{program.type !== 'course' ? `${q.muscuSessions} séances de muscu · ${q.strength.goal}` : ''}{program.type === 'mixte' ? ' · ' : ''}{program.type !== 'muscu' ? `${runGoalLabel(q.run)}${program.raceDate ? ` le ${prettyDate(program.raceDate)}` : ''}` : ''}</div></div></Row>
+      {program && q && (<>
+        <CoachingGroup program={program} clientId={userId} self />
+        <Group header={libre ? 'Mon carnet' : 'Mon programme'} footer={libre ? undefined : 'Modifier le formulaire régénère la suite du programme en gardant ton historique.'}>
+          {hasCarnet(program) && (
+            <Row><RowIcon name="bolt" color="#FF9F0A" /><div className="flex-1"><div className="font-semibold">Suggestions de charge</div><div className="text-[13px] text-muted">{program.libre?.suggestLoads ? 'Activées : MIND propose ta prochaine charge d\'après ta dernière performance' : 'Désactivées : aucune charge cible sur tes séances'}</div></div>
+              <Toggle checked={!!program.libre?.suggestLoads} label="Suggestions de charge" onChange={() => setSuggestLoads(program.id, !program.libre?.suggestLoads)} /></Row>
+          )}
           <Row onClick={() => nav(`/onboarding?edit=1`)}><RowIcon name="edit" color="var(--accent)" /><div className="flex-1 font-semibold">Modifier mon formulaire</div><Icon name="chevron" size={18} color="var(--faint)" /></Row>
         </Group>
-        {program.type !== 'course' && <Group header="Mode" footer="Tu suis déjà ton propre programme ? MIND peut devenir ton carnet d'entraînement. Ton historique est conservé.">
-          <Row onClick={() => setSwitching(true)}><RowIcon name="edit" color="var(--muscu)" /><div className="flex-1"><div className="font-semibold">Passer en mode libre</div><div className="text-[13px] text-muted">J'ai déjà mon programme de musculation</div></div><Icon name="chevron" size={18} color="var(--faint)" /></Row>
-        </Group>}
       </>)}
 
       <Group header="Performances">
@@ -200,13 +190,6 @@ export function ProfileView({ userId }: { userId: string }) {
         {!REMOTE && (        <Row onClick={() => { if (confirm('Réinitialiser toutes les données locales et recréer la démo ?')) { resetDB(); ensureSeed(); nav('/') } }}><RowIcon name="refresh" color="#8E8E93" /><div className="flex-1 text-muted">Réinitialiser les données de démo</div></Row>)}
       </Group>
       <p className="text-center text-[12px] text-faint pb-4">MIND · mode local · les données restent sur cet appareil</p>
-      <Sheet open={switching} onClose={() => setSwitching(false)} title="Passer en mode libre">
-        <div className="flex flex-col gap-3">
-          <p className="text-[14.5px] text-muted leading-snug">MIND ne génère plus ta musculation : tu crées tes séances, tu les places dans ta semaine et tu notes tes charges. Ton plan de course MIND éventuel est conservé. Ton historique aussi.</p>
-          <Button full color="var(--muscu)" onClick={() => { switchToLibre(userId, true); setSwitching(false); toast('Mode libre activé'); nav('/app/sessions') }}>Partir de mon programme actuel</Button>
-          <Button full variant="secondary" onClick={() => { switchToLibre(userId, false); setSwitching(false); toast('Mode libre activé'); nav('/app/sessions') }}>Partir de zéro</Button>
-        </div>
-      </Sheet>
       <StepGoalSheet open={goalSheet} onClose={() => setGoalSheet(false)} clientId={userId} />
       <InstallGuide open={guide} onClose={() => setGuide(false)} onGranted={() => updateProfile(me.id, { notifications: true })} />
     </div>

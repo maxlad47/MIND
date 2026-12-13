@@ -14,7 +14,8 @@ async function fresh() {
   const ex = await import('@/engine/exercises')
   const libre = await import('@/engine/libre')
   const adapt = await import('@/engine/adapt')
-  return { s, ex, libre, adapt }
+  const utils = await import('@/engine/utils')
+  return { s, ex, libre, adapt, utils }
 }
 type Ctx = Awaited<ReturnType<typeof fresh>>
 
@@ -256,18 +257,21 @@ describe('démo : Nina (mode libre)', () => {
   })
 })
 
-describe('muscu libre + course MIND (store)', () => {
+describe('course MIND + muscu libre (store)', () => {
   let c: Ctx
   beforeEach(async () => { c = await fresh() })
-  const race = '2026-06-14'
-  const hybridQ = (firstName: string) => ({
-    ...P_DEBUTANT, firstName, mode: 'libre' as const, programType: 'mixte' as const, runSessions: 3, startDate: MON, availableDays: [1, 3, 5], dayPrefs: { run: [1, 3, 5], longRun: 5 },
+  // une seule horloge : les actions du carnet (saveTemplate, setPlanning…) utilisent la date du jour,
+  // et dans un programme MIND le carnet se place dans les semaines du programme
+  const T = todayISO()
+  const race = addDays(T, 84)
+  const runQ = (firstName: string) => ({
+    ...P_DEBUTANT, firstName, programType: 'course' as const, ownSport: 'muscu' as const, runSessions: 3, startDate: T, availableDays: [1, 3, 5], dayPrefs: { run: [1, 3, 5], longRun: 5 },
     run: { distance: '10k' as const, raceDate: race, objective: 'finir' as const, level: 'intermediaire' as const, weeklyKm: 20, longestKm: 10, vma: 15 },
   })
-  function hybrid() {
-    c.s.signUp('lea@test.fr', 'secret1', 'Léa')
+  function hybrid(q: ReturnType<typeof runQ> | Record<string, unknown> = runQ('Léa')) {
+    c.s.signUp(`lea${Math.random()}@test.fr`, 'secret1', 'Léa')
     const me = c.s.currentUser()!
-    const p = c.s.submitQuestionnaire(me.id, hybridQ('Léa'), MON)
+    const p = c.s.submitQuestionnaire(me.id, q as never, T)
     const t = c.libre.newTemplate('Push')
     t.exercises = [c.libre.newTemplateExercise('dev_couche_barre')]
     c.s.saveTemplate(p.id, t)
@@ -276,25 +280,41 @@ describe('muscu libre + course MIND (store)', () => {
   }
   const prog = (me: { id: string }) => c.s.programOf(c.s.getDB(), me.id)!
 
-  it('le formulaire libre avec course crée un carnet libre + un plan de course MIND', () => {
+  it('le formulaire crée un plan de course MIND, avec la muscu du client dans son carnet', () => {
     const { me } = hybrid()
     const p = prog(me)
-    expect(p.mode).toBe('libre')
-    expect(p.type).toBe('mixte')
-    expect(c.adapt.allSessions(p).some((s) => s.sport === 'course')).toBe(true)
-    expect(c.adapt.allSessions(p).filter((s) => s.sport === 'muscu').every((s) => s.templateId)).toBe(true)
+    expect(c.libre.isLibre(p)).toBe(false)
+    expect(p.type).toBe('course')
+    expect(p.q.ownSport).toBe('muscu')
+    expect(c.libre.freeSports(p)).toEqual(['muscu'])
+    const all = c.adapt.allSessions(p)
+    expect(all.some((s) => s.sport === 'course' && !s.templateId)).toBe(true)
+    const muscu = all.filter((s) => s.sport === 'muscu')
+    expect(muscu.length).toBeGreaterThan(0)
+    expect(muscu.every((s) => s.templateId && s.title === 'Push')).toBe(true)
+  })
+
+  it('ancien format (« libre » + plan de course) : compris comme course MIND + muscu libre', () => {
+    const { me } = hybrid({ ...runQ('Léa'), ownSport: undefined, mode: 'libre', programType: 'mixte' })
+    const p = prog(me)
+    expect(c.libre.isLibre(p)).toBe(false)
+    expect(p.type).toBe('course')
+    expect(p.q.ownSport).toBe('muscu')
+    expect(c.adapt.allSessions(p).some((s) => s.templateId && s.sport === 'muscu')).toBe(true)
   })
 
   it('séance de course manquée : le moteur la déplace (adaptation) ; la muscu libre manquée n\'est jamais déplacée', () => {
     const { me } = hybrid()
-    const key = c.adapt.allSessions(prog(me)).find((s) => s.sport === 'course' && (s.kind === 'longue' || ['vma', 'seuil', 'cotes', 'fartlek'].includes(s.kind)))!
+    const key = c.adapt.allSessions(prog(me)).find((s) => s.sport === 'course' && s.date > T && (s.kind === 'longue' || ['vma', 'seuil', 'cotes', 'fartlek'].includes(s.kind)))!
     c.s.runDailyJobs(addDays(key.date, 1))
     const d = c.s.getDB()
     const p = c.s.programOf(d, me.id)!
     const adapts = d.adaptations.filter((a) => a.programId === p.id)
     expect(adapts.length).toBeGreaterThan(0)
     expect(adapts.every((a) => a.kind === 'deplacee' || a.kind === 'sautee')).toBe(true)
-    expect(c.adapt.allSessions(p).filter((s) => s.sport === 'muscu').every((s) => !s.movedFrom)).toBe(true)
+    const muscu = c.adapt.allSessions(p).filter((s) => s.sport === 'muscu')
+    expect(muscu.every((s) => !s.movedFrom)).toBe(true)
+    expect(muscu.filter((s) => s.date < addDays(key.date, 1)).every((s) => s.status === 'manquee')).toBe(true)
   })
 
   it('check-in avec douleur : la course est allégée, la muscu libre reste intacte', () => {
@@ -310,34 +330,27 @@ describe('muscu libre + course MIND (store)', () => {
     expect(after.find((s) => s.id === runS.id)!.lighten).toBe(true)
   })
 
-  it('suggestion d\'allures acceptée ; suggestion de structure (alléger la semaine) refusée', () => {
+  it('suggestions de MIND (allures, alléger la semaine) : appliquées à la course, jamais à la muscu libre', () => {
     const { me, id } = hybrid()
     const p = prog(me)
     const firstRun = c.adapt.allSessions(p).find((s) => s.sport === 'course' && s.status === 'prevue' && s.run!.blocks.some((b) => b.paceSec))!
     const pace = firstRun.run!.blocks.find((b) => b.paceSec)!.paceSec!
+    const wk = p.weeks.find((w) => w.sessions.some((s) => s.sport === 'muscu' && s.status === 'prevue'))!.n
     c.s.addSuggestions([
-      { id: 'a1', clientId: me.id, programId: id, date: MON, kind: 'allures', status: 'propose', text: 'VMA', payload: { vma: p.paces!.vma + 1 } },
-      { id: 'a2', clientId: me.id, programId: id, date: MON, kind: 'suggestion_ia', status: 'propose', text: 'Alléger', payload: { type: 'scale_week', weekN: 1, factor: 0.5 } },
+      { id: 'a1', clientId: me.id, programId: id, date: T, kind: 'allures', status: 'propose', text: 'VMA', payload: { vma: p.paces!.vma + 1 } },
+      { id: 'a2', clientId: me.id, programId: id, date: T, kind: 'suggestion_ia', status: 'propose', text: 'Alléger', payload: { type: 'scale_week', weekN: wk, factor: 0.5 } },
     ])
     const setsBefore = JSON.stringify(c.adapt.allSessions(p).filter((s) => s.sport === 'muscu').map((s) => s.exercises?.map((e) => e.sets)))
-    c.s.acceptAdaptation('a1', MON)
-    c.s.acceptAdaptation('a2', MON)
+    c.s.acceptAdaptation('a1', T)
+    c.s.acceptAdaptation('a2', T)
     const after = prog(me)
     expect(c.adapt.allSessions(after).find((s) => s.id === firstRun.id)!.run!.blocks.find((b) => b.paceSec)!.paceSec).toBeLessThan(pace)
     expect(JSON.stringify(c.adapt.allSessions(after).filter((s) => s.sport === 'muscu').map((s) => s.exercises?.map((e) => e.sets)))).toBe(setsBefore)
-    expect(c.s.getDB().adaptations.find((a) => a.id === 'a2')!.status).toBe('refuse')
+    expect(c.s.getDB().adaptations.find((a) => a.id === 'a2')!.status).toBe('accepte')
   })
 
   it('modifier le formulaire régénère le plan de course sans toucher aux séances libres ni au planning', () => {
-    const T = todayISO() // une seule horloge : les actions du store utilisent la date du jour
-    c.s.signUp('lea2@test.fr', 'secret1', 'Léa')
-    const me = c.s.currentUser()!
-    const q0 = { ...hybridQ('Léa'), startDate: T, run: { ...hybridQ('Léa').run, raceDate: addDays(T, 84) } }
-    const id = c.s.submitQuestionnaire(me.id, q0, T).id
-    const t = c.libre.newTemplate('Push')
-    t.exercises = [c.libre.newTemplateExercise('dev_couche_barre')]
-    c.s.saveTemplate(id, t)
-    c.s.setPlanning(id, { mode: 'fixe', days: [t.id, null, null, null, null, null, null] })
+    const { me, id } = hybrid()
     const before = prog(me)
     const muscuBefore = JSON.stringify(c.adapt.allSessions(before).filter((s) => s.sport === 'muscu').map((s) => [s.date, s.title]))
     const q = { ...c.s.questionnaireOf(c.s.getDB(), me.id)!, run: { ...before.q.run, distance: 'semi' as const, raceDate: addDays(T, 112) } }
@@ -348,30 +361,72 @@ describe('muscu libre + course MIND (store)', () => {
     expect(after.raceDate).toBe(addDays(T, 112))
     expect(JSON.stringify(c.adapt.allSessions(after).filter((s) => s.sport === 'muscu').map((s) => [s.date, s.title]))).toBe(muscuBefore)
     expect(after.libre!.templates).toEqual(before.libre!.templates)
-    // retirer la course
-    c.s.submitQuestionnaire(me.id, { ...q, programType: 'muscu' }, T)
+    // ne plus courir : plus rien d'accompagné, mode libre ; la muscu du client ne bouge pas
+    c.s.submitQuestionnaire(me.id, c.libre.withCoaching(q, { muscu: 'libre', course: 'non' }), T)
     const none = prog(me)
+    expect(c.libre.isLibre(none)).toBe(true)
     expect(none.type).toBe('muscu')
     expect(c.adapt.allSessions(none).filter((s) => s.sport === 'course' && s.status === 'prevue')).toHaveLength(0)
     expect(JSON.stringify(c.adapt.allSessions(none).filter((s) => s.sport === 'muscu').map((s) => [s.date, s.title]))).toBe(muscuBefore)
   })
 
-  it('MIND mixte → libre garde le plan de course ; un programme de course seule ne peut pas passer en libre', () => {
+  it('MIND mixte → muscu libre garde le plan de course ; un programme de course seule n\'a pas de muscu à libérer', () => {
     c.s.signUp('max@test.fr', 'secret1', 'Max')
     const me = c.s.currentUser()!
-    const g = c.s.submitQuestionnaire(me.id, { ...hybridQ('Max'), mode: 'genere' }, MON)
+    const g = c.s.submitQuestionnaire(me.id, { ...runQ('Max'), ownSport: undefined, programType: 'mixte' }, T)
     expect(g.type).toBe('mixte')
-    const libre = c.s.switchToLibre(me.id, true, MON)!
-    expect(libre.type).toBe('mixte')
-    expect(c.adapt.allSessions(libre).some((s) => s.sport === 'course' && s.status === 'prevue')).toBe(true)
-    expect(libre.libre!.templates.length).toBeGreaterThan(0)
+    const p = c.s.switchToLibre(me.id, true, T)!
+    expect(c.libre.isLibre(p)).toBe(false)
+    expect(p.type).toBe('course')
+    expect(p.q.ownSport).toBe('muscu')
+    expect(c.adapt.allSessions(p).some((s) => s.sport === 'course' && s.status === 'prevue' && !s.templateId)).toBe(true)
+    expect(p.libre!.templates.length).toBeGreaterThan(0) // « partir de mon programme actuel »
+    expect(c.adapt.allSessions(p).filter((s) => s.sport === 'muscu' && s.status === 'prevue').every((s) => s.templateId)).toBe(true)
 
     c.s.signUp('run@test.fr', 'secret1', 'Rémi')
     const r = c.s.currentUser()!
-    const runOnly = c.s.submitQuestionnaire(r.id, { ...hybridQ('Rémi'), mode: 'genere', programType: 'course' }, MON)
+    const runOnly = c.s.submitQuestionnaire(r.id, { ...runQ('Rémi'), ownSport: undefined }, T)
     expect(runOnly.type).toBe('course')
-    expect(c.s.switchToLibre(r.id, true, MON)).toBeUndefined()
+    expect(c.s.switchToLibre(r.id, true, T)).toBeUndefined()
     expect(c.s.programOf(c.s.getDB(), r.id)!.id).toBe(runOnly.id)
+  })
+
+  it('ancien programme « muscu libre + course MIND » : converti par les tâches du jour, séances et carnet gardés', () => {
+    c.s.signUp('old@test.fr', 'secret1', 'Ana')
+    const me = c.s.currentUser()!
+    const legacyQ = { ...runQ('Ana'), ownSport: undefined, mode: 'libre' as const, programType: 'mixte' as const }
+    const t = c.libre.newTemplate('Legs')
+    t.exercises = [c.libre.newTemplateExercise('squat_barre')]
+    const legacy = c.libre.newLibreProgram(legacyQ, { clientId: me.id, now: T, templates: [t], planning: { mode: 'fixe', days: [t.id, null, null, null, null, null, null] } })
+    expect(c.libre.isLibre(legacy)).toBe(true)
+    expect(legacy.type).toBe('mixte')
+    c.s.mutate((d) => { d.programs.push(legacy) })
+    const ids = c.adapt.allSessions(legacy).map((s) => s.id).sort()
+    c.s.runDailyJobs(T)
+    const p = prog(me)
+    expect(p.id).toBe(legacy.id)
+    expect(c.libre.isLibre(p)).toBe(false)
+    expect(p.type).toBe('course')
+    expect(p.q.ownSport).toBe('muscu')
+    expect(p.libre!.templates.map((x) => x.name)).toEqual(['Legs'])
+    expect(c.adapt.allSessions(p).map((s) => s.id).sort()).toEqual(ids)
+  })
+
+  it('setCoaching : la course passe en libre (plus rien d\'accompagné → mode libre), puis la muscu MIND se retire', () => {
+    const { me } = hybrid()
+    const l = c.s.setCoaching(me.id, 'course', 'libre', { today: T })!
+    expect(c.libre.isLibre(l)).toBe(true)
+    expect(c.libre.freeSports(l)).toEqual(['muscu', 'course'])
+    expect(l.libre!.templates.map((x) => x.name)).toEqual(['Push'])
+
+    c.s.signUp('mix@test.fr', 'secret1', 'Mia')
+    const m = c.s.currentUser()!
+    c.s.submitQuestionnaire(m.id, { ...runQ('Mia'), ownSport: undefined, programType: 'mixte' }, T)
+    const r = c.s.setCoaching(m.id, 'muscu', 'non', { today: T })!
+    expect(r.type).toBe('course')
+    expect(r.q.ownSport).toBeUndefined()
+    expect(c.libre.hasCarnet(r)).toBe(false)
+    expect(c.adapt.allSessions(r).filter((s) => s.date >= T && s.status === 'prevue').every((s) => s.sport === 'course')).toBe(true)
   })
 
   it('muscu MIND + course libre : une sortie libre se saisit, sans rien décaler ; jamais comptée comme manquée', () => {
@@ -473,5 +528,65 @@ describe('agenda : supprimer une séance (balayage)', () => {
     expect(c.s.sessionHasData(next)).toBe(false)
     c.s.deleteSession(prog.id, next.id, first.date)
     expect(c.adapt.allSessions(c.s.programOf(c.s.getDB(), prog.clientId)!).some((x) => x.id === next.id)).toBe(false)
+  })
+})
+
+describe('muscu MIND + course libre (store)', () => {
+  let c: Ctx
+  beforeEach(async () => { c = await fresh() })
+  const T = todayISO()
+
+  function setup() {
+    c.s.signUp('hugo@test.fr', 'secret1', 'Hugo')
+    const me = c.s.currentUser()!
+    const p = c.s.submitQuestionnaire(me.id, { ...P_DEBUTANT, firstName: 'Hugo', programType: 'muscu', ownSport: 'course', startDate: T, availableDays: [0, 2, 4], dayPrefs: { muscu: [0, 2, 4] } }, T)
+    const guidedBefore = JSON.stringify(c.adapt.allSessions(p).filter((s) => !s.templateId).map((s) => [s.id, s.date, s.title]))
+    const t = c.libre.newRunTemplate('vma', '10 × 400 m')
+    c.s.saveTemplate(p.id, t)
+    c.s.setPlanning(p.id, { mode: 'fixe', days: [null, null, null, null, null, t.id, null] }, 'course')
+    return { me, p, t, guidedBefore }
+  }
+
+  it('ses séances de course sont planifiées le samedi, la muscu de MIND ne bouge pas', () => {
+    const { me, t, guidedBefore } = setup()
+    const p = c.s.programOf(c.s.getDB(), me.id)!
+    expect(p.type).toBe('muscu')
+    expect(c.libre.freeSports(p)).toEqual(['course'])
+    const runs = c.adapt.allSessions(p).filter((s) => s.templateId === t.id)
+    expect(runs.length).toBeGreaterThan(0)
+    expect(runs.every((s) => c.utils.weekday(s.date) === 5 && s.sport === 'course')).toBe(true)
+    expect(JSON.stringify(c.adapt.allSessions(p).filter((s) => !s.templateId).map((s) => [s.id, s.date, s.title]))).toBe(guidedBefore)
+  })
+
+  it('une sortie du carnet non faite devient « manquée », sans adaptation ni déplacement', () => {
+    const { me, t } = setup()
+    const run = c.adapt.allSessions(c.s.programOf(c.s.getDB(), me.id)!).find((s) => s.templateId === t.id)!
+    c.s.runDailyJobs(addDays(run.date, 1))
+    const d = c.s.getDB()
+    const after = c.adapt.findSession(c.s.programOf(d, me.id)!, run.id)!
+    expect(after.status).toBe('manquee')
+    expect(after.date).toBe(run.date)
+    expect(d.adaptations.some((a) => a.undo?.sessions.some((x) => x.id === run.id))).toBe(false)
+  })
+
+  it('le cycle suivant garde le carnet de course', () => {
+    const { me, t } = setup()
+    c.s.startNextCycle(me.id)
+    const next = c.s.programOf(c.s.getDB(), me.id)!
+    expect(next.cycle).toBe(2)
+    expect(next.q.ownSport).toBe('course')
+    expect(next.libre!.templates.map((x) => x.id)).toEqual([t.id])
+    expect(c.adapt.allSessions(next).some((s) => s.templateId === t.id)).toBe(true)
+  })
+
+  it('repasser la course sous MIND (formulaire) : le carnet est gardé en sommeil, plus de séances de course perso', () => {
+    const { me, t } = setup()
+    const q = c.s.questionnaireOf(c.s.getDB(), me.id)!
+    const mixte = c.libre.withCoaching({ ...q, runSessions: 2, run: { distance: '10k' as const, raceDate: addDays(T, 70), objective: 'finir' as const, level: 'debutant' as const, weeklyKm: 10, longestKm: 6 } }, { muscu: 'mind', course: 'mind' })
+    const p = c.s.submitQuestionnaire(me.id, mixte, T)
+    expect(p.type).toBe('mixte')
+    expect(c.libre.hasCarnet(p)).toBe(false)
+    expect(p.libre!.templates.map((x) => x.id)).toEqual([t.id])
+    expect(c.adapt.allSessions(p).some((s) => s.templateId && s.status === 'prevue' && s.date >= T)).toBe(false)
   })
 })

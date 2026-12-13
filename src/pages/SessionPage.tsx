@@ -8,7 +8,7 @@ import {
   groupMembers, groupOf, hasPlan, isRoundsKind, isSetDone, letterOf, partOf, partText, plannedSetsOf, relativeKg, restAfter, roundsProgress, sessionProgress, setCountOf, suggestedKg,
   targetOf,
 } from '@/engine/formats'
-import { diffSessionTemplate, isFreeRun, isLibre } from '@/engine/libre'
+import { diffSessionTemplate, isCarnet, isFreeRun, isLibre } from '@/engine/libre'
 import { needsReview } from '@/engine/runs'
 import { describeBlock, runKindLabel } from '@/engine/running'
 import type { ExerciseGroup, GroupKind, Program, RunBlock, Session, SessionExercise, SetLog } from '@/engine/types'
@@ -188,7 +188,8 @@ function PlanSetBlock({ e, n, session, last, refKg, locked, onValidate, onUndo }
 function ExerciseCard({ program, session, e, locked }: { program: Program; session: Session; e: SessionExercise; locked: boolean }) {
   const db = useDB()
   const ex = exerciseOf(e.exerciseId)
-  const libre = isLibre(program)
+  // séance du client (mode libre, ou carnet à côté d'un programme MIND) : charges suggérées, exercices perso
+  const libre = isLibre(program) || isCarnet(session)
   const timed = isTimed(e.exerciseId)
   const [pick, setPick] = useState(false)
   const [edit, setEdit] = useState(false)
@@ -604,7 +605,7 @@ export default function SessionPage() {
   const isMuscu = session.sport === 'muscu'
   const { done: doneSets, total } = sessionProgress(session)
   const clientName = db.profiles.find((p) => p.id === program.clientId)?.firstName
-  const libre = isLibre(program)
+  const libre = isLibre(program) || isCarnet(session)
   const freeRun = isFreeRun(session)
   /** Fin de séance : si elle diffère de son modèle, on demande si on garde les changements. */
   const leave = () => { if (libre && changes.length > 0) setChangesOpen(true); else nav(-1) }

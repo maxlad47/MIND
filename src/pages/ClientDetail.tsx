@@ -1,18 +1,19 @@
 import { lazy, Suspense, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { allSessions } from '@/engine/adapt'
-import { isLibre } from '@/engine/libre'
+import { coachingOf, hasCarnet, isLibre } from '@/engine/libre'
 import { referencesOf, runGoalLabel } from '@/engine/running'
 import { SPLIT_LABEL } from '@/engine/strength'
 import { MUSCLE_LABEL, ZONES } from '@/engine/types'
 import { addDays, ageFrom, fmtTime, prettyDate, todayISO } from '@/engine/utils'
-import { deleteClientLocal, usesWeight, usesNutrition, nutritionDayOf, googleLinkOf, linkOf, programOf, questionnaireOf, setMaxHr, switchToLibre, useDB } from '@/lib/store'
+import { deleteClientLocal, usesWeight, usesNutrition, nutritionDayOf, googleLinkOf, linkOf, programOf, questionnaireOf, setMaxHr, useDB } from '@/lib/store'
 import { fmtAgo, GARMIN_STARTER, GOOGLE_HEALTH, isStarterLink } from '@/lib/garmin'
 import { REMOTE } from '@/lib/supabase'
 import { deleteClientRemote } from '@/lib/remote'
 import { maxHrOf, ReviewLine } from '@/ui/runs'
 import { Button, Card, Chip, Cover, Group, Icon, Page, Row, Segmented, SectionTitle, Sheet, toast } from '@/ui/kit'
 import { FreeSessionsView } from '@/ui/free'
+import { CoachingGroup, coachingSummary } from '@/ui/coaching'
 import { statusLabel } from '@/ui/parts'
 import { WEIGHT } from '@/ui/weight'
 import { RecordsCard } from '@/ui/records'
@@ -33,7 +34,6 @@ export default function ClientDetail() {
   const db = useDB()
   const nav = useNavigate()
   const [tab, setTab] = useState<'programme' | 'seances' | 'progres' | 'profil'>('programme')
-  const [switching, setSwitching] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [busy, setBusy] = useState(false)
   const [hr, setHr] = useState('')
@@ -45,6 +45,8 @@ export default function ClientDetail() {
   const q = questionnaireOf(db, id)
   const history = allSessions(program ?? ({ weeks: [] } as never)).filter((s) => s.status !== 'prevue' && s.date <= new Date().toISOString().slice(0, 10)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 30)
   const libre = isLibre(program)
+  const carnet = hasCarnet(program)
+  const coach = q ? coachingOf(q) : undefined
   const link = linkOf(db, id)
   const gLink = googleLinkOf(db, id)
   const mh = maxHrOf(db, id)
@@ -61,7 +63,7 @@ export default function ClientDetail() {
               <div className="w-[72px] h-[72px] rounded-full glass-light border border-white/30 flex items-center justify-center text-[34px] font-extrabold shrink-0">{profile.firstName[0]}</div>
               <div className="min-w-0 pb-0.5">
                 <div className="t-display text-[34px] leading-[1.05] font-extrabold tracking-[-0.025em]" style={{ textShadow: '0 2px 14px rgba(0,0,0,.3)' }}>{profile.firstName}</div>
-                <div className="text-[15px] font-medium opacity-90 mt-0.5">{libre ? (program?.type === 'mixte' ? 'Muscu libre + course MIND' : 'Mode libre') : program ? `${program.type === 'mixte' ? 'Muscu + course' : program.type === 'course' ? 'Course' : 'Musculation'}` : 'Sans programme'}</div>
+                <div className="text-[15px] font-medium opacity-90 mt-0.5">{program ? coachingSummary(program) : 'Sans programme'}</div>
               </div>
             </div>
             <div className="absolute top-[calc(env(safe-area-inset-top)+54px)] right-4">{libre && <span className="inline-flex items-center rounded-full px-3 h-8 text-[13px] font-bold text-white glass-dark border border-white/20">Libre</span>}</div>
@@ -70,7 +72,7 @@ export default function ClientDetail() {
       }>
       <div className="mb-4"><Segmented value={tab} onChange={setTab} options={[{ value: 'programme', label: libre ? 'Modèles' : 'Programme' }, { value: 'seances', label: 'Séances' }, { value: 'progres', label: 'Progrès' }, { value: 'profil', label: 'Profil' }]} /></div>
 
-      {tab === 'programme' && (libre ? (<>
+      {tab === 'programme' && (carnet ? (<>
         <FreeSessionsView clientId={id} />
         <SectionTitle>Agenda</SectionTitle>
         <ProgramView clientId={id} canEdit />
@@ -133,7 +135,7 @@ export default function ClientDetail() {
           {q.injuryNote && <Row><span className="text-[14px]">{q.injuryNote}</span></Row>}
           <Row><span className="flex-1 text-muted">Disponibilité</span><span className="font-semibold">{q.availableDays.length} jours · {q.maxMinutes} min max</span></Row>
         </Group>
-        {!libre && q.programType !== 'course' && (
+        {coach?.muscu === 'mind' && (
           <Group header="Musculation">
             <Row><span className="flex-1 text-muted">Objectif</span><span className="font-semibold">{GOAL[q.strength.goal]}</span></Row>
             <Row><span className="flex-1 text-muted">Niveau</span><span className="font-semibold">{LEVEL[q.strength.level]}</span></Row>
@@ -144,7 +146,7 @@ export default function ClientDetail() {
             ))}
           </Group>
         )}
-        {(!libre || program?.type === 'mixte') && q.programType !== 'muscu' && (
+        {coach?.course === 'mind' && (
           <Group header="Course">
             <Row><span className="flex-1 text-muted">Course</span><span className="font-semibold">{runGoalLabel(q.run)}{q.run.forme ? '' : ` · ${q.run.raceDate ? prettyDate(q.run.raceDate) : 'sans date (course test)'}`}</span></Row>
             <Row><span className="flex-1 text-muted">Objectif</span><span className="font-semibold">{q.run.objective === 'chrono' && q.run.targetSeconds ? fmtTime(q.run.targetSeconds) : 'Finir'}</span></Row>
@@ -163,15 +165,9 @@ export default function ClientDetail() {
                 onBlur={() => { if (!hr) return; const n = Number(hr); if (n >= 120 && n <= 230) { setMaxHr(id, n); toast('FC max enregistrée') } setHr('') }} className="bg-surface2 rounded-[10px] h-11 w-[72px] text-center outline-none font-semibold num" /></Row>
           </Group>
         )}
-        {libre && <Group header="Mode libre"><Row><span className="flex-1 text-muted">Suggestions de charge</span><span className="font-semibold">{program?.libre?.suggestLoads ? 'Activées' : 'Désactivées'}</span></Row></Group>}
+        {program && <CoachingGroup program={program} clientId={id} self={false} />}
+        {carnet && <Group header="Carnet"><Row><span className="flex-1 text-muted">Suggestions de charge</span><span className="font-semibold">{program?.libre?.suggestLoads ? 'Activées' : 'Désactivées'}</span></Row></Group>}
         <div className="mb-3"><Button full variant="secondary" onClick={() => nav(`/onboarding?edit=1&client=${id}`)}>{libre ? 'Modifier le formulaire' : 'Modifier le formulaire et régénérer'}</Button></div>
-        {program && (
-          <div className="mb-5">
-            {libre
-              ? <Button full variant="tinted" onClick={() => nav(`/onboarding?edit=1&switch=genere&client=${id}`)}>Passer en programme MIND</Button>
-              : program.type !== 'course' && <Button full variant="tinted" color="var(--muscu)" onClick={() => setSwitching(true)}>Passer en mode libre</Button>}
-          </div>
-        )}
         <div className="text-[12px] text-muted mb-6">{Object.keys(MUSCLE_LABEL).length} groupes musculaires suivis.</div>
       </>)}
       {tab === 'profil' && !q && <p className="text-muted mb-6">{profile.firstName} n'a pas encore rempli son formulaire.</p>}
@@ -191,13 +187,6 @@ export default function ClientDetail() {
             nav('/admin', { replace: true })
           }}>{busy ? 'Suppression…' : 'Supprimer définitivement'}</Button>
           <Button full variant="secondary" disabled={busy} onClick={() => setDeleting(false)}>Annuler</Button>
-        </div>
-      </Sheet>
-      <Sheet open={switching} onClose={() => setSwitching(false)} title="Passer en mode libre">
-        <div className="flex flex-col gap-3">
-          <p className="text-[14.5px] text-muted leading-snug">{profile.firstName} suivra son propre programme de musculation (MIND n'y touche plus). Un plan de course MIND éventuel est conservé, et l'historique des séances et des charges aussi.</p>
-          <Button full color="var(--muscu)" onClick={() => { switchToLibre(id, true); setSwitching(false); toast('Mode libre activé') }}>Partir de son programme actuel</Button>
-          <Button full variant="secondary" onClick={() => { switchToLibre(id, false); setSwitching(false); toast('Mode libre activé') }}>Partir de zéro</Button>
         </div>
       </Sheet>
     </Page>
