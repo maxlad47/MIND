@@ -117,7 +117,7 @@ export default function ClientDetail() {
             {history.map((s) => (
               <Card key={s.id} onClick={() => nav(`/session/${s.id}`)} className="p-3.5 flex items-center gap-3">
                 <div className="flex-1 min-w-0"><div className="font-bold">{s.title}</div><div className="text-[13px] text-muted capitalize">{prettyDate(s.date)}{s.feeling && !s.runLog?.rpe ? ` · ressenti ${s.feeling}/10` : ''}</div>{s.runLog?.respected && <div className="mt-1.5"><ReviewLine session={s} /></div>}</div>
-                <Chip color={s.status === 'faite' ? '#30D158' : '#FF453A'}>{statusLabel[s.status]}</Chip>
+                <Chip color={s.status === 'faite' ? 'var(--ok)' : 'var(--bad)'}>{statusLabel[s.status]}</Chip>
                 <Icon name="chat" size={18} color="var(--muted)" />
               </Card>
             ))}

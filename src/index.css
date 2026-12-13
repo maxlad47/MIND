@@ -19,8 +19,8 @@
   --color-accent: var(--accent);
   --color-muscu: var(--muscu);
   --color-course: var(--course);
-  --color-ok: #30D158;
-  --color-bad: #FF453A;
+  --color-ok: var(--ok);
+  --color-bad: var(--bad);
   --radius-card: 20px;
   --radius-cover: 24px;
   --radius-sheet: 28px;
@@ -34,6 +34,8 @@
   --on-course: #fff;
   --on-accent: #fff;
   --ok: #30D158;
+  --warn: #FF9F0A; /* avertissement (orange) */
+  --ink-l: 1; /* clarté maximale (OKLCH) d'un texte coloré : 1 = couleur inchangée (sombre) */
   /* données santé (sommeil, pas, phases) : surchargées par le thème */
   --sleep: #5E5CE6; --steps: #30D158; --weight: #64D2FF; --diet: #FFD60A;
   --ph-deep: #3634A3; --ph-light: #8E8CF2; --ph-rem: #BF5AF2; --ph-awake: #FF8FB1;
@@ -75,6 +77,7 @@
   :root:not([data-theme="dark"]) {
     color-scheme: light;
     --weight: #0A84C6; --diet: #C99400; --on-data: #fff; /* jaune et bleu clair illisibles sur fond blanc */
+    --ink-l: 0.45; /* textes colorés assez foncés pour 4,5:1 sur fond clair */
     --bg: #f2f2f7;
     --surface: #ffffff;
     --surface2: #ececf1;
@@ -94,6 +97,7 @@
 :root[data-theme="light"] {
   color-scheme: light;
   --weight: #0A84C6; --diet: #C99400; --on-data: #fff;
+  --ink-l: 0.45; /* textes colorés assez foncés pour 4,5:1 sur fond clair */
   --bg: #f2f2f7;
   --surface: #ffffff;
   --surface2: #ececf1;
@@ -108,6 +112,16 @@
   --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.04);
   --shadow-float: 0 18px 40px rgba(0, 0, 0, 0.18);
   --shadow-cover: 0 12px 26px rgba(40, 20, 80, 0.22);
+}
+
+/* Texte coloré (puces, boutons teintés, libellés de phase ou d'étape) : la couleur vient de --ink-src.
+   En clair, sa clarté est plafonnée à --ink-l pour rester lisible (WCAG AA) ; en sombre, rien ne change.
+   Navigateur sans « oklch(from …) » : la couleur d'origine, comme avant. */
+.ink { color: var(--ink-src); }
+.ink-bg { background-color: var(--ink-src); }
+@supports (color: oklch(from red min(l, 0.5) c h)) {
+  .ink { color: oklch(from var(--ink-src) min(l, var(--ink-l)) c h); }
+  .ink-bg { background-color: oklch(from var(--ink-src) min(l, var(--ink-l)) c h); }
 }
 
 @layer base {
@@ -227,7 +241,7 @@ input[type="date"], input[type="time"] { min-height: 44px; }
    Deux neutres sombres et une seule couleur (l'orange). Formes et typographie identiques au Thème 2.
    L'orange pur est lisible sur l'encre (5,8:1) mais pas sous forme de texte sur le crème (3,3:1) :
      sombre : --accent #FF4C2B (texte, icônes, état actif) ;
-     clair  : --accent #C8361A (texte : 5,2:1 sur #FDFDFD), avec un texte crème quand il sert de fond ;
+     clair  : --accent #C13419 (texte : 5,5:1 sur #FDFDFD, 4,6:1 au minimum sur les cartes), avec un texte crème quand il sert de fond ;
      les deux : --accent-fill #FF4C2B (bouton principal) sous un texte encre #080F1B (5,8:1).
    ========================================================================== */
 :root[data-look="t1"] {
@@ -253,11 +267,11 @@ input[type="date"], input[type="time"] { min-height: 44px; }
 }
 @media (prefers-color-scheme: light) {
   :root[data-look="t1"]:not([data-theme="dark"]) {
-    --accent: #C8361A;
+    --accent: #C13419;
     --accent-fill: #FF4C2B;
     --on-accent: #FDFDFD;
     --on-accent-fill: #080F1B;
-    --muscu: #C8361A;
+    --muscu: #C13419;
     --course: #000000;
     --on-course: #FDFDFD;
     --bg: #FDFDFD;
@@ -265,8 +279,11 @@ input[type="date"], input[type="time"] { min-height: 44px; }
     --surface2: #E8EAEE;
     --surface3: #DCDFE4;
     --text: #080F1B;
-    --muted: #5B616B;
-    --faint: #A0A5AD;
+    --muted: #525760;
+    --faint: #626872;
+    --ok: #1B7832;
+    --bad: #D10C00;
+    --warn: #A34F00;
     --sep: rgba(8, 15, 27, 0.16);
     --glass: rgba(253, 253, 253, 0.86);
     --glass-strong: rgba(253, 253, 253, 0.95);
@@ -276,11 +293,11 @@ input[type="date"], input[type="time"] { min-height: 44px; }
   }
 }
 :root[data-look="t1"][data-theme="light"] {
-  --accent: #C8361A;
+  --accent: #C13419;
   --accent-fill: #FF4C2B;
   --on-accent: #FDFDFD;
   --on-accent-fill: #080F1B;
-  --muscu: #C8361A;
+  --muscu: #C13419;
   --course: #000000;
   --on-course: #FDFDFD;
   --bg: #FDFDFD;
@@ -288,8 +305,11 @@ input[type="date"], input[type="time"] { min-height: 44px; }
   --surface2: #E8EAEE;
   --surface3: #DCDFE4;
   --text: #080F1B;
-  --muted: #5B616B;
-  --faint: #A0A5AD;
+  --muted: #525760;
+  --faint: #626872;
+  --ok: #1B7832;
+  --bad: #D10C00;
+  --warn: #A34F00;
   --sep: rgba(8, 15, 27, 0.16);
   --glass: rgba(253, 253, 253, 0.86);
   --glass-strong: rgba(253, 253, 253, 0.95);
@@ -324,18 +344,21 @@ input[type="date"], input[type="time"] { min-height: 44px; }
 }
 @media (prefers-color-scheme: light) {
   :root[data-look="t2"]:not([data-theme="dark"]) {
-    --accent: #D83995;
+    --accent: #B9247A;
     --on-accent: #FFFFFF;
-    --muscu: #D83995;
-    --course: #0583B0;
+    --muscu: #B9247A;
+    --course: #046C91;
     --on-course: #FFFFFF;
     --bg: #F4E9D9;
     --surface: #FFF9F0;
     --surface2: #EFE3D1;
     --surface3: #E3D3BD;
     --text: #0B2430;
-    --muted: #6E6C68;
-    --faint: #B3AA9C;
+    --muted: #555350;
+    --faint: #6D6354;
+    --ok: #1A7430;
+    --bad: #CB0B00;
+    --warn: #A34F00;
     --sep: rgba(80, 55, 20, 0.14);
     --glass: rgba(248, 239, 226, 0.8);
     --glass-strong: rgba(255, 249, 240, 0.93);
@@ -344,18 +367,21 @@ input[type="date"], input[type="time"] { min-height: 44px; }
   }
 }
 :root[data-look="t2"][data-theme="light"] {
-  --accent: #D83995;
+  --accent: #B9247A;
   --on-accent: #FFFFFF;
-  --muscu: #D83995;
-  --course: #0583B0;
+  --muscu: #B9247A;
+  --course: #046C91;
   --on-course: #FFFFFF;
   --bg: #F4E9D9;
   --surface: #FFF9F0;
   --surface2: #EFE3D1;
   --surface3: #E3D3BD;
   --text: #0B2430;
-  --muted: #6E6C68;
-  --faint: #B3AA9C;
+  --muted: #555350;
+  --faint: #6D6354;
+  --ok: #1A7430;
+  --bad: #CB0B00;
+  --warn: #A34F00;
   --sep: rgba(80, 55, 20, 0.14);
   --glass: rgba(248, 239, 226, 0.8);
   --glass-strong: rgba(255, 249, 240, 0.93);
@@ -373,14 +399,15 @@ input[type="date"], input[type="time"] { min-height: 44px; }
 /* ------------------------------------------------------------------ données santé selon le thème
    Thème 1 : sommeil = l'orange, pas = l'encre (crème en sombre, noir en clair), poids = gris, alimentation = orange pâle ;
    phases du plus foncé (profond, orange brûlé) au plus clair (éveillé, gris clair).
-   Thème 2 : sommeil = les bleus ; pas = le rose. */
+   Thème 2 : sommeil = les bleus ; pas = le rose.
+   En clair, les couleurs qui servent de texte sont assombries (même teinte) pour un contraste d'au moins 4,5:1 (WCAG AA). */
 :root[data-look="t1"] { --sleep: #FF4C2B; --steps: #E6E8EC; --weight: #B4BAC4; --diet: #FFA48F; --on-data: #080F1B; --ph-deep: #A82D15; --ph-light: #FF4C2B; --ph-rem: #FF9A85; --ph-awake: #E6E8EC; }
 @media (prefers-color-scheme: light) {
-  :root[data-look="t1"]:not([data-theme="dark"]) { --sleep: #C8361A; --steps: #1E2633; --weight: #5B616B; --diet: #B23A20; --on-data: #FDFDFD; --ph-deep: #8E2410; --ph-light: #E5431F; --ph-rem: #FF9A85; --ph-awake: #C9CDD4; }
+  :root[data-look="t1"]:not([data-theme="dark"]) { --sleep: #C13419; --steps: #1E2633; --weight: #5B616B; --diet: #B23A20; --on-data: #FDFDFD; --ph-deep: #8E2410; --ph-light: #E5431F; --ph-rem: #FF9A85; --ph-awake: #C9CDD4; }
 }
-:root[data-look="t1"][data-theme="light"] { --sleep: #C8361A; --steps: #1E2633; --weight: #5B616B; --diet: #B23A20; --on-data: #FDFDFD; --ph-deep: #8E2410; --ph-light: #E5431F; --ph-rem: #FF9A85; --ph-awake: #C9CDD4; }
+:root[data-look="t1"][data-theme="light"] { --sleep: #C13419; --steps: #1E2633; --weight: #5B616B; --diet: #B23A20; --on-data: #FDFDFD; --ph-deep: #8E2410; --ph-light: #E5431F; --ph-rem: #FF9A85; --ph-awake: #C9CDD4; }
 :root[data-look="t2"] { --sleep: #3DB6E6; --steps: #E0449E; --ph-deep: #127BA8; --ph-light: #8FD6F2; --ph-rem: #E0449E; --ph-awake: #F5B3D6; }
 @media (prefers-color-scheme: light) {
-  :root[data-look="t2"]:not([data-theme="dark"]) { --sleep: #0583B0; --steps: #D83995; --ph-deep: #045E80; --ph-light: #7CC9E8; --ph-rem: #D83995; --ph-awake: #F2A6CF; }
+  :root[data-look="t2"]:not([data-theme="dark"]) { --sleep: #046C91; --steps: #B9247A; --weight: #086A9F; --diet: #825F00; --ph-deep: #045E80; --ph-light: #7CC9E8; --ph-rem: #D83995; --ph-awake: #F2A6CF; }
 }
-:root[data-look="t2"][data-theme="light"] { --sleep: #0583B0; --steps: #D83995; --ph-deep: #045E80; --ph-light: #7CC9E8; --ph-rem: #D83995; --ph-awake: #F2A6CF; }
+:root[data-look="t2"][data-theme="light"] { --sleep: #046C91; --steps: #B9247A; --weight: #086A9F; --diet: #825F00; --ph-deep: #045E80; --ph-light: #7CC9E8; --ph-rem: #D83995; --ph-awake: #F2A6CF; }

@@ -11,7 +11,7 @@ import { Button, Card, Chip, Group, Icon, Row, RowIcon, Segmented, Sheet, Toggle
 const Scanner = lazy(() => import('./scanner'))
 
 export const DIET = 'var(--diet)'
-export const MACRO_COLORS = { p: '#FF6B6B', c: '#FFB340', f: '#5AC8FA', fib: '#30D158' }
+export const MACRO_COLORS = { p: '#FF6B6B', c: '#FFB340', f: '#5AC8FA', fib: 'var(--ok)' }
 const input = 'w-full h-12 rounded-[14px] bg-surface2 px-4 outline-none focus:ring-2 focus:ring-inset focus:ring-accent/60 text-[16px]'
 const toNum = (s: string) => { const n = Number(s.replace(',', '.')); return Number.isFinite(n) ? n : NaN }
 export const fr = (n: number) => String(n).replace('.', ',')
@@ -44,7 +44,7 @@ function Bar({ label, value, target, color }: { label: string; value: number; ta
     <div className="min-w-0">
       <div className="text-[11.5px] font-semibold text-muted truncate">{label}</div>
       <div className="mt-1 h-[6px] rounded-full bg-surface2 overflow-hidden"><div className="h-full rounded-full" style={{ width: `${pct}%`, background: color }} /></div>
-      <div className="text-[12.5px] font-bold num mt-1 whitespace-nowrap" style={over ? { color: '#FF9F0A' } : undefined}>{Math.round(value)}{target !== undefined ? <span className="text-muted font-medium"> / {target} g</span> : ' g'}</div>
+      <div className="text-[12.5px] font-bold num mt-1 whitespace-nowrap" style={over ? { color: 'var(--warn)' } : undefined}>{Math.round(value)}{target !== undefined ? <span className="text-muted font-medium"> / {target} g</span> : ' g'}</div>
     </div>
   )
 }

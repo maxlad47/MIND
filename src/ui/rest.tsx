@@ -60,7 +60,7 @@ export function RestBanner() {
                 <div className="absolute left-0 bottom-0 h-[3px]" style={{ width: `${pct * 100}%`, background: finished ? '#30D158' : 'var(--accent)', transition: 'width .25s linear' }} />
                 <div className="min-w-0 flex-1">
                   <div className="text-[11.5px] font-semibold uppercase tracking-wide text-muted truncate">{finished ? 'Repos terminé' : timer.label}</div>
-                  <div className="num text-[26px] leading-none font-extrabold tracking-tight" style={{ color: finished ? '#30D158' : undefined }}>{finished ? 'Go !' : fmtTime(left)}</div>
+                  <div className="num text-[26px] leading-none font-extrabold tracking-tight" style={{ color: finished ? 'var(--ok)' : undefined }}>{finished ? 'Go !' : fmtTime(left)}</div>
                 </div>
                 <button className="tap hit w-11 h-11 rounded-full bg-surface2 text-[14px] font-bold num" aria-label="Retirer 15 secondes" onClick={() => adjustRest(-15)}>−15</button>
                 <button className="tap hit w-11 h-11 rounded-full bg-surface2 text-[14px] font-bold num" aria-label="Ajouter 15 secondes" onClick={() => adjustRest(15)}>+15</button>

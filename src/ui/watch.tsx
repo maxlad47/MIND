@@ -60,21 +60,21 @@ export function WatchGroup({ userId, canEditMaxHr = true }: { userId: string; ca
               className="bg-surface2 rounded-[10px] h-11 w-[72px] text-center outline-none font-semibold num" /></Row>
         )}
         {starter && viaStarter && state === 'liee' && (<>
-          <Row><RowIcon name="check" color="#30D158" /><div className="flex-1 min-w-0"><div className="font-semibold"><span style={{ color: '#30D158' }}>●</span> Garmin liée</div>
-            <div className="text-[13px] text-muted">dernière réception {fmtAgo(link?.lastSyncAt)} · tes données arrivent après chaque synchro de ta montre avec Garmin Connect</div>{link?.message && <div className="text-[12.5px] mt-0.5" style={{ color: '#FF9F0A' }}>{link.message}</div>}</div></Row>
+          <Row><RowIcon name="check" color="#30D158" /><div className="flex-1 min-w-0"><div className="font-semibold"><span style={{ color: 'var(--ok)' }}>●</span> Garmin liée</div>
+            <div className="text-[13px] text-muted">dernière réception {fmtAgo(link?.lastSyncAt)} · tes données arrivent après chaque synchro de ta montre avec Garmin Connect</div>{link?.message && <div className="text-[12.5px] mt-0.5" style={{ color: 'var(--warn)' }}>{link.message}</div>}</div></Row>
           <Row><Button small variant="danger" onClick={() => setUnlinking('garmin')}>Délier</Button></Row>
         </>)}
         {starter && viaStarter && state === 'a_renouveler' && (
-          <Row onClick={() => void connectGarmin()}><RowIcon name="alert" color="#FF9F0A" /><div className="flex-1"><div className="font-semibold" style={{ color: '#FF9F0A' }}>Relier ma montre Garmin</div><div className="text-[13px] text-muted">{link?.message ?? 'La réception est arrêtée.'} Un clic suffit.</div></div><Icon name="chevron" size={18} color="var(--faint)" /></Row>
+          <Row onClick={() => void connectGarmin()}><RowIcon name="alert" color="#FF9F0A" /><div className="flex-1"><div className="font-semibold" style={{ color: 'var(--warn)' }}>Relier ma montre Garmin</div><div className="text-[13px] text-muted">{link?.message ?? 'La réception est arrêtée.'} Un clic suffit.</div></div><Icon name="chevron" size={18} color="var(--faint)" /></Row>
         )}
         {showGarminInvite && <Row onClick={() => void connectGarmin()}><RowIcon name="refresh" color="var(--course)" /><div className="flex-1"><div className="font-semibold">{busy ? 'Ouverture de Garmin…' : 'Lier ma montre Garmin'}</div><div className="text-[13px] text-muted">Un clic sur la page Garmin : sorties, pas et sommeil arrivent tout seuls</div></div><Icon name="chevron" size={18} color="var(--faint)" /></Row>}
         {google && gState === 'liee' && (<>
-          <Row><RowIcon name="check" color="#30D158" /><div className="flex-1 min-w-0"><div className="font-semibold"><span style={{ color: '#30D158' }}>●</span> Google Health lié</div>
-            <div className="text-[13px] text-muted">Fitbit · dernière synchro {fmtAgo(gLink?.lastSyncAt)}</div>{gLink?.message && <div className="text-[12.5px] mt-0.5" style={{ color: '#FF9F0A' }}>{gLink.message}</div>}</div></Row>
+          <Row><RowIcon name="check" color="#30D158" /><div className="flex-1 min-w-0"><div className="font-semibold"><span style={{ color: 'var(--ok)' }}>●</span> Google Health lié</div>
+            <div className="text-[13px] text-muted">Fitbit · dernière synchro {fmtAgo(gLink?.lastSyncAt)}</div>{gLink?.message && <div className="text-[12.5px] mt-0.5" style={{ color: 'var(--warn)' }}>{gLink.message}</div>}</div></Row>
           <Row><Button small variant="tinted" color="var(--course)" disabled={busy} onClick={() => void sync()}><Icon name="refresh" size={16} /> {busy ? 'Synchro…' : 'Synchroniser'}</Button><Button small variant="danger" onClick={() => setUnlinking('google')}>Délier</Button></Row>
         </>)}
         {google && gState === 'a_renouveler' && (
-          <Row onClick={() => void connectGoogle()}><RowIcon name="alert" color="#FF9F0A" /><div className="flex-1"><div className="font-semibold" style={{ color: '#FF9F0A' }}>Reconnecter Google Health</div><div className="text-[13px] text-muted">{gLink?.message ?? 'La synchro est arrêtée.'} Un clic suffit.</div></div><Icon name="chevron" size={18} color="var(--faint)" /></Row>
+          <Row onClick={() => void connectGoogle()}><RowIcon name="alert" color="#FF9F0A" /><div className="flex-1"><div className="font-semibold" style={{ color: 'var(--warn)' }}>Reconnecter Google Health</div><div className="text-[13px] text-muted">{gLink?.message ?? 'La synchro est arrêtée.'} Un clic suffit.</div></div><Icon name="chevron" size={18} color="var(--faint)" /></Row>
         )}
         {showGoogleInvite && <Row onClick={() => void connectGoogle()}><RowIcon name="refresh" color="var(--course)" /><div className="flex-1"><div className="font-semibold">{busy ? 'Ouverture de Google…' : 'Lier mon compte Google Health'}</div><div className="text-[13px] text-muted">Fitbit ou Pixel Watch · un clic, pas, sommeil et sorties arrivent tout seuls</div></div><Icon name="chevron" size={18} color="var(--faint)" /></Row>}
         <Row onClick={() => setFit(true)}><RowIcon name="share" color="var(--course)" /><div className="flex-1"><div className="font-semibold">Importer une sortie (.FIT)</div><div className="text-[13px] text-muted">Depuis Garmin Connect, sans liaison</div></div><Icon name="chevron" size={18} color="var(--faint)" /></Row>

@@ -298,7 +298,7 @@ export default function Onboarding() {
             <div className="rounded-2xl p-4 bg-surface">
               <div className="text-[28px] font-extrabold">{raceWeeks} semaine{raceWeeks > 1 ? 's' : ''}</div>
               <div className="text-muted text-[14px]">de préparation · minimum conseillé {PREP[m.run.distance].min}, idéal {PREP[m.run.distance].idealMin}–{PREP[m.run.distance].idealMax}</div>
-              {raceWarn.map((w) => <p key={w.code} className="mt-2 text-[14px]" style={{ color: w.code === 'prepa_trop_courte' ? '#FF9F0A' : 'var(--muted)' }}>{w.message} {w.suggestion}</p>)}
+              {raceWarn.map((w) => <p key={w.code} className="mt-2 text-[14px]" style={{ color: w.code === 'prepa_trop_courte' ? 'var(--warn)' : 'var(--muted)' }}>{w.message} {w.suggestion}</p>)}
             </div>)}
         </div>) },
     { id: 'rlevel', title: 'Ton niveau en course', sub: 'Et ta VMA si tu la connais (facultatif).', when: () => hasR,
@@ -347,7 +347,7 @@ export default function Onboarding() {
         const paces = pacesFromQuestionnaire(m.run)
         const est = predictRaceSeconds(paces.vma, m.run.distance)
         const a = m.run.objective === 'chrono' ? assessTarget(m.run, Math.max(1, raceWeeks), paces) : null
-        const col = a?.verdict === 'realiste' ? '#30D158' : a?.verdict === 'ambitieux' ? '#FF9F0A' : '#FF453A'
+        const col = a?.verdict === 'realiste' ? 'var(--ok)' : a?.verdict === 'ambitieux' ? 'var(--warn)' : 'var(--bad)'
         const lab = a?.verdict === 'realiste' ? 'Réaliste' : a?.verdict === 'ambitieux' ? 'Ambitieux mais jouable' : 'Très ambitieux'
         const pct = (n: number) => `${(n * 100).toFixed(1).replace('.', ',')} %`
         return (
@@ -360,7 +360,7 @@ export default function Onboarding() {
                 <div className="text-[13px] text-muted">Ton chrono estimé aujourd'hui sur {DIST_LABEL[m.run.distance].toLowerCase()}</div>
                 <div className="text-[26px] font-extrabold num">{fmtTime(est)} <span className="text-[15px] text-muted font-semibold">· {fmtPace(est / DIST_KM[m.run.distance])}/km</span></div>
                 <div className="text-[13px] text-muted">Calculé à partir de {a?.basisText ?? (paces.source === 'niveau' ? 'ton niveau déclaré (aucun chrono ni VMA renseigné : estimation peu fiable)' : 'tes données')}.</div>
-                {paces.source === 'niveau' && <p className="text-[14px]" style={{ color: '#FF9F0A' }}>Sans chrono de référence, on ne peut pas dire si ton objectif est réaliste. Reviens à l'étape précédente pour renseigner un 5 km ou un 10 km, ou la séance test de la semaine 1 calculera tes vraies allures.</p>}
+                {paces.source === 'niveau' && <p className="text-[14px]" style={{ color: 'var(--warn)' }}>Sans chrono de référence, on ne peut pas dire si ton objectif est réaliste. Reviens à l'étape précédente pour renseigner un 5 km ou un 10 km, ou la séance test de la semaine 1 calculera tes vraies allures.</p>}
                 {a && paces.source !== 'niveau' && (
                   <div className="flex flex-col gap-2 pt-1">
                     <span className="self-start rounded-full px-3 h-7 inline-flex items-center text-[13px] font-bold text-white" style={{ background: col }}>{lab}</span>
@@ -416,7 +416,7 @@ export default function Onboarding() {
                 <Field label="Ton pic (km par semaine)"><NumberInput value={m.run.peakKm} onChange={(v) => setR({ peakKm: v })} max={200} suffix="km" /></Field>
                 {o.ok
                   ? <div className="text-[14px] text-muted text-center">{o.target > o.from + 0.5 ? `De ${f(o.from)} à ${f(o.target)} km : environ +${((o.rate - 1) * 100).toFixed(0)} % par semaine de charge.` : 'Tu gardes ton volume actuel.'}</div>
-                  : <div className="text-[14px] text-center" style={{ color: '#FF9F0A' }}>Trop rapide pour {weeks} semaines : monter de plus de 10 % par semaine expose à la blessure. Ton pic serait d'environ {f(o.reachable)} km.</div>}
+                  : <div className="text-[14px] text-center" style={{ color: 'var(--warn)' }}>Trop rapide pour {weeks} semaines : monter de plus de 10 % par semaine expose à la blessure. Ton pic serait d'environ {f(o.reachable)} km.</div>}
                 <Button small variant="secondary" onClick={() => setR({ peakKm: undefined })}>Revenir à l'avis de MIND</Button>
               </div>)}
           </div>)

@@ -164,7 +164,7 @@ export function ProgressView({ clientId }: { clientId: string }) {
         <div className="flex-1 min-w-0">
           <div className="t-over text-muted">Assiduité</div>
           <div className="text-[28px] font-extrabold tracking-tight num leading-tight mt-0.5">{sessions.length}<span className="text-muted text-[20px]">/{planned.length}</span> <span className="text-[15px] text-muted font-semibold tracking-normal">séances</span></div>
-          <div className="flex items-center gap-1.5 text-[13.5px] mt-1 font-semibold" style={{ color: streak > 0 ? '#FF9F0A' : 'var(--muted)' }}>
+          <div className="flex items-center gap-1.5 text-[13.5px] mt-1 font-semibold" style={{ color: streak > 0 ? 'var(--warn)' : 'var(--muted)' }}>
             <Icon name="flame" size={16} /> {streak > 0 ? `${streak} semaine${streak > 1 ? 's' : ''} complète${streak > 1 ? 's' : ''} d'affilée` : 'Complète ta semaine pour lancer une série'}
           </div>
         </div>
@@ -198,7 +198,7 @@ export function ProgressView({ clientId }: { clientId: string }) {
             </div>
             <div className="flex items-end justify-between mb-2">
               <div><div className="text-[13px] text-muted font-semibold">Charge max</div><div className="text-[28px] font-extrabold tracking-tight num leading-tight" style={{ color: MUSCU }}>{fmtKm(lastKg)} kg</div></div>
-              {selData.length > 1 && <div className="text-right text-[12.5px] text-muted leading-snug pb-1">1RM estimé<br /><span className="font-bold num" style={{ color: gain >= 0 ? '#30D158' : '#FF453A' }}>{gain >= 0 ? '+' : ''}{fmtKm(gain)} kg</span> sur la période</div>}
+              {selData.length > 1 && <div className="text-right text-[12.5px] text-muted leading-snug pb-1">1RM estimé<br /><span className="font-bold num" style={{ color: gain >= 0 ? 'var(--ok)' : 'var(--bad)' }}>{gain >= 0 ? '+' : ''}{fmtKm(gain)} kg</span> sur la période</div>}
             </div>
             <div style={{ height: 190 }}>
               <ResponsiveContainer>

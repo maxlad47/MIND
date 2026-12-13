@@ -64,7 +64,7 @@ function Menu({ items, onClose }: { items: MenuItem[]; onClose: () => void }) {
       <div className="fixed inset-0 z-20" onClick={onClose} />
       <div role="menu" className="absolute right-1 top-full z-30 w-[236px] rounded-[14px] bg-surface py-1 overflow-hidden" style={{ boxShadow: 'var(--shadow-float), 0 0 0 1px var(--sep)' }}>
         {items.filter((i) => !i.off).map((i, k) => (
-          <button key={i.label} role="menuitem" className="tap w-full flex items-center gap-3 px-4 h-11 text-left text-[15px] font-medium relative" style={{ color: i.danger ? '#FF453A' : 'var(--text)' }}
+          <button key={i.label} role="menuitem" className="tap w-full flex items-center gap-3 px-4 h-11 text-left text-[15px] font-medium relative" style={{ color: i.danger ? 'var(--bad)' : 'var(--text)' }}
             onClick={() => { onClose(); i.run() }}>
             {k > 0 && <span className="absolute top-0 left-4 right-0 h-px bg-sep" />}
             <Icon name={i.icon} size={18} /> {i.label}
@@ -159,7 +159,7 @@ function StepForm({ s, ctx }: { s: RunStep; ctx: Ctx }) {
         value={s.note ?? ''} onChange={(e) => set({ note: e.target.value || undefined })} />
       <div className="flex gap-2 mt-3">
         <button className="tap flex-1 h-10 rounded-[11px] bg-surface2 text-[14px] font-bold" onClick={() => { const r = duplicateNode(ctx.nodes, s.id); ctx.set(r.nodes); ctx.setOpen(r.id ?? null) }}>Dupliquer</button>
-        <button className="tap flex-1 h-10 rounded-[11px] text-[14px] font-bold" style={{ background: 'rgba(255,69,58,.12)', color: '#FF453A' }} onClick={() => { ctx.set(removeNode(ctx.nodes, s.id)); ctx.setOpen(null) }}>Supprimer</button>
+        <button className="tap flex-1 h-10 rounded-[11px] text-[14px] font-bold" style={{ background: 'rgba(255,69,58,.12)', color: 'var(--bad)' }} onClick={() => { ctx.set(removeNode(ctx.nodes, s.id)); ctx.setOpen(null) }}>Supprimer</button>
         <button className="tap flex-1 h-10 rounded-[11px] text-[14px] font-bold" style={{ background: 'var(--course)', color: 'var(--on-course)' }} onClick={() => ctx.setOpen(null)}>OK</button>
       </div>
     </div>

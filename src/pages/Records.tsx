@@ -12,12 +12,12 @@ import {
   addCustomExercise, currentUser, customExercisesOf, deleteManualRecord, liftRecordsOf, manualRecordsOf, programOf, questionnaireOf, recordSettingsOf, runRecordsOf,
   saveManualRecord, setRecordLifts, useDB,
 } from '@/lib/store'
-import { Button, Card, Chip, EmptyState, Icon, Page, Segmented, Sheet, Toggle, toast } from '@/ui/kit'
+import { Button, Card, Chip, EmptyState, Icon, ink, Page, Segmented, Sheet, Toggle, toast } from '@/ui/kit'
 import { ExercisePicker } from '@/ui/parts'
 
 const MUSCU = 'var(--muscu)'
 const COURSE = 'var(--course)'
-const GOLD = '#FF9F0A'
+const GOLD = 'var(--warn)'
 const input = 'w-full h-12 rounded-[14px] bg-surface2 px-4 outline-none focus:ring-2 focus:ring-inset focus:ring-accent/60 text-[17px] font-semibold num'
 const num = (s: string) => Number(s.replace(',', '.'))
 /** Un record de moins de 14 jours est signalé « Nouveau ». */
@@ -85,7 +85,7 @@ function RunCard({ line, today, onOpen, canEdit }: { line: RunRecordLine; today:
       <div className="w-12 h-12 rounded-[14px] flex items-center justify-center shrink-0" style={{ background: `color-mix(in srgb, ${b ? GOLD : 'var(--faint)'} 18%, transparent)`, color: b ? GOLD : 'var(--faint)' }}><Icon name="trophy" size={22} /></div>
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2"><span className="font-bold text-[16px]">{RECORD_LABEL[line.distance]}</span>
-          {b && isNew(b.date, today) && <span className="text-[11px] font-bold rounded-full px-2 py-0.5" style={{ background: `color-mix(in srgb, ${GOLD} 20%, transparent)`, color: GOLD }}>Nouveau</span>}</div>
+          {b && isNew(b.date, today) && <span className="text-[11px] font-bold rounded-full px-2 py-0.5 ink" style={{ background: `color-mix(in srgb, ${GOLD} 20%, transparent)`, ...ink(GOLD) }}>Nouveau</span>}</div>
         <div className="text-[13px] text-muted truncate">{b ? `${shortDate(b.date)} · ${howLabel(b)}` : canEdit ? 'Touche pour ajouter un chrono' : 'Pas encore de chrono'}</div>
       </div>
       {b && <div className="text-right shrink-0"><div className="text-[21px] font-extrabold tracking-tight num leading-tight">{fmtTime(b.seconds)}</div><div className="text-[12px] text-muted num">{fmtPace(b.seconds / RECORD_KM[line.distance])} /km</div></div>}
@@ -188,7 +188,7 @@ function LiftCard({ rec, today, onOpen }: { rec: LiftRecords; today: string; onO
     <Card className="p-4" onClick={onOpen}>
       <div className="flex items-center gap-2 mb-2.5">
         <div className="font-bold text-[16px] flex-1 min-w-0 truncate">{exerciseOf(rec.exerciseId).name}</div>
-        {fresh && <span className="text-[11px] font-bold rounded-full px-2 py-0.5" style={{ background: `color-mix(in srgb, ${GOLD} 20%, transparent)`, color: GOLD }}>Nouveau</span>}
+        {fresh && <span className="text-[11px] font-bold rounded-full px-2 py-0.5 ink" style={{ background: `color-mix(in srgb, ${GOLD} 20%, transparent)`, ...ink(GOLD) }}>Nouveau</span>}
         <Icon name="chevron" size={16} color="var(--faint)" />
       </div>
       <div className="grid grid-cols-4 gap-1.5">
@@ -311,7 +311,7 @@ function LiftChooser({ open, onClose, clientId, lifts }: { open: boolean; onClos
             <span className="flex-1 font-semibold min-w-0 truncate">{exerciseOf(id).name}</span>
             <button aria-label="Monter" disabled={i === 0} className="tap hit w-9 h-9 flex items-center justify-center text-muted disabled:opacity-30" onClick={() => move(i, -1)}><span style={{ display: 'inline-flex', transform: 'rotate(-90deg)' }}><Icon name="chevron" size={18} /></span></button>
             <button aria-label="Descendre" disabled={i === lifts.length - 1} className="tap hit w-9 h-9 flex items-center justify-center text-muted disabled:opacity-30" onClick={() => move(i, 1)}><span style={{ display: 'inline-flex', transform: 'rotate(90deg)' }}><Icon name="chevron" size={18} /></span></button>
-            <button aria-label={`Retirer ${exerciseOf(id).name}`} className="tap hit w-9 h-9 flex items-center justify-center" style={{ color: '#FF453A' }} onClick={() => setRecordLifts(clientId, lifts.filter((x) => x !== id))}><Icon name="x" size={18} /></button>
+            <button aria-label={`Retirer ${exerciseOf(id).name}`} className="tap hit w-9 h-9 flex items-center justify-center" style={{ color: 'var(--bad)' }} onClick={() => setRecordLifts(clientId, lifts.filter((x) => x !== id))}><Icon name="x" size={18} /></button>
           </div>
         ))}
         {lifts.length === 0 && <p className="text-muted text-center py-3">Aucun mouvement suivi.</p>}

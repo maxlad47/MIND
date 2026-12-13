@@ -21,7 +21,7 @@ import {
 import { restAutoOn, setRestAuto, signalChain, startRest, useNow, useRest } from '@/lib/rest'
 import { fromBottom } from '@/lib/viewport'
 import { motion } from 'framer-motion'
-import { Button, Card, Cover, DurationInput, Icon, NumberInput, Page, Ring, SectionTitle, Sheet, SportBadge, Toggle, spring, toast } from '@/ui/kit'
+import { Button, Card, Cover, DurationInput, Icon, ink, NumberInput, Page, Ring, SectionTitle, Sheet, SportBadge, Toggle, spring, toast } from '@/ui/kit'
 import { AddExerciseSheet, FormatChips, formatPatch, GroupParams, GroupTag, PlanEditor, type GroupItem } from '@/ui/formats'
 import { coverSeed, ExercisePicker, sessionMeta, statusLabel, tintOf } from '@/ui/parts'
 import { CorrectSheet, maxHrOf, ReviewLine, ReviewSheet, RunEntry, RunReport } from '@/ui/runs'
@@ -38,13 +38,13 @@ function markStart(id: string) {
 
 const num = (s: string) => Number(s.replace(',', '.')) || 0
 const cellCls = 'h-11 w-full rounded-[12px] text-center num font-bold text-[17px] outline-none focus:ring-2 focus:ring-inset focus:ring-accent/60 disabled:opacity-100'
-const cellBg = (done: boolean) => ({ background: done ? 'color-mix(in srgb, #30D158 16%, var(--surface2))' : 'var(--surface2)' })
+const cellBg = (done: boolean) => ({ background: done ? 'color-mix(in srgb, var(--ok) 16%, var(--surface2))' : 'var(--surface2)' })
 
 /** Bouton rond « valider / annuler » commun à toutes les lignes. */
 function CheckBtn({ done, locked, label, onClick }: { done: boolean; locked: boolean; label: string; onClick: () => void }) {
   return (
     <motion.button disabled={locked} aria-label={done ? `Annuler ${label}` : `Valider ${label}`} whileTap={{ scale: 0.88 }} transition={spring} className="w-11 h-11 rounded-full flex items-center justify-center"
-      style={{ background: done ? '#30D158' : 'var(--surface2)', color: done ? '#fff' : 'var(--faint)', boxShadow: done ? '0 6px 16px -6px rgba(48,209,88,.7)' : undefined }} onClick={onClick}>
+      style={{ background: done ? 'var(--ok)' : 'var(--surface2)', color: done ? '#fff' : 'var(--faint)', boxShadow: done ? '0 6px 16px -6px rgba(48,209,88,.7)' : undefined }} onClick={onClick}>
       <Icon name="check" size={20} strokeWidth={3} />
     </motion.button>
   )
@@ -55,7 +55,7 @@ function RestToggle() {
   const { auto } = useRest()
   return (
     <Card className="px-3.5 py-2.5 flex items-center gap-3">
-      <span style={{ color: '#30D158' }}><Icon name="clock" size={20} /></span>
+      <span style={{ color: 'var(--ok)' }}><Icon name="clock" size={20} /></span>
       <div className="flex-1 min-w-0"><div className="font-semibold text-[15px]">Chrono entre les séries</div><div className="text-[12.5px] text-muted">{auto ? 'Le repos démarre quand tu valides une série' : 'Coupé'}</div></div>
       <Toggle checked={auto} label="Chrono entre les séries" onChange={() => { setRestAuto(!auto); toast(auto ? 'Chrono coupé' : 'Chrono activé') }} />
     </Card>
@@ -88,7 +88,7 @@ function SetRow({ n, defaults, prev, done, locked, timed, onValidate, onUndo }: 
   const bg = cellBg(!!done)
   return (
     <div className="grid items-center gap-2 py-1.5" style={{ gridTemplateColumns: timed ? '24px 1fr 76px 44px' : '24px 1fr 72px 62px 44px' }}>
-      <div className="text-[15px] font-bold text-center" style={{ color: done ? '#30D158' : 'var(--muted)' }}>{n}</div>
+      <div className="text-[15px] font-bold text-center" style={{ color: done ? 'var(--ok)' : 'var(--muted)' }}>{n}</div>
       <div className="text-[12.5px] text-muted leading-tight num">{prev ?? '—'}</div>
       {timed ? (
         <input className={cellCls} style={bg} inputMode="numeric" value={sec} disabled={locked} onChange={(e) => setSec(e.target.value)} aria-label="Secondes" />
@@ -153,7 +153,7 @@ function PlanSetBlock({ e, n, session, last, refKg, locked, onValidate, onUndo }
   return (
     <div className="py-1.5" data-set={n}>
       <div className="px-0.5 mb-1">
-        <div className="text-[14px] font-bold" style={{ color: doneSet ? '#30D158' : 'var(--text)' }}>Série {n}{parts.length > 1 ? ' · parties enchaînées' : ''}</div>
+        <div className="text-[14px] font-bold" style={{ color: doneSet ? 'var(--ok)' : 'var(--text)' }}>Série {n}{parts.length > 1 ? ' · parties enchaînées' : ''}</div>
         {last && <div className="text-[12.5px] text-muted num leading-snug">Dernière : {describeLastSet({ n, parts: last.parts.map((p, i) => ({ part: i, ...p })) })}</div>}
       </div>
       <div className={parts.length > 1 ? 'pl-2.5 ml-1 border-l-[3px] rounded-[2px]' : ''} style={parts.length > 1 ? { borderColor: 'color-mix(in srgb, var(--muscu) 55%, transparent)' } : undefined}>
@@ -209,12 +209,12 @@ function ExerciseCard({ program, session, e, locked }: { program: Program; sessi
   return (
     <Card className="p-4">
       <div className="flex items-start gap-2">
-        <Ring value={done / Math.max(1, total)} size={40} stroke={5} color={done >= total ? '#30D158' : 'var(--muscu)'}>
+        <Ring value={done / Math.max(1, total)} size={40} stroke={5} color={done >= total ? 'var(--ok)' : 'var(--muscu)'}>
           {done >= total ? <span className="text-ok"><Icon name="check" size={16} strokeWidth={3.2} /></span> : <span className="text-[12px] font-extrabold num">{done}/{total}</span>}
         </Ring>
         <div className="flex-1 min-w-0 pl-1">
           <div className="text-[18px] font-extrabold leading-tight tracking-tight">{ex.name}</div>
-          {fmt && <div className="mt-1"><span className="inline-flex items-center h-5 rounded-full px-2 text-[11.5px] font-extrabold tracking-wide" style={{ background: 'color-mix(in srgb, var(--muscu) 18%, transparent)', color: 'var(--muscu)' }} data-format={e.format}>{fmt}</span></div>}
+          {fmt && <div className="mt-1"><span className="inline-flex items-center h-5 rounded-full px-2 text-[11.5px] font-extrabold tracking-wide ink" style={{ background: 'color-mix(in srgb, var(--muscu) 18%, transparent)', ...ink('var(--muscu)') }} data-format={e.format}>{fmt}</span></div>}
           <div className="flex flex-wrap gap-x-2 gap-y-0.5 text-[13px] text-muted mt-0.5 num">
             <span className="font-semibold text-ink">{detailed ? describePlan(e) : `${e.sets} × ${repsText}`}</span><span>repos {String(Math.round(e.restSec / 6) / 10).replace('.', ',')} min</span>{e.targetKg ? <span>{libre ? 'suggéré ' : ''}{fmtKm(e.targetKg)} kg</span> : null}
           </div>
@@ -291,7 +291,7 @@ function RoundRow({ label, name, target, timed, color, kg, reps, done, locked, c
 }) {
   return (
     <div className="grid items-center gap-2 py-1.5 rounded-[14px]" style={{ gridTemplateColumns: timed ? '38px 1fr 64px 44px' : '38px 1fr 56px 52px 44px', background: current ? `color-mix(in srgb, ${color} 10%, transparent)` : undefined }}>
-      <div className="h-8 rounded-[10px] flex items-center justify-center text-[13px] font-extrabold" data-label={label} style={{ background: done ? '#30D158' : `color-mix(in srgb, ${color} 22%, transparent)`, color: done ? '#fff' : color }}>{label}</div>
+      <div className="h-8 rounded-[10px] flex items-center justify-center text-[13px] font-extrabold" data-label={label} style={{ background: done ? 'var(--ok)' : `color-mix(in srgb, ${color} 22%, transparent)`, color: done ? '#fff' : color }}>{label}</div>
       <div className="min-w-0"><div className="text-[14.5px] font-semibold leading-tight line-clamp-2">{name}</div><div className="text-[12.5px] text-muted num leading-tight">{target}</div></div>
       {!timed && <input className={cellCls} style={cellBg(done)} inputMode="decimal" placeholder="kg" value={kg} disabled={locked} aria-label={`Poids ${label}`} onChange={(e) => onKg(e.target.value)} />}
       <input className={cellCls} style={cellBg(done)} inputMode="numeric" placeholder={timed ? 's' : 'reps'} value={reps} disabled={locked} aria-label={`${timed ? 'Secondes' : 'Répétitions'} ${label}`} onChange={(e) => onReps(e.target.value)} />
@@ -331,8 +331,8 @@ function RoundsGroupBody({ program, session, g, locked }: { program: Program; se
           const isCur = r === cur
           if (isDone && !locked) {
             return (
-              <div key={r} className="flex items-center justify-between rounded-[14px] px-3 min-h-[44px]" style={{ background: 'color-mix(in srgb, #30D158 12%, transparent)' }}>
-                <span className="text-[14px] font-bold flex items-center gap-1.5" style={{ color: '#30D158' }}><Icon name="check" size={15} strokeWidth={3} /> Tour {r} fait</span>
+              <div key={r} className="flex items-center justify-between rounded-[14px] px-3 min-h-[44px]" style={{ background: 'color-mix(in srgb, var(--ok) 12%, transparent)' }}>
+                <span className="text-[14px] font-bold flex items-center gap-1.5" style={{ color: 'var(--ok)' }}><Icon name="check" size={15} strokeWidth={3} /> Tour {r} fait</span>
                 <button className="tap h-11 px-3 text-[13px] font-semibold text-muted" aria-label={`Annuler le tour ${r}`} onClick={() => unlogRound(program.id, session.id, g.id, r)}>Annuler</button>
               </div>
             )
@@ -402,9 +402,9 @@ function TimedGroupBody({ program, session, g, locked }: { program: Program; ses
       </div>
 
       {g.result ? (
-        <div className="rounded-[16px] p-3.5 flex items-center justify-between gap-3" style={{ background: 'color-mix(in srgb, #30D158 12%, transparent)' }}>
+        <div className="rounded-[16px] p-3.5 flex items-center justify-between gap-3" style={{ background: 'color-mix(in srgb, var(--ok) 12%, transparent)' }}>
           <div>
-            <div className="text-[12px] font-bold uppercase tracking-wide" style={{ color: '#30D158' }}>Résultat</div>
+            <div className="text-[12px] font-bold uppercase tracking-wide" style={{ color: 'var(--ok)' }}>Résultat</div>
             <div className="text-[22px] font-extrabold num leading-tight">
               {g.kind === 'emom' && `${g.result.minutesDone ?? total}/${total} minutes`}
               {g.kind === 'amrap' && `${g.result.rounds ?? 0} tour${(g.result.rounds ?? 0) > 1 ? 's' : ''}${g.result.extraReps ? ` + ${g.result.extraReps} reps` : ''}`}
@@ -509,7 +509,7 @@ function RunDetail({ s, maxHr }: { s: Session; maxHr?: number }) {
   const Step = ({ label, text, color }: { label: string; text: string; color: string }) => (
     <div className="flex gap-3">
       <div className="w-1 rounded-full shrink-0" style={{ background: color }} />
-      <div><div className="t-over" style={{ color }}>{label}</div><p className="text-[15px] mt-1 leading-snug">{text}</p></div>
+      <div><div className="t-over ink" style={ink(color)}>{label}</div><p className="text-[15px] mt-1 leading-snug">{text}</p></div>
     </div>
   )
   return (
@@ -630,7 +630,7 @@ export default function SessionPage() {
           <div className="absolute inset-0 flex flex-col justify-end p-5 text-white" style={{ paddingTop: 'calc(env(safe-area-inset-top) + 56px)' }}>
             <div className="flex items-center justify-between gap-2 mb-auto">
               <SportBadge sports={[session.sport]} label={freeRun ? 'Course libre' : session.extra ? 'Séance en plus' : session.kind === 'renfo' ? 'Renfo coureur' : isMuscu ? 'Musculation' : runKindLabel(session.kind)} />
-              <span className="rounded-full px-3 h-8 inline-flex items-center gap-1 text-[13px] font-bold" style={{ background: session.status === 'faite' ? '#30D158' : session.status === 'manquee' ? '#FF453A' : 'rgba(255,255,255,.92)', color: session.status === 'prevue' ? '#000' : '#fff' }}>
+              <span className="rounded-full px-3 h-8 inline-flex items-center gap-1 text-[13px] font-bold" style={{ background: session.status === 'faite' ? 'var(--ok)' : session.status === 'manquee' ? 'var(--bad)' : 'rgba(255,255,255,.92)', color: session.status === 'prevue' ? '#000' : '#fff' }}>
                 {session.status === 'faite' && <Icon name="check" size={14} strokeWidth={3} />}{statusLabel[session.status]}
               </span>
             </div>
@@ -680,7 +680,7 @@ export default function SessionPage() {
                 </Card>
               ) : (
                 <Card className="p-4">
-                  <div className="flex items-center justify-between mb-2"><div className="font-bold text-[17px]">Bilan de la séance</div><button className="tap text-[14px] font-bold min-h-[44px] min-w-[44px] -my-3" style={{ color: '#FF9F0A' }} onClick={() => setReview(true)}>Modifier</button></div>
+                  <div className="flex items-center justify-between mb-2"><div className="font-bold text-[17px]">Bilan de la séance</div><button className="tap text-[14px] font-bold min-h-[44px] min-w-[44px] -my-3" style={{ color: 'var(--warn)' }} onClick={() => setReview(true)}>Modifier</button></div>
                   <ReviewLine session={session} />
                 </Card>
               )}
@@ -751,8 +751,8 @@ export default function SessionPage() {
               <div className="bg-surface2 rounded-[16px] py-3.5"><div className="text-[24px] font-extrabold num">{recap.sets}</div><div className="text-[12px] text-muted">séries</div></div>
             </div>
             {recap.prs.length + (recap.repRecords?.length ?? 0) > 0 && (
-              <div className="rounded-xl p-3" style={{ background: 'color-mix(in srgb, #FF9F0A 16%, transparent)' }}>
-                <div className="font-bold flex items-center gap-1.5" style={{ color: '#FF9F0A' }}><Icon name="trophy" size={18} /> {recap.prs.length + (recap.repRecords?.length ?? 0) > 1 ? 'Records battus' : 'Record battu'}</div>
+              <div className="rounded-xl p-3" style={{ background: 'color-mix(in srgb, var(--warn) 16%, transparent)' }}>
+                <div className="font-bold flex items-center gap-1.5" style={{ color: 'var(--warn)' }}><Icon name="trophy" size={18} /> {recap.prs.length + (recap.repRecords?.length ?? 0) > 1 ? 'Records battus' : 'Record battu'}</div>
                  {recap.prs.map((p) => <div key={p.exerciseId} className="text-[15px] mt-1">{exerciseOf(p.exerciseId).name} : {fmtKm(p.kg)} kg × {p.reps}</div>)}
                  {recap.repRecords?.map((r) => <div key={`${r.exerciseId}-${r.n}`} className="text-[15px] mt-1">{exerciseOf(r.exerciseId).name} : nouveau {r.n}RM à {fmtKm(r.kg)} kg</div>)}
               </div>
@@ -782,7 +782,7 @@ export default function SessionPage() {
       <Sheet open={moving} onClose={() => setMoving(false)} title="Déplacer la séance">
         <div className="flex flex-col gap-3">
           <input type="date" className="h-12 rounded-xl bg-surface2 px-4 outline-none" value={newDate} min={todayISO()} onChange={(e) => setNewDate(e.target.value)} />
-          {conflicts.map((c) => <div key={c} className="flex gap-2 text-[14.5px]"><span style={{ color: '#FF9F0A' }}><Icon name="alert" size={19} /></span>{c}</div>)}
+          {conflicts.map((c) => <div key={c} className="flex gap-2 text-[14.5px]"><span style={{ color: 'var(--warn)' }}><Icon name="alert" size={19} /></span>{c}</div>)}
           <Button full disabled={!newDate || newDate === session.date} onClick={() => { moveSession(program.id, session.id, newDate); setMoving(false); toast(conflicts.length ? 'Déplacée malgré le conflit' : 'Séance déplacée') }}>
             {conflicts.length ? 'Déplacer quand même' : 'Déplacer'}
           </Button>

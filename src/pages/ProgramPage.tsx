@@ -11,7 +11,7 @@ import { addDays, DAY_NAMES, shortDate, todayISO, weekday } from '@/engine/utils
 import { addExtraSession, deleteSession, moveSession, programOf, restoreSession, sessionHasData, undoAdaptationById, useDB } from '@/lib/store'
 import { tick } from '@/lib/haptics'
 import { motion } from 'framer-motion'
-import { Button, Card, Chip, Cover, EmptyState, Icon, Sheet, SectionTitle, SportIcon, spring, toast } from '@/ui/kit'
+import { Button, Card, Chip, Cover, EmptyState, Icon, ink, Sheet, SectionTitle, SportIcon, spring, toast } from '@/ui/kit'
 import { coverSeed, sessionMeta, statusLabel, tintOf } from '@/ui/parts'
 import { templateMeta } from '@/ui/free'
 import { PHASE_COLOR } from '@/ui/cover'
@@ -20,7 +20,7 @@ import { PHASE_COLOR } from '@/ui/cover'
 function SessionRow({ s, canEdit, onOpen, onMenu, dragging }: { s: Session; canEdit: boolean; onOpen: () => void; onMenu?: () => void; dragging?: boolean }) {
   const movable = canEdit && s.status === 'prevue'
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: s.id, disabled: !movable })
-  const stColor = s.status === 'faite' ? '#30D158' : s.status === 'manquee' ? '#FF453A' : '#8E8E93'
+  const stColor = s.status === 'faite' ? 'var(--ok)' : s.status === 'manquee' ? 'var(--bad)' : 'var(--muted)'
   return (
     <div ref={setNodeRef} {...(movable ? listeners : {})} {...(movable ? attributes : {})} data-session={s.id}
       className="flex items-center gap-3 bg-surface rounded-[18px] p-2.5 pr-1 select-none"
@@ -32,11 +32,11 @@ function SessionRow({ s, canEdit, onOpen, onMenu, dragging }: { s: Session; canE
         <div className="min-w-0">
           <div className="font-bold text-[16px] leading-tight truncate">{s.title}</div>
           <div className="text-[13px] text-muted mt-0.5">{sessionMeta(s)}{s.slot ? ` · ${s.slot === 'am' ? 'matin' : 'soir'}` : ''}</div>
-          {s.movedFrom && <div className="text-[12px] font-semibold" style={{ color: '#FF9F0A' }}>Déplacée</div>}
+          {s.movedFrom && <div className="text-[12px] font-semibold" style={{ color: 'var(--warn)' }}>Déplacée</div>}
         </div>
       </button>
       {s.status !== 'prevue' && (
-        <span className="mr-2 inline-flex items-center gap-1 rounded-full px-2.5 h-7 text-[13px] font-bold" style={{ background: `color-mix(in srgb, ${stColor} 17%, transparent)`, color: stColor }}>
+        <span className="mr-2 inline-flex items-center gap-1 rounded-full px-2.5 h-7 text-[13px] font-bold ink" style={{ background: `color-mix(in srgb, ${stColor} 17%, transparent)`, ...ink(stColor) }}>
           {s.status === 'faite' && <Icon name="check" size={14} strokeWidth={3} />}{statusLabel[s.status]}
         </span>
       )}
@@ -255,8 +255,8 @@ export function ProgramView({ clientId, canEdit = true }: { clientId: string; ca
       {/* frise des phases : sélecteur de semaine défilant (cellules de 44 px), la semaine choisie reste centrée */}
       <div ref={(el) => { if (el && !el.dataset.init) { el.dataset.init = '1'; const b = el.querySelector<HTMLElement>(`[data-week="${n}"]`); if (b) el.scrollLeft = b.getBoundingClientRect().left - el.getBoundingClientRect().left + el.scrollLeft - el.clientWidth / 2 + b.clientWidth / 2 } }} className="-mx-4 px-4 flex gap-1 overflow-x-auto hide-scroll overscroll-x-contain mb-2.5 snap-x snap-proximity">
         {program.weeks.map((w) => (
-          <button key={w.n} data-week={w.n} onClick={(e) => { setIdx(w.n); e.currentTarget.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }) }} aria-label={`Semaine ${w.n}`} className="tap snap-center h-11 w-11 shrink-0 rounded-[12px] text-[13px] font-extrabold num"
-            style={{ background: w.n === n ? PHASE_COLOR[w.phase] : `color-mix(in srgb, ${PHASE_COLOR[w.phase]} 24%, var(--surface))`, color: w.n === n ? '#fff' : 'var(--text)', boxShadow: w.n === curN ? `inset 0 0 0 2px ${w.n === n ? 'rgba(255,255,255,.85)' : 'var(--text)'}` : 'none' }}>
+          <button key={w.n} data-week={w.n} onClick={(e) => { setIdx(w.n); e.currentTarget.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }) }} aria-label={`Semaine ${w.n}`} className={`tap snap-center h-11 w-11 shrink-0 rounded-[12px] text-[13px] font-extrabold num${w.n === n ? ' ink-bg' : ''}`}
+            style={{ ...(w.n === n ? ink(PHASE_COLOR[w.phase]) : { background: `color-mix(in srgb, ${PHASE_COLOR[w.phase]} 24%, var(--surface))` }), color: w.n === n ? '#fff' : 'var(--text)', boxShadow: w.n === curN ? `inset 0 0 0 2px ${w.n === n ? 'rgba(255,255,255,.85)' : 'var(--text)'}` : 'none' }}>
             {w.n}
           </button>
         ))}
@@ -271,7 +271,7 @@ export function ProgramView({ clientId, canEdit = true }: { clientId: string; ca
         <button className="tap w-11 h-11 rounded-full flex items-center justify-center disabled:opacity-25" aria-label="Semaine précédente" disabled={n <= 1} onClick={() => setIdx(n - 1)}><Icon name="back" strokeWidth={2.4} /></button>
         <motion.div key={week.n} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={spring} className="text-center">
           <div className="text-[19px] font-extrabold tracking-tight">{libre ? `Semaine du ${shortDate(week.startDate)}` : `Semaine ${week.n}/${program.weeks.length}`}</div>
-          <div className="text-[13.5px] font-semibold" style={{ color: PHASE_COLOR[week.phase] }}>{libre ? 'Mon carnet' : <>{week.phase}{week.light ? ' · allégée' : ''}</>}<span className="text-muted font-medium"> · {Number(week.startDate.slice(8))}–{shortDate(addDays(week.startDate, 6))}</span></div>
+          <div className="text-[13.5px] font-semibold ink" style={ink(PHASE_COLOR[week.phase])}>{libre ? 'Mon carnet' : <>{week.phase}{week.light ? ' · allégée' : ''}</>}<span className="text-muted font-medium"> · {Number(week.startDate.slice(8))}–{shortDate(addDays(week.startDate, 6))}</span></div>
         </motion.div>
         <button className="tap w-11 h-11 rounded-full flex items-center justify-center disabled:opacity-25" aria-label="Semaine suivante" disabled={n >= program.weeks.length} onClick={() => setIdx(n + 1)}><Icon name="chevron" strokeWidth={2.4} /></button>
       </div>
@@ -325,7 +325,7 @@ export function ProgramView({ clientId, canEdit = true }: { clientId: string; ca
           <div className="flex flex-col gap-2">
             {adaptations.map((a) => (
               <Card key={a.id} className="p-3.5 flex items-start gap-3">
-                <span style={{ color: '#FF9F0A' }}><Icon name="sparkle" size={18} /></span>
+                <span style={{ color: 'var(--warn)' }}><Icon name="sparkle" size={18} /></span>
                 <div className="flex-1 text-[14.5px]">{a.text}<div className="text-[12px] text-muted mt-0.5">{shortDate(a.date)}</div></div>
                 {canEdit && <button className="tap text-[14px] font-semibold flex items-center gap-1" style={{ color: 'var(--accent)' }} onClick={() => { undoAdaptationById(a.id); toast('Adaptation annulée') }}><Icon name="undo" size={15} /> Annuler</button>}
               </Card>
@@ -348,7 +348,7 @@ export function ProgramView({ clientId, canEdit = true }: { clientId: string; ca
                 </button>
               )
             })}
-            <button onClick={() => { const m = menu; setMenu(null); askDelete(m) }} className="tap flex items-center justify-center gap-2 rounded-[16px] h-14 mt-1 font-semibold" style={{ color: '#FF453A', background: 'color-mix(in srgb, #FF453A 12%, transparent)' }}>
+            <button onClick={() => { const m = menu; setMenu(null); askDelete(m) }} className="tap flex items-center justify-center gap-2 rounded-[16px] h-14 mt-1 font-semibold" style={{ color: 'var(--bad)', background: 'color-mix(in srgb, var(--bad) 12%, transparent)' }}>
               <Icon name="trash" size={19} /> Supprimer la séance
             </button>
           </div>
@@ -395,7 +395,7 @@ export function ProgramView({ clientId, canEdit = true }: { clientId: string; ca
       <Sheet open={!!pending} onClose={() => setPending(null)} title="Ce déplacement crée un conflit">
         {pending && (
           <div className="flex flex-col gap-3">
-            {pending.conflicts.map((c) => <div key={c} className="flex gap-2 text-[15px]"><span style={{ color: '#FF9F0A' }}><Icon name="alert" size={20} /></span>{c}</div>)}
+            {pending.conflicts.map((c) => <div key={c} className="flex gap-2 text-[15px]"><span style={{ color: 'var(--warn)' }}><Icon name="alert" size={20} /></span>{c}</div>)}
             {pending.suggestion !== null && (
               <Button full onClick={() => { moveSession(program.id, pending.s.id, addDays(week.startDate, pending.suggestion!)); setPending(null); toast('Séance déplacée sur le meilleur jour') }}>
                 Proposer {DAY_NAMES[pending.suggestion]} à la place

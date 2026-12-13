@@ -13,7 +13,7 @@ import { runKindLabel } from '@/engine/running'
 import type { GroupSpec, LibrePlanning, Program, RunKind, RunTemplate, SessionTemplate, TemplateExercise } from '@/engine/types'
 import { DAY_NAMES, DAY_SHORT, fmtPace, prettyDate, todayISO, weekday } from '@/engine/utils'
 import { addCustomExercise, addExtraSession, addRenfoTemplates, currentUser, customExercisesOf, deleteTemplate, programOf, refuseRenfoTemplates, saveTemplate, setManualVma, setPlanning, useDB } from '@/lib/store'
-import { Button, Card, Cover, EmptyState, Icon, NumberInput, onColor, Segmented, SectionTitle, Sheet, SportIcon, toast } from './kit'
+import { Button, Card, Cover, EmptyState, Icon, ink, NumberInput, onColor, Segmented, SectionTitle, Sheet, SportIcon, toast } from './kit'
 import { maxHrOf } from './runs'
 import { Frise, Select, StepsEditor } from './runsteps'
 import { AddExerciseSheet, FormatChips, formatPatch, GroupParams, GroupTag, PlanEditor } from './formats'
@@ -67,7 +67,7 @@ function ExerciseRow({ e, handle, open, onToggle, onChange, onRemove, group, let
             {(group || fmt) && (
               <div className="flex items-center gap-1.5 mb-0.5">
                 {group && <GroupTag kind={group.kind} letter={letter} />}
-                {fmt && <span className="inline-flex items-center h-5 rounded-full px-2 text-[11px] font-extrabold tracking-wide" style={{ background: 'color-mix(in srgb, var(--muscu) 18%, transparent)', color: MUSCU }}>{fmt}</span>}
+                {fmt && <span className="inline-flex items-center h-5 rounded-full px-2 text-[11px] font-extrabold tracking-wide ink" style={{ background: 'color-mix(in srgb, var(--muscu) 18%, transparent)', ...ink(MUSCU) }}>{fmt}</span>}
               </div>
             )}
             <div className="font-bold text-[16px] leading-tight truncate">{ex.name}</div>

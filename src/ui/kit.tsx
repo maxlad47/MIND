@@ -7,6 +7,8 @@ import { fromBottom } from '@/lib/viewport'
 export const ACCENT = 'var(--accent)'
 /** Couleur du texte posé sur un fond plein de couleur c (le jaune ou le bleu clair d'un thème demandent un texte foncé). */
 export const onColor = (c: string) => (c.includes('--course') ? 'var(--on-course)' : c.includes('--accent') ? 'var(--on-accent)' : c.includes('--diet') || c.includes('--weight') ? 'var(--on-data, #111)' : '#fff')
+/** Texte coloré lisible en clair : à utiliser avec la classe `ink` (ou `ink-bg` pour un fond). Voir index.css. */
+export const ink = (c: string) => ({ '--ink-src': c }) as CSSProperties
 export const spring = { type: 'spring', stiffness: 380, damping: 34 } as const
 export const springSoft = { type: 'spring', stiffness: 260, damping: 30 } as const
 export const springT = spring
@@ -231,12 +233,12 @@ export function Button({
   const styles: Record<string, CSSProperties> = {
     primary: { background: c, color: onColor(c), boxShadow: `0 8px 22px -8px color-mix(in srgb, ${c} 70%, transparent)` },
     secondary: { background: 'var(--surface2)', color: 'var(--text)' },
-    tinted: { background: `color-mix(in srgb, ${c} 16%, transparent)`, color: c },
-    ghost: { color: c },
-    danger: { background: 'rgba(255,69,58,.14)', color: '#FF453A' },
+    tinted: { background: `color-mix(in srgb, ${c} 16%, transparent)`, ...ink(c) },
+    ghost: ink(c),
+    danger: { background: 'rgba(255,69,58,.14)', ...ink('var(--bad)') },
   }
   return (
-    <motion.button type={type} disabled={disabled} onClick={onClick} whileTap={{ scale: 0.965 }} transition={spring} className={`${base}${variant === 'primary' && c === ACCENT ? ' btn-primary' : ''}`} style={styles[variant]}>
+    <motion.button type={type} disabled={disabled} onClick={onClick} whileTap={{ scale: 0.965 }} transition={spring} className={`${base}${variant === 'primary' && c === ACCENT ? ' btn-primary' : ''}${variant === 'tinted' || variant === 'ghost' || variant === 'danger' ? ' ink' : ''}`} style={styles[variant]}>
       {children}
     </motion.button>
   )
@@ -245,9 +247,10 @@ export function Button({
 export function Chip({ children, color, active, onClick }: { children: ReactNode; color?: string; active?: boolean; onClick?: () => void }) {
   const c = color ?? ACCENT
   const cls = 'inline-flex items-center gap-1 rounded-full px-3 h-8 text-[14px] font-semibold whitespace-nowrap'
-  const st: CSSProperties = active ? { background: c, color: onColor(c) } : { background: `color-mix(in srgb, ${c} 17%, transparent)`, color: c }
-  if (!onClick) return <span className={cls} style={st}>{children}</span>
-  return <button onClick={onClick} aria-pressed={active} className={`tap hit ${cls}`} style={st}>{children}</button>
+  const st: CSSProperties = active ? { background: c, color: onColor(c) } : { background: `color-mix(in srgb, ${c} 17%, transparent)`, ...ink(c) }
+  const k = active ? cls : `${cls} ink`
+  if (!onClick) return <span className={k} style={st}>{children}</span>
+  return <button onClick={onClick} aria-pressed={active} className={`tap hit ${k}`} style={st}>{children}</button>
 }
 
 export function Segmented<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { value: T; label: string }[] }) {

@@ -44,9 +44,9 @@ export function WarningBanner({ program, onFinish, onChangeGoal }: { program: Pr
   return (
     <div className="flex flex-col gap-3 mb-4">
       {list.map((w) => (
-        <Card key={w.code} className="p-4" style={{ background: 'color-mix(in srgb, #FF9F0A 13%, var(--surface))', boxShadow: 'inset 0 0 0 1px color-mix(in srgb, #FF9F0A 28%, transparent)' }}>
+        <Card key={w.code} className="p-4" style={{ background: 'color-mix(in srgb, var(--warn) 13%, var(--surface))', boxShadow: 'inset 0 0 0 1px color-mix(in srgb, var(--warn) 28%, transparent)' }}>
           <div className="flex gap-3">
-            <div style={{ color: '#FF9F0A' }}><Icon name="alert" /></div>
+            <div style={{ color: 'var(--warn)' }}><Icon name="alert" /></div>
             <div className="flex-1">
               <div className="text-[15px] font-semibold">{w.message}</div>
               {w.suggestion && <div className="text-[14px] text-muted mt-1">{w.suggestion}</div>}
@@ -146,11 +146,11 @@ export function CheckinSheet({ open, onClose, clientId, sessionId, onDone }: { o
         <div>
           <div className="flex items-center justify-between">
             <span className="font-semibold text-[15px]">Une douleur ?</span>
-            <div className="flex gap-2"><Chip active={!pain} onClick={() => setPain(false)} color="#30D158">Non</Chip><Chip active={pain} onClick={() => setPain(true)} color="#FF453A">Oui</Chip></div>
+            <div className="flex gap-2"><Chip active={!pain} onClick={() => setPain(false)} color="var(--ok)">Non</Chip><Chip active={pain} onClick={() => setPain(true)} color="var(--bad)">Oui</Chip></div>
           </div>
           {pain && (
             <div className="flex flex-wrap gap-2 mt-3">
-              {ZONES.map((z) => <Chip key={z.id} active={zone === z.id} onClick={() => setZone(z.id)} color="#FF453A">{z.label}</Chip>)}
+              {ZONES.map((z) => <Chip key={z.id} active={zone === z.id} onClick={() => setZone(z.id)} color="var(--bad)">{z.label}</Chip>)}
             </div>
           )}
         </div>
@@ -226,7 +226,7 @@ export function ExercisePicker({ open, onClose, onPick, title = 'Choisir un exer
               <div className="font-semibold">{e.name}{e.id.startsWith('custom:') && <span className="ml-2 align-middle text-[11px] font-bold rounded-full px-2 py-0.5" style={{ background: 'color-mix(in srgb, var(--muscu) 18%, transparent)', color: 'var(--muscu)' }}>Perso</span>}</div>
               <div className="text-[13px] text-muted">{MUSCLE_LABEL[e.muscle]}{e.id.startsWith('custom:') ? '' : ` · ${PATTERN_LABEL[e.pattern]}`}</div>
               {!e.id.startsWith('custom:') && <div className="text-[13px] text-muted mt-0.5">{e.cue}</div>}
-              {warn.length > 0 && !isAllowed(e, warn) && <div className="text-[12.5px] font-semibold mt-1" style={{ color: '#FF9F0A' }}>À éviter avec : {e.contra.filter((z) => warn.includes(z)).join(', ')}</div>}
+              {warn.length > 0 && !isAllowed(e, warn) && <div className="text-[12.5px] font-semibold mt-1" style={{ color: 'var(--warn)' }}>À éviter avec : {e.contra.filter((z) => warn.includes(z)).join(', ')}</div>}
             </button>
           ))}
         </div>

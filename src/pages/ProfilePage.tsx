@@ -41,7 +41,7 @@ function InstallGuide({ open, onClose, onGranted }: { open: boolean; onClose: ()
             <div><div className="font-semibold">{t}</div><div className="text-[14px] text-muted">{s}</div></div>
           </div>
         ))}
-        {isIOS() && !standalone && <p className="text-[14px]" style={{ color: '#FF9F0A' }}>MIND n'est pas encore installée sur ton écran d'accueil : suis les étapes ci-dessus, puis reviens ici.</p>}
+        {isIOS() && !standalone && <p className="text-[14px]" style={{ color: 'var(--warn)' }}>MIND n'est pas encore installée sur ton écran d'accueil : suis les étapes ci-dessus, puis reviens ici.</p>}
         <Button full onClick={async () => {
           const r = await requestPush()
           if (r === 'granted') { onGranted(); onClose(); toast('Notifications activées'); testNotification() }
@@ -196,7 +196,7 @@ export function ProfileView({ userId }: { userId: string }) {
       <MyDataGroup userId={userId} />
 
       <Group>
-        <Row onClick={async () => { await signOut(); nav('/') }}><RowIcon name="logout" color="#FF453A" /><div className="flex-1 font-semibold" style={{ color: '#FF453A' }}>Se déconnecter</div></Row>
+        <Row onClick={async () => { await signOut(); nav('/') }}><RowIcon name="logout" color="#FF453A" /><div className="flex-1 font-semibold" style={{ color: 'var(--bad)' }}>Se déconnecter</div></Row>
         {!REMOTE && (        <Row onClick={() => { if (confirm('Réinitialiser toutes les données locales et recréer la démo ?')) { resetDB(); ensureSeed(); nav('/') } }}><RowIcon name="refresh" color="#8E8E93" /><div className="flex-1 text-muted">Réinitialiser les données de démo</div></Row>)}
       </Group>
       <p className="text-center text-[12px] text-faint pb-4">MIND · mode local · les données restent sur cet appareil</p>
@@ -266,7 +266,7 @@ function MyDataGroup({ userId }: { userId: string }) {
       <Row onClick={() => window.open(legalUrl('confidentialite'), '_blank', 'noopener,noreferrer')}><RowIcon name="alert" color="#8E8E93" /><div className="flex-1 font-semibold">Politique de confidentialité</div><Icon name="chevron" size={18} color="var(--faint)" /></Row>
       <Row onClick={() => window.open(legalUrl('conditions'), '_blank', 'noopener,noreferrer')}><RowIcon name="edit" color="#8E8E93" /><div className="flex-1 font-semibold">Conditions d'utilisation</div><Icon name="chevron" size={18} color="var(--faint)" /></Row>
       {me.role === 'client' && (
-        <Row onClick={() => setDeleting(true)}><RowIcon name="trash" color="#FF453A" /><div className="flex-1 font-semibold" style={{ color: '#FF453A' }}>Supprimer mon compte</div></Row>
+        <Row onClick={() => setDeleting(true)}><RowIcon name="trash" color="#FF453A" /><div className="flex-1 font-semibold" style={{ color: 'var(--bad)' }}>Supprimer mon compte</div></Row>
       )}
     </Group>
     <Sheet open={deleting} onClose={() => { if (!busy) setDeleting(false) }} title="Supprimer mon compte ?">

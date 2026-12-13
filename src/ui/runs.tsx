@@ -58,7 +58,7 @@ function Block({ title, children, right }: { title: string; children: ReactNode;
   return <Card className="p-4"><div className="flex items-center justify-between mb-2.5"><div className="font-bold text-[17px]">{title}</div>{right}</div>{children}</Card>
 }
 
-const RESPECT_COLOR = { oui: '#30D158', partiel: '#FF9F0A', non: '#FF453A' } as const
+const RESPECT_COLOR = { oui: 'var(--ok)', partiel: 'var(--warn)', non: 'var(--bad)' } as const
 const paceText = (p: Phase) => (p.paceSec > 0 ? `${fmtPace(p.paceSec)} /km` : 'sur place')
 
 /** Échauffement ou retour au calme : une ligne. */
@@ -97,9 +97,9 @@ export function IntervalCard({ a }: { a: IntervalAnalysis }) {
                 <span className="flex-1 text-[15px] num">{fmtDistance(roundDistance(r.meters))}</span>
                 {hasHr && <span className="text-[12.5px] text-muted num">{r.avgHr ? `${r.avgHr} bpm` : ''}</span>}
                 <span className="text-[13px] text-muted num w-[44px] text-right">{fmtTime(r.seconds)}</span>
-                <span className="text-[15px] font-bold num w-[44px] text-right" style={{ color: off ? '#FF9F0A' : 'var(--text)' }}>{r.paceSec > 0 ? fmtPace(r.paceSec) : '—'}</span>
+                <span className="text-[15px] font-bold num w-[44px] text-right" style={{ color: off ? 'var(--warn)' : 'var(--text)' }}>{r.paceSec > 0 ? fmtPace(r.paceSec) : '—'}</span>
                 {c?.planned.paceSec !== undefined && c.inPace !== undefined
-                  ? <span title={`cible ${fmtPace(c.planned.paceSec)}`} style={{ color: off ? '#FF9F0A' : '#30D158' }}><Icon name={off ? 'alert' : 'check'} size={17} strokeWidth={2.6} /></span>
+                  ? <span title={`cible ${fmtPace(c.planned.paceSec)}`} style={{ color: off ? 'var(--warn)' : 'var(--ok)' }}><Icon name={off ? 'alert' : 'check'} size={17} strokeWidth={2.6} /></span>
                   : null}
               </div>
               {(rec || (!target && c?.planned.paceSec)) && (
@@ -143,7 +143,7 @@ export function RunReport({ run, session, maxHr }: { run: ImportedRun; session: 
         </div>
         {(run.avgHr || run.elevationGain) && (
           <div className="flex justify-center gap-5 mt-3 text-[13.5px] text-muted">
-            {run.avgHr && <span className="inline-flex items-center gap-1.5"><span style={{ color: '#FF453A' }}><Icon name="heart" size={15} /></span><b className="text-ink num">{run.avgHr}</b> bpm moy.{run.maxHr ? <> · max <b className="text-ink num">{run.maxHr}</b></> : null}</span>}
+            {run.avgHr && <span className="inline-flex items-center gap-1.5"><span style={{ color: 'var(--bad)' }}><Icon name="heart" size={15} /></span><b className="text-ink num">{run.avgHr}</b> bpm moy.{run.maxHr ? <> · max <b className="text-ink num">{run.maxHr}</b></> : null}</span>}
             {run.elevationGain ? <span>+<b className="text-ink num">{run.elevationGain}</b> m</span> : null}
           </div>
         )}
@@ -163,8 +163,8 @@ export function RunReport({ run, session, maxHr }: { run: ImportedRun; session: 
           <Suspense fallback={fallback}><HrChart series={run.hrSeries!} maxHr={maxHr.value} /></Suspense>
           <div className="mt-3"><ZoneBar z={z} /></div>
           {intense && (
-            <div className="flex gap-2.5 mt-3.5 rounded-[14px] p-3" style={{ background: 'color-mix(in srgb, #FF9F0A 15%, transparent)' }}>
-              <span style={{ color: '#FF9F0A' }}><Icon name="alert" size={20} /></span>
+            <div className="flex gap-2.5 mt-3.5 rounded-[14px] p-3" style={{ background: 'color-mix(in srgb, var(--warn) 15%, transparent)' }}>
+              <span style={{ color: 'var(--warn)' }}><Icon name="alert" size={20} /></span>
               <div className="text-[14.5px] leading-snug"><b>Endurance trop intense</b> : {intense.pct} % du temps au-dessus de Z2. Une sortie facile doit rester en conversation.</div>
             </div>
           )}
@@ -179,7 +179,7 @@ export function RunReport({ run, session, maxHr }: { run: ImportedRun; session: 
 export function ReviewLine({ session }: { session: Session }) {
   const l = session.runLog
   if (!l?.respected) return null
-  const color = l.respected === 'oui' ? '#30D158' : l.respected === 'partiel' ? '#FF9F0A' : '#FF453A'
+  const color = l.respected === 'oui' ? 'var(--ok)' : l.respected === 'partiel' ? 'var(--warn)' : 'var(--bad)'
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
       <Chip color={color}>{l.respected === 'oui' ? 'Respectée' : l.respected === 'partiel' ? 'En partie' : 'Pas respectée'}</Chip>
@@ -213,7 +213,7 @@ export function ReviewSheet({ open, onClose, program, session, run, maxHr }: { o
     onClose()
     toast('Bilan enregistré')
   }
-  const rColor: Record<RunRespect, string> = { oui: '#30D158', partiel: '#FF9F0A', non: '#FF453A' }
+  const rColor: Record<RunRespect, string> = { oui: 'var(--ok)', partiel: 'var(--warn)', non: 'var(--bad)' }
   return (
     <Sheet open={open} onClose={onClose} title={`Ta sortie de ${fmtKm(session.runLog?.km ?? 0)} km`} tall>
       <div className="flex flex-col gap-5">
@@ -239,11 +239,11 @@ export function ReviewSheet({ open, onClose, program, session, run, maxHr }: { o
           <div>
             <div className="font-bold text-[16px] mb-2">Pourquoi ? <span className="text-muted font-medium text-[13px]">plusieurs choix possibles</span></div>
             <div className="flex flex-wrap gap-2">
-              {RUN_REASONS.map((r) => <Chip key={r.id} active={reasons.includes(r.id)} color={r.id === 'douleur' ? '#FF453A' : COURSE} onClick={() => toggle(r.id)}>{r.label}</Chip>)}
+              {RUN_REASONS.map((r) => <Chip key={r.id} active={reasons.includes(r.id)} color={r.id === 'douleur' ? 'var(--bad)' : COURSE} onClick={() => toggle(r.id)}>{r.label}</Chip>)}
             </div>
             {reasons.includes('douleur') && (
               <div className="mt-3"><div className="text-[13.5px] text-muted mb-1.5">Où as-tu mal ?</div>
-                <div className="flex flex-wrap gap-2">{ZONES.map((z) => <Chip key={z.id} active={zone === z.id} color="#FF453A" onClick={() => setZone(z.id)}>{z.label}</Chip>)}</div></div>
+                <div className="flex flex-wrap gap-2">{ZONES.map((z) => <Chip key={z.id} active={zone === z.id} color="var(--bad)" onClick={() => setZone(z.id)}>{z.label}</Chip>)}</div></div>
             )}
             {reasons.includes('autre') && <input className="mt-3 w-full h-12 rounded-[14px] bg-surface2 px-4 outline-none focus:ring-2 focus:ring-inset focus:ring-accent/60" placeholder="Précise (facultatif)" aria-label="Autre raison" value={note} maxLength={140} onChange={(e) => setNote(e.target.value)} />}
           </div>
@@ -323,7 +323,7 @@ export function FitImportSheet({ open, onClose, clientId, session, onDone }: { o
             <div><div className="font-semibold">{t}</div><div className="text-[14px] text-muted">{s}</div></div>
           </div>
         ))}
-        {error && <p className="text-[14px]" style={{ color: '#FF453A' }} role="alert">{error}</p>}
+        {error && <p className="text-[14px]" style={{ color: 'var(--bad)' }} role="alert">{error}</p>}
         <input ref={input} type="file" className="hidden" aria-label="Fichier d'activité" onChange={(e) => void pick(e.target.files?.[0])} />
         <Button full color={COURSE} disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Lecture du fichier…' : 'Choisir le fichier'}</Button>
       </div>

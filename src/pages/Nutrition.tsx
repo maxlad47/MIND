@@ -227,7 +227,7 @@ function Goals({ clientId, canEdit }: { clientId: string; canEdit: boolean }) {
             <Toggle checked={!!s.adaptive} onChange={() => set(s.adaptive ? { adaptive: false } : { adaptive: true, cycling: false })} label="Calories selon ma dépense" /></div>
           {s.adaptive && (t.spend
             ? <p className="text-[12.5px] text-muted mt-2">Aujourd'hui : {fmtKcal(p.base - t.spend.reduction)} de base{t.spend.bonus > 0 ? ` + ${t.spend.bonus} kcal d'activité` : ', pas de bonus pour l\'instant'}. Ta base est légèrement sous ton maintien pour compenser les jours actifs : sur la semaine, tu restes au maintien.</p>
-            : <p className="text-[12.5px] mt-2" style={{ color: '#FF9F0A' }}>Il faut au moins 5 jours de données de ta montre : en attendant, l'objectif reste fixe.</p>)}
+            : <p className="text-[12.5px] mt-2" style={{ color: 'var(--warn)' }}>Il faut au moins 5 jours de données de ta montre : en attendant, l'objectif reste fixe.</p>)}
           {s.adaptive && t.spend?.source !== 'montre' && <SpendProbe probe={linkOf(db, clientId)?.kcalProbe} estimated={t.spend?.source === 'pas'} />}
         </>}
         {!spendMode(s) && <><div className="flex items-center gap-3 mt-3"><div className="flex-1"><div className="font-semibold text-[15px]">Varier selon les jours</div><div className="text-[12.5px] text-muted">Plus les jours de séance ou de sortie, moins les jours de repos (même total sur la semaine).</div></div>
@@ -239,7 +239,7 @@ function Goals({ clientId, canEdit }: { clientId: string; canEdit: boolean }) {
             </div>
           : <div className="mt-3"><NumField label="Mes calories (vide = la proposition)" suffix="kcal" disabled={!canEdit} value={s.custom?.kcal} placeholder={p.proposed} onCommit={(v) => setCustom('kcal', v)} /></div>}
         {s.cycling && p.proposedTrain !== undefined && <p className="text-[12.5px] text-muted mt-2">Proposé : {fmtKcal(p.proposedTrain)} les jours d'entraînement, {fmtKcal(p.proposedRest!)} les jours de repos. Laisse vide pour suivre la proposition.</p>}
-        {s.cycling && t.activity?.trainingDays === 0 && <p className="text-[12.5px] mt-2" style={{ color: '#FF9F0A' }}>Aucune séance prévue cette semaine : les calories restent les mêmes tous les jours.</p>}</>}
+        {s.cycling && t.activity?.trainingDays === 0 && <p className="text-[12.5px] mt-2" style={{ color: 'var(--warn)' }}>Aucune séance prévue cette semaine : les calories restent les mêmes tous les jours.</p>}</>}
         {spendMode(s) && <div className="mt-3"><NumField label="Ma base (vide = la proposition)" suffix="kcal" disabled={!canEdit} value={s.custom?.kcal} placeholder={p.proposed} onCommit={(v) => setCustom('kcal', v)} /></div>}
         {p.customKcal && canEdit && <button className="text-[14px] font-semibold mt-2" style={{ color: DIET }} onClick={() => set({ custom: { ...s.custom, kcal: undefined, trainKcal: undefined, restKcal: undefined } })}>Revenir à la proposition de MIND</button>}
       </Card>}

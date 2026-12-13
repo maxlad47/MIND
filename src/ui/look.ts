@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 
 /**
  * Thème de l'interface (choix manuel dans Profil, propre à l'appareil, localStorage) :
- *  - Thème 1 « Vermillon » : encre Midnight #080F1B, noir #000000, orange Vermilion #FF4C2B (#C8361A pour le texte en clair) —
+ *  - Thème 1 « Vermillon » : encre Midnight #080F1B, noir #000000, orange Vermilion #FF4C2B (#C13419 pour le texte en clair) —
  *    mêmes formes et même typographie que le Thème 2, pochettes noires traversées de plis orange.
  *  - Thème 2 « Kinetic bleu » : bleu Sky #0593C6, blanc #FCFFFF, rose Hot Pink #D83995 — titres très gras serrés, traînées roses.
  * Thème 1 par défaut. Il ne dépend jamais des réponses du formulaire.

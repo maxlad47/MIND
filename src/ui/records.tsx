@@ -31,7 +31,7 @@ export function RecordsCard({ db, clientId }: { db: DB; clientId: string }) {
   if (!h.length) return null
   return (
     <Card className="p-4 mb-3" onClick={() => nav(`/records/${clientId}`)}>
-      <div className="flex items-center justify-between mb-1"><div className="font-bold text-[17px] flex items-center gap-1.5"><Icon name="trophy" size={18} color="#FF9F0A" />Records</div><span className="flex items-center gap-0.5 text-[14px] font-semibold" style={{ color: 'var(--accent)' }}>Tout voir<Icon name="chevron" size={16} /></span></div>
+      <div className="flex items-center justify-between mb-1"><div className="font-bold text-[17px] flex items-center gap-1.5"><Icon name="trophy" size={18} color="var(--warn)" />Records</div><span className="flex items-center gap-0.5 text-[14px] font-semibold" style={{ color: 'var(--accent)' }}>Tout voir<Icon name="chevron" size={16} /></span></div>
       <div className="text-[14px] text-muted">{h.join(' · ')}</div>
     </Card>
   )
