@@ -4,6 +4,7 @@ import { MotionConfig } from 'framer-motion'
 import { HashRouter } from 'react-router-dom'
 import App from './App'
 import { ErrorBoundary } from './ui/ErrorBoundary'
+import { Splash } from './ui/motion'
 import './index.css'
 import { ensureSeed } from './lib/seed'
 import { REMOTE } from './lib/supabase'
@@ -22,6 +23,8 @@ createRoot(document.getElementById('root')!).render(
       <ErrorBoundary>
         <HashRouter>
           <App />
+          {/* hors de App : une seule instance, que l'app change d'écran (chargement, connexion…) pendant l'animation ou non */}
+          <Splash />
         </HashRouter>
       </ErrorBoundary>
     </MotionConfig>

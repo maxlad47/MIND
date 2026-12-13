@@ -7,7 +7,7 @@ import { useLook } from './ui/look'
 import { PageSkeleton, Toaster } from './ui/kit'
 import { RestBanner } from './ui/rest'
 import { UpdateBanner } from './ui/update'
-import { PagePush, Splash } from './ui/motion'
+import { PagePush } from './ui/motion'
 import Auth from './pages/Auth'
 import Onboarding from './pages/Onboarding'
 import { ClientShell } from './pages/Shell'
@@ -42,10 +42,10 @@ export default function App() {
   useEffect(() => { if (me && hydrations > 0) runDailyJobs() }, [me?.id, hydrations])
   useEffect(() => { if (me?.notifications) scheduleLocalReminder(me.id, me.reminderTime) }, [me?.id, me?.notifications, me?.reminderTime])
 
-  if (boot === 'booting') return (<><div className="min-h-[100dvh] bg-bg" /><Splash /></>)
+  if (boot === 'booting') return <div className="min-h-[100dvh] bg-bg" />
   // lien « Mot de passe oublié » ouvert : la session vient du lien, on choisit d'abord le nouveau mot de passe
   if (recovery && me) return (<><ResetPassword /><Toaster /></>)
-  if (!me) return (<><Routes><Route path="*" element={<Auth />} /></Routes><UpdateBanner /><Toaster /><Splash /></>)
+  if (!me) return (<><Routes><Route path="*" element={<Auth />} /></Routes><UpdateBanner /><Toaster /></>)
 
   // accord RGPD : en ligne, on attend les données du serveur (sinon l'écran s'afficherait à tort avant leur arrivée)
   if (me.role === 'client' && (!REMOTE || hydrations > 0) && !hasConsent(db, me.id)) return (<><Consent me={me} /><Toaster /></>)
@@ -72,7 +72,6 @@ export default function App() {
       <RestBanner />
       <UpdateBanner />
       <Toaster />
-      <Splash />
     </>
   )
 }

@@ -1,7 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import { useLocation, useNavigationType } from 'react-router-dom'
-import { Cover } from './kit'
 
 /** Fondu entre onglets (la barre d'onglets, hors de ce conteneur, ne bouge pas). */
 export function PageFade({ children }: { children: ReactNode }) {
@@ -32,40 +31,95 @@ export function PagePush({ children }: { children: ReactNode }) {
   )
 }
 
-/** Logo MIND : pochette violet → orange avec la marque. */
+/** Logo MIND : l'icône d'accueil « Couchant » (même dessin que public/icon.svg), pour les écrans de connexion. */
 export function Logo({ size = 96, radius }: { size?: number; radius?: number }) {
+  const id = useId().replace(/:/g, '')
+  const fade = (n: string, a: number) => (
+    <linearGradient id={`${id}${n}`} gradientUnits="userSpaceOnUse" x1="0" y1="4" x2="0" y2="49">
+      <stop offset="0" stopColor="#FDFDFD" stopOpacity={a} /><stop offset=".3" stopColor="#FDFDFD" stopOpacity={a} /><stop offset="1" stopColor="#FDFDFD" stopOpacity="0" />
+    </linearGradient>
+  )
   return (
-    <div className="relative shrink-0 flex items-center justify-center" style={{ width: size, height: size }}>
-      <Cover seed="mind-logo" sports={['muscu', 'course']} scrim={false} className="absolute inset-0" style={{ borderRadius: radius ?? size * 0.235, boxShadow: '0 14px 34px -10px color-mix(in srgb, var(--muscu) 55%, transparent)' }} />
-      <span className="relative font-extrabold text-white tracking-[-0.06em] leading-none" style={{ fontSize: size * 0.255, textShadow: '0 2px 12px rgba(0,0,0,.25)' }}>MIND</span>
-    </div>
+    <svg width={size} height={size} viewBox="0 0 512 512" role="img" aria-label="MIND" className="shrink-0"
+      style={{ borderRadius: radius ?? size * 0.225, boxShadow: '0 14px 34px -12px rgba(255,76,43,.45)' }}>
+      <defs>
+        <linearGradient id={`${id}bg`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#080F1B" /><stop offset=".55" stopColor="#3B1A1E" /><stop offset="1" stopColor="#FF4C2B" />
+        </linearGradient>
+        {fade('b1', 0.35)}{fade('b2', 0.7)}{fade('b3', 1)}
+      </defs>
+      <rect width="512" height="512" fill={`url(#${id}bg)`} />
+      <g transform="translate(41 96) scale(8.5)">
+        <g transform="skewX(-20)">
+          <rect x="18" y="26" width="10" height="29" rx="2" fill={`url(#${id}b1)`} />
+          <rect x="30" y="15" width="10" height="40" rx="2" fill={`url(#${id}b2)`} />
+          <rect x="42" y="4" width="10" height="51" rx="2" fill={`url(#${id}b3)`} />
+        </g>
+      </g>
+    </svg>
   )
 }
 
-/** Écran de démarrage : logo qui apparaît en ressort sur fond noir, puis fondu. Une seule fois par session. */
+/** Barres du logo (« Trois allures ») : gris ardoise, vermillon, crème, penchées comme une foulée. */
+const BARS = [
+  { x: 18, y: 26, h: 18, fill: '#5A6270' },
+  { x: 31, y: 15, h: 29, fill: '#FF4C2B' },
+  { x: 44, y: 4, h: 40, fill: '#FDFDFD' },
+]
+
+/**
+ * Écran de démarrage, une fois par session (ou avec « ?splash » dans l'adresse, pour le revoir) :
+ * sur fond noir, le signe sort du flou et ses barres s'allument une à une (« Charge »),
+ * le nom se dévoile de gauche à droite (« Sprint »), puis le slogan. Environ 1 s, puis fondu.
+ */
 export function Splash() {
   const [show, setShow] = useState(() => {
-    try { return !sessionStorage.getItem('mind.splash') } catch { return true }
+    try { return location.search.includes('splash') || !sessionStorage.getItem('mind.splash') } catch { return true }
   })
   useEffect(() => {
     if (!show) return
     try { sessionStorage.setItem('mind.splash', '1') } catch { /* ok */ }
-    const t = setTimeout(() => setShow(false), 1250)
+    const t = setTimeout(() => setShow(false), 1700)
     return () => clearTimeout(t)
   }, [show])
+  const snap = [0.2, 0.9, 0.3, 1] as const
   return (
     <AnimatePresence>
       {show && (
-        <motion.div key="splash" className="fixed inset-0 z-[100] flex flex-col items-center justify-center pointer-events-none" style={{ background: '#000' }}
+        <motion.div key="splash" className="fixed inset-0 z-[100] flex items-center justify-center pointer-events-none" style={{ background: '#000' }}
           initial={{ opacity: 1 }} exit={{ opacity: 0, scale: 1.04 }} transition={{ duration: 0.45, ease: 'easeOut' }}>
-          <motion.div className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.8 }}
-            style={{ background: 'radial-gradient(60% 40% at 25% 30%, color-mix(in srgb, var(--muscu) 55%, transparent), transparent 70%), radial-gradient(60% 40% at 80% 75%, rgba(255,159,10,.5), transparent 70%)' }} />
-          <motion.div initial={{ scale: 0.6, opacity: 0, rotate: -6 }} animate={{ scale: 1, opacity: 1, rotate: 0 }} transition={{ type: 'spring', stiffness: 220, damping: 16, delay: 0.05 }} className="relative">
-            <Logo size={118} />
-          </motion.div>
-          <motion.p initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.35, duration: 0.5 }} className="relative mt-6 text-white/70 text-[15px] font-medium tracking-wide">
-            Muscu · Course · Toi
-          </motion.p>
+          <div className="relative flex items-start" style={{ gap: 21 }} role="img" aria-label="MIND — Tout est dans le MIND">
+            {/* « Charge » : le signe sort du flou en grossissant, dépasse un peu, se cale */}
+            <motion.svg width={98} height={70} viewBox="0 4 56 40" style={{ overflow: 'visible' }} aria-hidden="true"
+              initial={{ opacity: 0, scale: 0.55, filter: 'blur(14px)' }}
+              animate={{ opacity: 1, scale: [0.55, 1.1, 1], filter: 'blur(0px)' }}
+              transition={{ duration: 0.54, times: [0, 0.67, 1], ease: [0.2, 0.8, 0.3, 1], opacity: { duration: 0.36 }, filter: { duration: 0.36 } }}>
+              <g transform="skewX(-20)">
+                {BARS.map((b, i) => (
+                  <motion.rect key={i} x={b.x} y={b.y} width={9} height={b.h} rx={2} fill={b.fill} style={{ originX: 0.5, originY: 1 }}
+                    initial={{ opacity: 0.15, scaleY: 0.6 }} animate={{ opacity: 1, scaleY: [0.6, 1.15, 1] }}
+                    transition={{ delay: 0.27 + i * 0.08, duration: 0.24, ease: 'easeOut' }} />
+                ))}
+              </g>
+            </motion.svg>
+            <div className="flex flex-col items-start" style={{ gap: 14 }} aria-hidden="true">
+              {/* « Sprint » : le nom se dévoile de gauche à droite avec un léger élan */}
+              <motion.div initial={{ clipPath: 'inset(0% 100% 0% 0%)', x: -10 }} animate={{ clipPath: 'inset(0% 0% 0% 0%)', x: 0 }}
+                transition={{ delay: 0.3, duration: 0.3, ease: snap }}>
+                <svg width={174} height={45} viewBox="0 0 174 45" style={{ overflow: 'visible', display: 'block' }}>
+                  <text x={0} y={44} textLength={174} lengthAdjust="spacing" fill="#FDFDFD"
+                    style={{ fontFamily: 'Archivo, sans-serif', fontWeight: 800, fontStretch: '112%', fontSize: 62 }}>MIND</text>
+                </svg>
+              </motion.div>
+              {/* slogan exactement aussi long que MIND (171 : l'italique dépasse un peu à droite) */}
+              <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.6, duration: 0.24, ease: 'easeOut' }}>
+                <svg width={174} height={13} viewBox="0 0 174 13" style={{ overflow: 'visible', display: 'block' }}>
+                  <text x={0} y={11.8} textLength={171} lengthAdjust="spacing" fill="#9AA1AC"
+                    style={{ fontFamily: 'Archivo, sans-serif', fontWeight: 600, fontStyle: 'italic', fontSize: 16 }}>Tout est dans le MIND</text>
+                </svg>
+              </motion.div>
+            </div>
+          </div>
         </motion.div>
       )}
     </AnimatePresence>
