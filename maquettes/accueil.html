@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Accueil MIND · 3 pistes</title>
+<style>
+:root{--bg:#F4E9D9;--s:#FFF9F0;--s2:#EFE3D1;--ink:#04263D;--mut:#6E6C68;--faint:#B3AA9C;--or:#E85D1C;--oc:#01598C;--mi:#A9CEE7;--ok:#2DB55D;--sl:#01598C;--f:-apple-system,"SF Pro Display","Helvetica Neue",Helvetica,Arial,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:#E9DCC8;color:var(--ink);font:16px/1.45 var(--f)}
+.wrap{max-width:1260px;margin:0 auto;padding:40px 20px 80px}
+h1{font:italic 900 40px/1 var(--f);text-transform:uppercase;letter-spacing:-.025em;margin:0}
+.lead{color:var(--mut);margin:10px 0 30px;max-width:78ch}
+.cols{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:28px}
+.col h2{font:italic 900 22px/1.1 var(--f);text-transform:uppercase;margin:0}
+.col h2 b{color:var(--or)}
+.col .why{color:var(--mut);font-size:14.5px;margin:6px 0 14px;min-height:88px}
+.col ul{margin:12px 0 0;padding-left:18px;color:var(--mut);font-size:14px}
+.phone{width:375px;height:780px;border-radius:44px;border:9px solid #111;background:var(--bg);overflow:hidden;position:relative;margin:0 auto}
+.scr{height:100%;overflow:auto;padding:46px 16px 90px}
+.tab{position:absolute;bottom:0;left:0;right:0;height:70px;background:rgba(248,239,226,.94);border-top:1px solid rgba(80,55,20,.1);display:flex;justify-content:space-around;padding-top:10px;font-size:10px;color:var(--mut)}
+.tab span{display:flex;flex-direction:column;align-items:center;gap:3px}.tab i{width:22px;height:22px;border-radius:6px;background:currentColor;opacity:.35}
+.tab .on{color:var(--or)}.tab .on i{opacity:1}
+.T{font:italic 900 30px/1 var(--f);text-transform:uppercase;letter-spacing:-.025em;margin:0}
+.sub{color:var(--mut);font-size:14px;margin-top:4px}
+.card{background:var(--s);border-radius:14px;padding:14px;box-shadow:0 1px 2px rgba(110,70,20,.08)}
+.over{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}
+.days{display:flex;justify-content:space-between;margin-top:14px}
+.d{display:flex;flex-direction:column;align-items:center;gap:5px;font-size:11px;color:var(--mut);font-weight:600}
+.d b{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--s2);color:var(--ink);font-size:13px}
+.d.done b{background:var(--or);color:#fff}.d.run b{background:var(--oc);color:#fff}.d.today b{box-shadow:0 0 0 2px var(--or) inset;background:var(--s)}
+.d.sel b{background:var(--ink);color:#fff}
+.hero{border-radius:18px;color:#fff;padding:18px;position:relative;overflow:hidden;background:linear-gradient(150deg,#F07A35,#B8441A 55%,#5A2A1A)}
+.hero.run{background:linear-gradient(150deg,#1773A8,#01598C 50%,#02304F)}
+.hero h3{font:italic 900 28px/1.02 var(--f);text-transform:uppercase;margin:6px 0 4px}
+.hero .m{opacity:.9;font-size:14px}
+.btn{display:inline-flex;align-items:center;gap:6px;height:44px;padding:0 20px;border-radius:999px;background:#fff;color:#000;font-weight:700;font-size:15px;margin-top:14px}
+.btn.g{background:rgba(255,255,255,.18);color:#fff;font-weight:600}
+.sec{font:italic 900 17px/1 var(--f);text-transform:uppercase;margin:22px 0 10px;display:flex;justify-content:space-between;align-items:baseline}
+.sec small{font:600 13px var(--f);color:var(--mut);text-transform:none}
+.line{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid rgba(80,55,20,.1)}
+.line:last-child{border:0}
+.dot{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;color:#fff;font-size:15px;font-weight:800;flex-shrink:0}
+.line .t{font-weight:700;font-size:15px}.line .s{font-size:12.5px;color:var(--mut)}
+.chev{margin-left:auto;color:var(--faint)}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.k{font-size:24px;font-weight:800;letter-spacing:-.02em;line-height:1.1}
+.kl{font-size:12px;font-weight:700;display:flex;gap:5px;align-items:center}
+.ks{font-size:12px;color:var(--mut)}
+.bar{height:5px;border-radius:5px;background:var(--s2);margin-top:8px;overflow:hidden}.bar i{display:block;height:100%;border-radius:5px}
+.chip{display:inline-flex;align-items:center;gap:6px;background:var(--s);border-radius:999px;padding:7px 12px;font-size:13px;font-weight:600;margin:0 6px 6px 0;box-shadow:0 1px 2px rgba(110,70,20,.08)}
+.chip em{font-style:normal;color:var(--mut);font-weight:500}
+.ring{width:56px;height:56px;border-radius:50%;background:conic-gradient(var(--or) 0 100%,var(--s2) 0);display:grid;place-items:center;flex-shrink:0}
+.ring span{width:44px;height:44px;border-radius:50%;background:var(--s);display:grid;place-items:center;font-weight:800;font-size:13px}
+.tag{display:inline-block;font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;background:rgba(255,255,255,.2)}
+.span2{grid-column:span 2}
+.rest{border-radius:18px;padding:18px;background:linear-gradient(150deg,#DCE9F2,var(--s) 70%)}
+.rest h3{font:italic 900 26px/1 var(--f);text-transform:uppercase;margin:6px 0}
+.ex{display:flex;justify-content:space-between;font-size:14px;padding:7px 0;border-bottom:1px dashed rgba(80,55,20,.15)}
+.ex:last-child{border:0}.ex span{color:var(--mut)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Accueil « Aujourd'hui » · 3 pistes</h1>
+<p class="lead">L'accueil actuel répète la même information : la bande de jours, le carrousel « Cette semaine » et le carrousel « À venir » montrent tous les trois les séances, avec des vignettes orange qui se ressemblent. Les trois pistes ci-dessous gardent <b>une seule chose importante en haut</b> (la séance du jour ou le repos) et rangent le reste. Les records partent dans Progrès. Données d'exemple : un samedi, séance de course du jour, sommeil et pas reçus de la montre.</p>
+<div class="cols">
+
+<!-- PISTE 1 -->
+<div class="col">
+ <h2><b>1</b> · Focus du jour</h2>
+ <p class="why">La plus simple. En haut, la semaine en une ligne. Puis une grande carte avec la séance du jour. En dessous, « Ma journée » en 4 petites tuiles (sommeil, pas, nutrition, poids). Enfin, les 3 prochaines séances sous forme de liste.</p>
+ <div class="phone"><div class="scr">
+  <div style="display:flex;justify-content:space-between;align-items:flex-end"><div><div class="T">Aujourd'hui</div><div class="sub">Samedi 12 décembre · semaine 4 sur 13</div></div></div>
+  <div class="days">
+   <div class="d done">L<b>✓</b></div><div class="d run">M<b>✓</b></div><div class="d done">M<b>✓</b></div><div class="d">J<b>10</b></div><div class="d done">V<b>✓</b></div><div class="d today">S<b>12</b></div><div class="d">D<b>13</b></div>
+  </div>
+  <div class="hero run" style="margin-top:16px">
+   <span class="tag">COURSE · 45 MIN</span>
+   <h3>Fractionné 10 × 400 m</h3>
+   <div class="m">8 km · récup 1 min 30 · allure VMA 5:05</div>
+   <div><span class="btn">▶ Commencer</span> <span class="btn g">Détails</span></div>
+  </div>
+  <div class="sec">Ma journée</div>
+  <div class="g2">
+   <div class="card"><div class="kl" style="color:var(--sl)">☾ Nuit</div><div class="k">7 h 12</div><div class="ks">score 81 · bon</div></div>
+   <div class="card"><div class="kl" style="color:var(--or)">⋯ Pas</div><div class="k">6 420</div><div class="bar"><i style="width:64%;background:var(--or)"></i></div></div>
+   <div class="card"><div class="kl" style="color:var(--ok)">◐ Nutrition</div><div class="k">1 240</div><div class="ks">sur 2 300 kcal</div></div>
+   <div class="card"><div class="kl" style="color:var(--mut)">⚖ Poids</div><div class="k">72,4</div><div class="ks">−0,6 kg en 30 j</div></div>
+  </div>
+  <div class="sec">À venir <small>Tout voir</small></div>
+  <div class="card" style="padding:4px 14px">
+   <div class="line"><div class="dot" style="background:var(--oc)">D</div><div><div class="t">Sortie longue</div><div class="s">Demain · 11 km · 75 min</div></div><span class="chev">›</span></div>
+   <div class="line"><div class="dot" style="background:var(--or)">L</div><div><div class="t">Haut du corps</div><div class="s">Lundi · 8 exercices · 64 min</div></div><span class="chev">›</span></div>
+   <div class="line"><div class="dot" style="background:var(--oc)">M</div><div><div class="t">Endurance</div><div class="s">Mardi · 8 km · 54 min</div></div><span class="chev">›</span></div>
+  </div>
+ </div><div class="tab"><span class="on"><i></i>Aujourd'hui</span><span><i></i>Séances</span><span><i></i>Progrès</span><span><i></i>Profil</span></div></div>
+ <ul><li>Fini les carrousels qui se répètent</li><li>Beaucoup moins long à faire défiler qu'aujourd'hui</li><li>Les tuiles « Ma journée » n'apparaissent que si le module est activé</li></ul>
+</div>
+
+<!-- PISTE 2 -->
+<div class="col">
+ <h2><b>2</b> · Tuiles</h2>
+ <p class="why">Un tableau de bord en tuiles de tailles différentes : la séance du jour prend toute la largeur, puis la semaine, la prochaine séance, le sommeil, les pas… Chaque tuile ouvre son détail. Plus visuel, façon app Santé.</p>
+ <div class="phone"><div class="scr">
+  <div class="T">Aujourd'hui</div><div class="sub">Samedi 12 décembre</div>
+  <div class="g2" style="margin-top:16px">
+   <div class="hero run span2">
+    <span class="tag">COURSE · 45 MIN</span>
+    <h3>Fractionné 10 × 400 m</h3>
+    <div class="m">8 km · allure VMA 5:05</div>
+    <span class="btn">▶ Commencer</span>
+   </div>
+   <div class="card" style="display:flex;gap:10px;align-items:center"><div class="ring"><span>4/5</span></div><div><div class="over">Semaine</div><div style="font-weight:700;font-size:14px">1 restante</div></div></div>
+   <div class="card"><div class="over">Demain</div><div style="font-weight:800;font-size:15px;margin-top:2px">Sortie longue</div><div class="ks">11 km · 75 min</div></div>
+   <div class="card"><div class="kl" style="color:var(--sl)">☾ Nuit</div><div class="k">7 h 12</div><div class="bar"><i style="width:81%;background:var(--sl)"></i></div></div>
+   <div class="card"><div class="kl" style="color:var(--or)">⋯ Pas</div><div class="k">6 420</div><div class="bar"><i style="width:64%;background:var(--or)"></i></div></div>
+   <div class="card span2" style="display:flex;justify-content:space-between;align-items:center"><div><div class="kl" style="color:var(--ok)">◐ Nutrition</div><div class="k">1 240 <span class="ks">/ 2 300 kcal</span></div></div><div style="text-align:right"><div class="ks">Protéines</div><div style="font-weight:800">82 / 140 g</div></div></div>
+   <div class="card span2" style="display:flex;gap:12px;align-items:center"><div class="dot" style="background:var(--ink)">M</div><div><div class="t" style="font-weight:700">Max · coach</div><div class="ks">« Belle séance ! Garde 1 rep en réserve… »</div></div></div>
+  </div>
+ </div><div class="tab"><span class="on"><i></i>Aujourd'hui</span><span><i></i>Séances</span><span><i></i>Progrès</span><span><i></i>Profil</span></div></div>
+ <ul><li>Très lisible d'un coup d'œil</li><li>Facile d'ajouter un module plus tard (une tuile de plus)</li><li>Un peu plus « chargé » que la piste 1</li></ul>
+</div>
+
+<!-- PISTE 3 -->
+<div class="col">
+ <h2><b>3</b> · Jour par jour</h2>
+ <p class="why">La bande de jours devient le cœur de l'écran : on touche un jour, la carte en dessous montre ce jour-là (séance, exercices, ou repos). Par défaut, c'est aujourd'hui. Plus de listes ni de carrousels.</p>
+ <div class="phone"><div class="scr">
+  <div class="T">Aujourd'hui</div><div class="sub">Semaine 4 sur 13 · 4 séances faites sur 5</div>
+  <div class="card" style="margin-top:14px;padding:12px 10px">
+   <div class="days" style="margin:0">
+    <div class="d done">L<b>✓</b></div><div class="d run">M<b>✓</b></div><div class="d done">M<b>✓</b></div><div class="d">J<b>10</b></div><div class="d done">V<b>✓</b></div><div class="d sel">S<b>12</b></div><div class="d">D<b>13</b></div>
+   </div>
+  </div>
+  <div class="hero run" style="margin-top:14px">
+   <span class="tag">AUJOURD'HUI · COURSE</span>
+   <h3>Fractionné 10 × 400 m</h3>
+   <div class="m">8 km · 45 min</div>
+   <div style="background:rgba(255,255,255,.12);border-radius:12px;padding:6px 12px;margin-top:12px">
+    <div class="ex" style="border-color:rgba(255,255,255,.2)"><b>Échauffement</b><span style="color:#fff;opacity:.8">15 min · EF</span></div>
+    <div class="ex" style="border-color:rgba(255,255,255,.2)"><b>10 × 400 m</b><span style="color:#fff;opacity:.8">5:05/km · récup 1:30</span></div>
+    <div class="ex" style="border:0"><b>Retour au calme</b><span style="color:#fff;opacity:.8">10 min</span></div>
+   </div>
+   <span class="btn">▶ Commencer</span>
+  </div>
+  <div class="sec">Ce jour-là</div>
+  <span class="chip">☾ 7 h 12 <em>nuit</em></span><span class="chip">⋯ 6 420 <em>pas</em></span><span class="chip">◐ 1 240 <em>kcal</em></span><span class="chip">⚖ 72,4 <em>kg</em></span>
+  <div class="sec">Exemple : jour de repos (dimanche)</div>
+  <div class="rest"><div class="over">Dimanche 13</div><h3>Repos</h3><div class="ks" style="font-size:14px">Prochaine séance : lundi, Haut du corps (64 min).</div></div>
+ </div><div class="tab"><span class="on"><i></i>Aujourd'hui</span><span><i></i>Séances</span><span><i></i>Progrès</span><span><i></i>Profil</span></div></div>
+ <ul><li>Une seule façon de naviguer : la bande de jours</li><li>On voit le contenu d'une séance sans l'ouvrir</li><li>Les infos santé deviennent de petites pastilles discrètes</li></ul>
+</div>
+
+</div>
+</div>
+</body>
+</html>
