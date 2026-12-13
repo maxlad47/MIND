@@ -3,9 +3,9 @@
 // pour qu'une séance puisse un jour être envoyée telle quelle à la montre.
 // Fonctions pures : les opérations sur l'arbre renvoient une copie.
 
-import { paceAt } from './running'
+import { PACE_TOLERANCE, paceAt } from './running'
 import type { Paces, RunBlock, RunNode, RunPlan, RunRepeat, RunStep, RunStepDuration, RunStepKind, RunStepTarget, RunTemplate, RunTemplateBlock } from './types'
-import { fmtPace, uid } from './utils'
+import { fmtPace, repTimeText, uid } from './utils'
 
 export const isRepeat = (n: RunNode): n is RunRepeat => n.kind === 'repetition'
 
@@ -71,7 +71,7 @@ export function stepsOf(rt: RunTemplate, paces: Paces): RunNode[] {
   if ((rt.warmupMin ?? 0) > 0) out.push(newStep('echauffement', minutes(rt.warmupMin!)))
   for (const b of rt.blocks ?? []) {
     const p = paceSecOf(b, paces)
-    const target: RunStepTarget = p ? { type: 'allure', from: Math.round(p) - 5, to: Math.round(p) + 5 } : { type: 'aucune' }
+    const target: RunStepTarget = p ? { type: 'allure', from: Math.round(p) - PACE_TOLERANCE, to: Math.round(p) + PACE_TOLERANCE } : { type: 'aucune' }
     const run = newStep('course', b.meters ? meters(b.meters) : { type: 'temps', seconds: b.seconds ?? 60 }, target)
     if (b.reps > 1) out.push(newRepeat(b.reps, [run, ...(b.recSec ? [newStep('recup', { type: 'temps', seconds: b.recSec }, { type: 'aucune' }, b.recLabel)] : [])]))
     else out.push(run)
@@ -292,13 +292,16 @@ export function durationText(d: RunStepDuration): string {
   return d.type === 'distance' ? fmtStepDistance(d.meters) : d.type === 'temps' ? fmtStepTime(d.seconds) : 'jusqu\'à Lap'
 }
 
+/** « 4:13–4:23 », ou « 4:18 » si la fourchette est fermée. */
+function paceRange(t: { from: number; to: number }): string {
+  const [lo, hi] = [Math.min(t.from, t.to), Math.max(t.from, t.to)]
+  return lo === hi ? fmtPace(lo) : `${fmtPace(lo)}–${fmtPace(hi)}`
+}
+
 export function targetText(t: RunStepTarget, maxHr?: number): string {
   const range = (a: number, b: number) => (a === b ? `${a}` : `${Math.min(a, b)}–${Math.max(a, b)}`)
   switch (t.type) {
-    case 'allure': {
-      const [lo, hi] = [Math.min(t.from, t.to), Math.max(t.from, t.to)]
-      return `Allure ${lo === hi ? fmtPace(lo) : `${fmtPace(lo)}–${fmtPace(hi)}`} /km`
-    }
+    case 'allure': return `Allure ${paceRange(t)} /km`
     case 'zone': {
       const b = maxHr ? zoneBpm(t.zone, maxHr) : undefined
       return `Zone FC ${t.zone}${b ? ` · ${t.zone === 1 ? `< ${b.to}` : t.zone === 5 ? `> ${b.from}` : `${b.from}–${b.to}`} bpm` : ''}`
@@ -309,18 +312,34 @@ export function targetText(t: RunStepTarget, maxHr?: number): string {
   }
 }
 
-/** « Course · 400 m », « Retour au calme · jusqu'à Lap ». */
-export const stepTitle = (s: RunStep): string => `${STEP_LABEL[s.kind]} · ${durationText(s.duration)}`
+/** Temps à faire sur une course de piste (≤ 2000 m) avec une allure cible : « 1'41–1'45 ». */
+export function stepTime(s: RunStep): string | undefined {
+  if (s.kind !== 'course' || s.duration.type !== 'distance' || s.target.type !== 'allure') return undefined
+  return repTimeText(s.duration.meters, s.target.from, s.target.to)
+}
 
-/** Résumé court du corps de séance : « 3 × (1600 m + 1200 m + 800 m + 400 m) », « 8 km ». Les récups ne sont pas citées. */
+/** « 400 m » ou, pour une fraction de piste avec une allure, « 400 m en 1'41–1'45 ». */
+const durationWithTime = (s: RunStep): string => {
+  const time = stepTime(s)
+  return `${durationText(s.duration)}${time ? ` en ${time}` : ''}`
+}
+
+/** « Course · 400 m en 1'41–1'45 », « Course · 8 km », « Retour au calme · jusqu'à Lap ». */
+export const stepTitle = (s: RunStep): string => `${STEP_LABEL[s.kind]} · ${durationWithTime(s)}`
+
+/**
+ * Résumé court du corps de séance : « 6 × 400 m en 1'41–1'45 », « 3 × (1600 m + 1200 m + 800 m + 400 m) », « 8 km ».
+ * Les récups ne sont pas citées ; le temps à faire n'est donné que pour une fraction seule (une pyramide resterait illisible).
+ */
 export function stepsSummary(nodes: RunNode[]): string {
-  const part = (n: RunNode): string | undefined => {
-    if (!isRepeat(n)) return n.kind === 'course' ? durationText(n.duration) : undefined
-    const inner = n.steps.map(part).filter((x): x is string => !!x)
+  const part = (n: RunNode, alone = true): string | undefined => {
+    if (!isRepeat(n)) return n.kind === 'course' ? (alone ? durationWithTime(n) : durationText(n.duration)) : undefined
+    const runs = n.steps.filter((x) => isRepeat(x) || x.kind === 'course')
+    const inner = n.steps.map((x) => part(x, alone && runs.length === 1)).filter((x): x is string => !!x)
     if (!inner.length) return undefined
     return `${n.times} × ${inner.length > 1 ? `(${inner.join(' + ')})` : inner[0]}`
   }
-  const main = nodes.map(part).filter(Boolean)
+  const main = nodes.map((n) => part(n)).filter(Boolean)
   if (main.length) return main.join(' · ')
   return nodes.filter((n): n is RunStep => !isRepeat(n)).map(stepTitle).join(' · ')
 }
@@ -332,8 +351,12 @@ const allurePace = (t: RunStepTarget): number | undefined => (t.type === 'allure
 function blockOf(s: RunStep): RunBlock {
   const paceSec = allurePace(s.target)
   const d = s.duration
+  const time = stepTime(s)
+  const t = s.target
   return {
-    label: `${durationText(d)}${paceSec ? ` à ${fmtPace(paceSec)}/km` : ''}`,
+    label: time && t.type === 'allure'
+      ? `${durationText(d)} en ${time} (${paceRange(t)}/km)`
+      : `${durationText(d)}${paceSec ? ` à ${fmtPace(paceSec)}/km` : ''}`,
     ...(d.type === 'distance' ? { meters: d.meters } : d.type === 'temps' ? { seconds: d.seconds } : {}),
     ...(paceSec ? { paceSec } : {}),
   }

@@ -70,6 +70,28 @@ export function fmtPace(secPerKm: number): string {
   const s = Math.round(secPerKm)
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 }
+/** Au-delà de cette distance, une fraction se lit à l'allure seule ; en dessous, on donne d'abord le temps à faire. */
+export const TIMED_REP_MAX_M = 2000
+
+const minSec = (s: number) => `${Math.floor(s / 60)}'${String(s % 60).padStart(2, '0')}`
+/** Temps d'une fraction : 103 → « 1'43 », 42 → « 42 s ». */
+export function fmtRepTime(seconds: number): string {
+  const s = Math.round(seconds)
+  return s < 60 ? `${s} s` : minSec(s)
+}
+
+/**
+ * Temps à faire sur une fraction de piste d'après une fourchette d'allure (s/km) : 400 m à 4:13–4:23 → « 1'41–1'45 ».
+ * Rien au-delà de TIMED_REP_MAX_M (un 3 km se court à l'allure).
+ */
+export function repTimeText(meters: number, paceFrom: number, paceTo = paceFrom): string | undefined {
+  if (!(meters > 0) || meters > TIMED_REP_MAX_M || !(paceFrom > 0) || !(paceTo > 0)) return undefined
+  const [lo, hi] = [Math.min(paceFrom, paceTo), Math.max(paceFrom, paceTo)].map((p) => Math.round((meters / 1000) * p))
+  if (lo === hi) return fmtRepTime(lo)
+  if (hi < 60) return `${lo}–${hi} s`
+  return `${minSec(lo)}–${minSec(hi)}` // « 0'58–1'02 » quand la fourchette passe la minute
+}
+
 /** 3600 → "1:00:00" ; 1500 → "25:00" */
 export function fmtTime(seconds: number): string {
   const s = Math.round(seconds)

@@ -4,7 +4,10 @@ import type {
   Level, Paces, Phase, PlanWarning, Questionnaire, RaceDistance, RecentDistance, RunBlock, RunKind, RunPlan, Session,
 } from './types'
 import { MAX_LONG_RUN_KM, MAX_RUN_VOLUME_JUMP } from './guardrails'
-import { clamp, fmtPace, fmtTime, round, uid } from './utils'
+import { clamp, fmtPace, fmtTime, repTimeText, round, uid } from './utils'
+
+/** Tolérance autour d'une allure cible (s/km) : une allure de référence devient une fourchette de ± cette valeur. */
+export const PACE_TOLERANCE = 5
 
 export const DIST_KM: Record<RaceDistance | RecentDistance, number> = { '5k': 5, '10k': 10, semi: 21.0975, marathon: 42.195 }
 export const DIST_LABEL: Record<RaceDistance, string> = { '5k': '5 km', '10k': '10 km', semi: 'Semi-marathon', marathon: 'Marathon' }
@@ -634,7 +637,10 @@ export function buildRunWeek(c: RunWeekCtx): Session[] {
 export function describeBlock(b: RunBlock): string {
   const dist = b.meters ? (b.meters >= 1000 ? `${String(km1(b.meters / 1000)).replace('.', ',')} km` : `${b.meters} m`) : b.seconds ? (b.seconds >= 60 ? `${Math.round(b.seconds / 60)} min` : `${b.seconds} s`) : ''
   const reps = b.reps && b.reps > 1 ? `${b.reps} × ` : ''
-  const pace = b.paceSec ? ` à ${fmtPace(b.paceSec)}/km` : ''
+  // fraction de piste (≤ 2000 m) : le temps à faire d'abord, dans la fourchette d'allure, puis l'allure entre parenthèses
+  const p = b.paceSec ? Math.round(b.paceSec) : 0
+  const time = b.meters && p ? repTimeText(b.meters, p - PACE_TOLERANCE, p + PACE_TOLERANCE) : undefined
+  const pace = time ? ` en ${time} (${fmtPace(p - PACE_TOLERANCE)}–${fmtPace(p + PACE_TOLERANCE)}/km)` : b.paceSec ? ` à ${fmtPace(b.paceSec)}/km` : ''
   const rec = b.recSec && b.reps && b.reps > 1 ? `, récup ${b.recSec >= 120 ? `${Math.round(b.recSec / 60)} min` : `${b.recSec} s`} ${b.recLabel ?? 'trot'}` : ''
   return `${reps}${dist}${pace}${rec}`
 }

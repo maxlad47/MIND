@@ -2,10 +2,10 @@
 import { describe, expect, it } from 'vitest'
 import { plannedReps } from './intervals'
 import { runPlanFromTemplate } from './libre'
-import { computePaces, roundRunPlan } from './running'
+import { computePaces, describeBlock, roundRunPlan } from './running'
 import {
   canMove, canWrap, duplicateNode, estimateSteps, findNode, fmtStepDistance, fmtStepTime, isRepeat, moveNode, newRepeat, newStep, planFromSteps, removeNode, stepsOf, stepsSummary,
-  targetText, unroll, unwrapNode, wrapNode,
+  stepTime, stepTitle, targetText, unroll, unwrapNode, wrapNode,
 } from './runsteps'
 import type { RunNode, RunRepeat, RunStep, Session } from './types'
 
@@ -112,6 +112,29 @@ describe('séance en étapes', () => {
     expect(findNode(d.nodes, d.id!)).toMatchObject({ kind: 'course', duration: m(400) })
     // une répétition vidée disparaît
     expect(removeNode(one, s.id)).toEqual([])
+  })
+
+  it('fraction de piste : le temps à faire d\'abord (fourchette), l\'allure ensuite ; rien au-delà de 2000 m', () => {
+    const rep = newStep('course', m(400), allure(253, 263))
+    expect(stepTime(rep)).toBe('1\'41–1\'45')
+    expect(stepTitle(rep)).toBe('Course · 400 m en 1\'41–1\'45')
+    expect(stepsSummary([newRepeat(6, [rep, newStep('recup', t(60))])])).toBe('6 × 400 m en 1\'41–1\'45')
+    expect(planFromSteps([newRepeat(6, [rep, newStep('recup', t(60))])], paces).blocks[0].label).toBe('6 × 400 m en 1\'41–1\'45 (4:13–4:23/km)')
+    expect(stepTime(newStep('course', m(800), allure(255, 265)))).toBe('3\'24–3\'32')
+    expect(stepTime(newStep('course', m(200), allure(200, 210)))).toBe('40–42 s')
+    expect(stepTime(newStep('course', m(2000), allure(240, 240)))).toBe('8\'00')
+    expect(stepTime(newStep('course', m(3000), allure(240, 250)))).toBeUndefined() // au-delà de 2000 m : l'allure seule
+    expect(stepTime(newStep('course', t(60), allure(240, 250)))).toBeUndefined() // fraction au temps
+    expect(stepTime(newStep('course', m(400), { type: 'zone', zone: 5 }))).toBeUndefined() // pas d'allure, pas de temps
+    expect(stepTitle(newStep('course', m(8000), allure(330, 340)))).toBe('Course · 8 km')
+    // pyramide : le résumé reste court, le temps est dans chaque étape
+    expect(stepsSummary(pyramide())).toBe('3 × (1600 m + 1200 m + 800 m + 400 m)')
+  })
+
+  it('séance du programme : « 6 × 400 m en 1\'41–1\'45 (4:13–4:23/km) », footing et fractions au temps inchangés', () => {
+    expect(describeBlock({ label: '6 × 400 m', meters: 400, reps: 6, paceSec: 258, recSec: 75, recLabel: 'trot' })).toBe('6 × 400 m en 1\'41–1\'45 (4:13–4:23/km), récup 75 s trot')
+    expect(describeBlock({ label: 'Footing', meters: 8000, paceSec: 335 })).toBe('8 km à 5:35/km')
+    expect(describeBlock({ label: '3 × 8 min', seconds: 480, reps: 3, paceSec: 250, recSec: 120, recLabel: 'trot' })).toBe('3 × 8 min à 4:10/km, récup 2 min trot')
   })
 
   it('textes de l\'objectif', () => {
