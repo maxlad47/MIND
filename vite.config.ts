@@ -72,7 +72,7 @@ export default defineConfig(({ mode }) => {
         filename: 'sw.ts',
         // écrans de démarrage (lus par iOS à l'ajout sur l'écran d'accueil, jamais par l'app) et icône de la fiche Garmin : hors du
         // cache hors ligne, sinon chaque mise en ligne les faisait retélécharger à tout le monde (~2,3 Mo)
-        injectManifest: { globPatterns: ['**/*.{js,css,html,svg,png,ico}'], globIgnores: ['splash/**', 'icon-300.png'] },
+        injectManifest: { globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'], globIgnores: ['splash/**', 'icon-300.png'] },
         injectRegister: false, // enregistré à la main dans src/lib/update.ts (pas de rechargement surprise en pleine séance)
         includeAssets: ['apple-touch-icon.png', 'icon.svg'],
         manifest: {
