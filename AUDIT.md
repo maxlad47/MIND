@@ -80,7 +80,7 @@ Gravité : 🔴 critique · 🟠 important · 🟡 mineur.
 - 🟡 Zones tactiles : 0 cible sous 44 × 44 px sur les 12 écrans principaux, dans les 4 combinaisons de thème (`988e752`).
 - 🟡 Tous les boutons à icône ont un libellé lisible par VoiceOver (0 bouton sans libellé trouvé).
 - ✅ « Réduire les animations » est respecté (framer-motion et CSS).
-- 🟠 **Contrastes du mode clair, non corrigés (choix de couleurs)** :
+- ✅ **Contrastes du mode clair : corrigés le 13 décembre à ta demande** (`2194a8e`). Toutes les couleurs de texte atteignent 4,5:1 dans les deux thèmes, sur le contraste mesuré de chaque texte affiché, et le mode sombre est identique au pixel près. Mesures d'avant :
   - texte « faint » : 2,2 à 2,4 (Thème 1) et 1,9 à 2,2 (Thème 2), minimum demandé 4,5 ;
   - vert « ok » sur carte : 1,8 (Thème 1) et 1,9 (Thème 2) ;
   - Thème 2 clair : accent 3,5, texte secondaire 4,1 à 4,4, couleur course 3,6 (corrects pour les gros textes seulement).
@@ -148,7 +148,7 @@ Dépendances et fichiers de `public/` : tous utilisés, rien supprimé.
 
 1. 🟠 **F-03, connexion forcée par lien** : un lien `…/#access_token=…&refresh_token=…` connecte n'importe qui au compte de l'auteur du lien, sans rien lui demander (`src/lib/remote.ts:597` et `:650`). La correction propre est de passer Supabase en flux PKCE, ce qui change les liens des e-mails (mot de passe oublié, confirmation) : à tester avec de vrais e-mails.
 2. 🟠 **F-01 côté serveur** : ajouter au déclencheur `records_guard` (`supabase/securite.sql`) une vérification que `data.clientId` (ou l'id pour `dr:`) correspond à `client_id`. L'app filtre déjà à l'affichage, mais un client peut encore écrire une ligne trompeuse. Migration SQL à lancer à la main.
-3. 🟠 **Contrastes du mode clair** (voir l'angle 6) : foncer `--faint` et `--ok` en clair dans les deux thèmes, et l'accent du Thème 2 clair. Touche aux couleurs, donc à ta décision.
+3. ✅ ~~Contrastes du mode clair~~ : **corrigé** (`2194a8e`, 13 décembre).
 4. 🟠 **Zoom bloqué** (`user-scalable=no`) : le retirer aide les personnes malvoyantes, mais un double-tap peut alors zoomer par erreur.
 5. 🟠 **F-02** : chaque suppression est diffusée en temps réel à tous les comptes connectés avec son identifiant. Changement côté Supabase (publication Realtime).
 6. 🟠 **MFA du compte admin** (F-09) : il voit toutes les données de santé avec un simple mot de passe.
@@ -169,7 +169,6 @@ Dépendances et fichiers de `public/` : tous utilisés, rien supprimé.
 | F-03 connexion par lien | Moyen : quelqu'un saisit ses données dans le compte d'un autre sans le savoir | Change le flux de connexion et les e-mails |
 | F-01 côté serveur | Faible : affichage trompeur chez l'admin | Migration SQL, à lancer à la main |
 | F-02 suppressions en temps réel | Faible : les identifiants contiennent l'id d'autres comptes et des dates | Réglage Supabase |
-| Contrastes du mode clair | Lisibilité au soleil, accessibilité | Choix de couleurs |
 | 4 failles npm modérées (outillage) | Très faible : build seulement | La correction casse le build |
 | Pas de CSP | Moyen si une faille XSS apparaît un jour | Hébergeur sans en-têtes ; risque de casser l'app |
 | Déconnexion qui efface le non-envoyé | Faible : rare (déconnexion hors réseau) | Demande un choix d'interface |
