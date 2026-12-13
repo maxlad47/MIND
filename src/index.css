@@ -214,13 +214,8 @@ input[type="date"], input[type="time"] { min-height: 44px; }
   pointer-events: none;
 }
 
-/* le bouton d'action principal respire doucement quand rien d'autre ne bouge */
-@keyframes float-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-.float-in { animation: float-in .45s var(--ease-out) both; }
-
 @media (prefers-reduced-motion: reduce) {
   .skeleton { animation: none; }
-  .float-in { animation: none; }
   .tap, .tap:active { transition: none; }
 }
 

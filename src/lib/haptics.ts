@@ -20,9 +20,3 @@ export function tick(): void {
     document.head.removeChild(label)
   } catch { /* pas d'haptique */ }
 }
-
-/** Deux clics rapprochés : une validation, la fin d'un repos. */
-export function doubleTick(): void {
-  tick()
-  setTimeout(tick, 110)
-}

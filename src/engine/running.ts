@@ -84,11 +84,6 @@ export function pacesFromQuestionnaire(q: Questionnaire['run']): Paces {
   return computePaces(DEFAULT_VMA[q.level], 'niveau')
 }
 
-/** VMA estimée via un test de 6 minutes (distance en mètres). */
-export function vmaFromTest6(meters: number): number {
-  return Math.round((meters / 6 / 1000) * 60 * 10) / 10 // km/h sur 6 min ≈ VMA
-}
-
 /** Chrono prédit pour la distance de course à partir de la VMA actuelle. */
 export function predictRaceSeconds(vma: number, distance: RaceDistance): number {
   const t10 = 10 / (vma * 0.9) * 3600
@@ -110,8 +105,6 @@ const TAPER: Record<RaceDistance, (n: number) => number> = {
   semi: (n) => (n >= 10 ? 2 : 1),
   marathon: (n) => (n >= 14 ? 3 : 2),
 }
-
-export interface PhasePlan { phase: Phase; n: number }
 
 export type StartMode = 'direct' | 'progressif'
 

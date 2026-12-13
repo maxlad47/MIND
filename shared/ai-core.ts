@@ -14,7 +14,6 @@ export const personalizeSchema = z.object({
     replacementId: z.string(),
   })).max(40).default([]),
 })
-export type PersonalizeResult = z.infer<typeof personalizeSchema>
 
 export const weeklySchema = z.object({
   summary: z.string().max(700),
@@ -25,7 +24,6 @@ export const weeklySchema = z.object({
     factor: z.number().min(0.7).max(1.1),
   })).max(3).default([]),
 })
-export type WeeklyResult = z.infer<typeof weeklySchema>
 
 const SYSTEM = `Tu es l'assistant d'un coach sportif français. Tu réponds UNIQUEMENT par un objet JSON valide, sans texte autour.
 Ton ton est chaleureux, concret et bienveillant, en français, au tutoiement. Tu ne donnes aucun conseil médical.

@@ -395,11 +395,6 @@ export function undoAdaptation(program: Program, a: Adaptation): Program {
   return p
 }
 
-/** Séance du jour (date exacte) ou null. */
-export function sessionsOn(p: Program, date: string): Session[] {
-  return allSessions(p).filter((s) => s.date === date && s.status !== 'sautee')
-}
-
 export function currentWeek(p: Program, today: string) {
   const monday = mondayOf(today)
   return p.weeks.find((w) => w.startDate === monday) ?? (today < p.weeks[0].startDate ? p.weeks[0] : p.weeks[p.weeks.length - 1])

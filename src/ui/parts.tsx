@@ -6,10 +6,9 @@ import { fmtSleep, healthOn, sleepScoreFromMinutes } from '@/engine/runs'
 import { describeBlock } from '@/engine/running'
 import { stepsSummary } from '@/engine/runsteps'
 import { ZONES, MUSCLE_LABEL, PATTERN_LABEL, type Exercise, type Muscle, type Program, type Session, type Zone } from '@/engine/types'
-import { addDays, DAY_NAMES, DAY_SHORT, fmtKm, parseDate, prettyDate, shortDate, todayISO } from '@/engine/utils'
+import { addDays, DAY_NAMES, DAY_SHORT, fmtKm, parseDate, shortDate, todayISO } from '@/engine/utils'
 import { addCheckin, markNotificationsRead, programOf, useDB, type AppNotification } from '@/lib/store'
-import { motion } from 'framer-motion'
-import { Button, Card, Chip, Cover, Icon, Sheet, SportIcon, spring, toast } from './kit'
+import { Button, Card, Chip, Icon, Sheet, toast } from './kit'
 
 export const sportOf = (s: Session) => s.sport
 /** Teinte d'une séance : le renfo coureur est une séance de muscu affichée avec la teinte course. */
@@ -34,24 +33,6 @@ export function sessionSubtitle(s: Session): string {
   }
   if (isFreeRun(s)) return 'Saisis km, temps et ressenti'
   return (s.exercises ?? []).slice(0, 3).map((e) => exerciseOf(e.exerciseId).name).filter(Boolean).join(' · ')
-}
-
-/** Carte « pochette » pour carrousel : grande pochette carrée, titre dessus, date et durée dessous. */
-export function SessionTile({ s, onClick, width = 168 }: { s: Session; onClick: () => void; width?: number }) {
-  return (
-    <motion.button onClick={onClick} whileTap={{ scale: 0.96 }} transition={spring} className="snap-start shrink-0 self-start text-left align-top" style={{ width, display: 'block' }}>
-      <Cover seed={coverSeed(s)} sports={[tintOf(s)]} kind={s.kind} className="rounded-[20px]" style={{ width, height: width, boxShadow: 'var(--shadow-cover)' }}>
-        <div className="absolute top-2.5 left-2.5 w-8 h-8 rounded-full glass-dark flex items-center justify-center"><SportIcon sport={s.sport} size={17} color="#fff" /></div>
-        {s.status === 'faite' && <div className="absolute top-2.5 right-2.5 w-7 h-7 rounded-full bg-ok text-white flex items-center justify-center shadow"><Icon name="check" size={16} strokeWidth={3} /></div>}
-        {s.status === 'manquee' && <div className="absolute top-2.5 right-2.5 rounded-full bg-bad text-white text-[11px] font-bold px-2.5 h-6 flex items-center shadow">Manquée</div>}
-        <div className="absolute bottom-0 inset-x-0 p-3 text-white">
-          <div className="text-[18px] font-extrabold leading-[1.1] tracking-tight" style={{ textShadow: '0 1px 8px rgba(0,0,0,.35)' }}>{s.title}</div>
-        </div>
-      </Cover>
-      <div className="mt-2 text-[14px] font-semibold cap-first leading-tight">{prettyDate(s.date)}</div>
-      <div className="text-[12.5px] text-muted mt-0.5">{sessionMeta(s)}</div>
-    </motion.button>
-  )
 }
 
 export function WarningBanner({ program, onFinish, onChangeGoal }: { program: Program; onFinish?: () => void; onChangeGoal?: () => void }) {

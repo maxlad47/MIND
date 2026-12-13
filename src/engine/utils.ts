@@ -78,12 +78,6 @@ export function fmtTime(seconds: number): string {
   const r = s % 60
   return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}` : `${m}:${String(r).padStart(2, '0')}`
 }
-/** "3:45:00" ou "45:30" → secondes */
-export function parseTime(str: string): number | undefined {
-  const parts = str.trim().split(':').map((p) => Number(p))
-  if (parts.some((p) => Number.isNaN(p)) || parts.length < 2 || parts.length > 3) return undefined
-  return parts.length === 3 ? parts[0] * 3600 + parts[1] * 60 + parts[2] : parts[0] * 60 + parts[1]
-}
 export function fmtKm(km: number): string {
   return (Math.round(km * 10) / 10).toString().replace('.', ',')
 }

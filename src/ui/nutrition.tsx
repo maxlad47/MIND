@@ -2,10 +2,10 @@
 // proposition de la semaine, carte de l'accueil, rubrique du profil.
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { cookState, cookTwin, MEALS, recipeFood, roundM, scale, searchFoods, totalOf, type CookState, type Macros, type Meal } from '@/engine/nutrition'
+import { cookState, cookTwin, MEALS, recipeFood, roundM, scale, searchFoods, type CookState, type Macros, type Meal } from '@/engine/nutrition'
 import { todayISO, uid } from '@/engine/utils'
 import { loadCiqual, productByBarcode, searchProducts, targetFor } from '@/lib/nutrition'
-import { decideSuggestion, modulesOf, nutritionDayOf, saveCustomFood, setModule, useDB, usesNutrition } from '@/lib/store'
+import { decideSuggestion, modulesOf, saveCustomFood, setModule, useDB } from '@/lib/store'
 import { Button, Card, Chip, Group, Icon, Row, RowIcon, Segmented, Sheet, Toggle, toast } from './kit'
 
 const Scanner = lazy(() => import('./scanner'))
@@ -14,7 +14,6 @@ export const DIET = 'var(--diet)'
 export const MACRO_COLORS = { p: '#FF6B6B', c: '#FFB340', f: '#5AC8FA', fib: '#30D158' }
 const input = 'w-full h-12 rounded-[14px] bg-surface2 px-4 outline-none focus:ring-2 focus:ring-inset focus:ring-accent/60 text-[16px]'
 const toNum = (s: string) => { const n = Number(s.replace(',', '.')); return Number.isFinite(n) ? n : NaN }
-export const fmtG = (n: number) => `${Math.round(n)} g`
 export const fr = (n: number) => String(n).replace('.', ',')
 export const fmtKcal = (n: number) => `${Math.round(n).toLocaleString('fr-FR')} kcal`
 
@@ -357,29 +356,6 @@ export function SuggestionCard({ clientId }: { clientId: string }) {
 }
 
 // ------------------------------------------------------------------ accueil et profil
-
-export function NutritionCard({ clientId }: { clientId: string }) {
-  const db = useDB()
-  const nav = useNavigate()
-  if (!usesNutrition(db, clientId)) return null
-  const today = todayISO()
-  const t = targetFor(db, clientId, today, today)
-  const eaten = totalOf(nutritionDayOf(db, clientId, today)?.entries ?? [])
-  const target = t.target
-  return (
-    <Card className="p-4 mb-4" onClick={() => nav('/diete')}>
-      <div className="flex items-center justify-between mb-2"><div className="t-over text-muted">Diète{t.suggestion ? ' · 1 proposition' : ''}</div><Icon name="chevron" size={16} color="var(--faint)" /></div>
-      <div className="flex items-end justify-between gap-3">
-        <div className="min-w-0"><div className="text-[24px] font-extrabold tracking-tight num leading-tight">{Math.round(eaten.kcal).toLocaleString('fr-FR')}<span className="text-[15px] text-muted font-semibold"> / {target ? target.kcal.toLocaleString('fr-FR') : '—'} kcal</span></div>
-          <div className="text-[12.5px] text-muted">{target ? (t.spend ? (t.spend.bonus > 0 ? `selon ta dépense · +${t.spend.bonus} kcal` : 'selon ta dépense') : t.trainingDay && t.plan?.train !== undefined ? 'jour d\'entraînement' : t.plan?.rest !== undefined ? 'jour de repos' : 'aujourd\'hui') : 'règle tes objectifs'}</div></div>
-        <span onClick={(e) => e.stopPropagation()}><Button small variant="tinted" color={DIET} onClick={() => nav('/diete?ajout=1')}><Icon name="plus" size={16} /> Ajouter</Button></span>
-      </div>
-      {target && <div className="grid grid-cols-3 gap-3 mt-3">
-        {([['Prot.', eaten.p, target.p, MACRO_COLORS.p], ['Gluc.', eaten.c, target.c, MACRO_COLORS.c], ['Lip.', eaten.f, target.f, MACRO_COLORS.f]] as const).map(([l, v, tg, c]) => <Bar key={l} label={l} value={v} target={tg} color={c} />)}
-      </div>}
-    </Card>
-  )
-}
 
 export function NutritionGroup({ userId }: { userId: string }) {
   const db = useDB()

@@ -112,7 +112,6 @@ export const stepsKcal = (steps: number | undefined, kg: number) => (steps === u
 
 // ------------------------------------------------------------------ objectif
 
-export interface Target extends Macros { }
 export interface Plan {
   bmr: number
   /** Dépense totale estimée (maintien). */

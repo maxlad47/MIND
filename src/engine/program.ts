@@ -6,7 +6,7 @@ import { MAX_RUN_VOLUME_JUMP } from './guardrails'
 import {
   assessTarget, buildRunWeek, DIST_KM, DIST_LABEL, hasRaceDate, leadIn as leadInOf, pacesFromQuestionnaire, phasePlan, PREP, prepWarnings, racePace, startModeOf, sessionsForVolume, volumeOutlook, weeklyVolumes,
 } from './running'
-import { buildStrengthWeek, cyclePosition, isUpperOnly, makeStrengthCtx, SPLIT_LABEL } from './strength'
+import { buildStrengthWeek, cyclePosition, isUpperOnly, makeStrengthCtx } from './strength'
 import { isRenfo, placeWeek, runClass } from './combine'
 import { addRunnerExtras, buildRenfoSession, daysBeforeRace, renfoAllowed, stripRunnerExtras } from './renfo'
 import { addDays, diffDays, fmtPace, mondayOf, uid, weekday, fmtTime, todayISO } from './utils'
@@ -324,13 +324,6 @@ export function nextStrengthCycle(prev: Program, today = todayISO()): Program {
   return next
 }
 
-export function splitLabel(p: Program): string {
-  return p.split ? SPLIT_LABEL[p.split] : ''
-}
-
-export function muscleLabel(m: keyof typeof MUSCLE_LABEL): string {
-  return MUSCLE_LABEL[m]
-}
 export const LOWER = LOWER_MUSCLES
 
 /** Régénère la suite du programme (objectif, date de course, réponses modifiés) en conservant l'historique. */

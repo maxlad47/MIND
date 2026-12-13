@@ -1,12 +1,12 @@
 // Poids : carte de l'accueil, rubrique du profil, saisie d'une pesée, mise en place du raccourci iPhone (Apple Santé → MIND).
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { fmtDelta, fmtKg, summarize, weightsOf } from '@/engine/weight'
-import { addDays, prettyDate, shortDate, todayISO } from '@/engine/utils'
+import { fmtKg, summarize, weightsOf } from '@/engine/weight'
+import { addDays, prettyDate, todayISO } from '@/engine/utils'
 import { createShortcutKey, revokeShortcutKey, shortcutUrl } from '@/lib/poids'
-import { modulesOf, saveWeight, setModule, useDB, usesWeight } from '@/lib/store'
+import { modulesOf, saveWeight, setModule, useDB } from '@/lib/store'
 import { REMOTE } from '@/lib/supabase'
-import { Button, Card, Chip, Group, Icon, Row, RowIcon, Sheet, Toggle, toast } from './kit'
+import { Button, Chip, Group, Icon, Row, RowIcon, Sheet, Toggle, toast } from './kit'
 
 export const WEIGHT = 'var(--weight)'
 const input = 'w-full h-12 rounded-[14px] bg-surface2 px-4 outline-none focus:ring-2 focus:ring-inset focus:ring-accent/60 text-[17px] font-semibold num'
@@ -82,35 +82,6 @@ export function ShortcutSheet({ open, onClose }: { open: boolean; onClose: () =>
         <Button full variant="secondary" onClick={() => void revoke()}>Supprimer mon adresse (arrête l'envoi)</Button>
       </div>
     </Sheet>
-  )
-}
-
-/** Accueil : dernière pesée et tendance, ou invitation à se peser. Visible seulement si le module Poids est utilisé. */
-export function WeightCard({ clientId }: { clientId: string }) {
-  const db = useDB()
-  const nav = useNavigate()
-  const [entry, setEntry] = useState(false)
-  if (!usesWeight(db, clientId)) return null
-  const today = todayISO()
-  const list = weightsOf(db.weights, clientId)
-  const s = summarize(list, today)
-  return (
-    <>
-      <Card className="p-4 mb-4" onClick={() => nav('/poids')}>
-        <div className="flex items-center justify-between mb-1.5"><div className="t-over text-muted">Poids</div><Icon name="chevron" size={16} color="var(--faint)" /></div>
-        {s.last ? (
-          <div className="flex items-end justify-between gap-3">
-            <div className="min-w-0">
-              <div className="text-[24px] font-extrabold tracking-tight num leading-tight">{fmtKg(s.last.kg)}</div>
-              <div className="text-[12.5px] text-muted">{s.last.date === today ? 'aujourd\'hui' : s.last.date === addDays(today, -1) ? 'hier' : shortDate(s.last.date)}</div>
-            </div>
-            {s.delta7 !== undefined && <div className="text-right shrink-0"><div className="text-[15px] font-bold num" style={{ color: WEIGHT }}>{fmtDelta(s.delta7)}</div><div className="text-[12px] text-muted whitespace-nowrap">tendance 7 jours</div></div>}
-          </div>
-        ) : <div className="text-[15px] text-muted">Pas encore de pesée</div>}
-        {s.last?.date !== today && <div className="mt-3" onClick={(e) => e.stopPropagation()}><Button small full variant="tinted" color={WEIGHT} onClick={() => setEntry(true)}><Icon name="plus" size={16} /> Ajouter ma pesée du jour</Button></div>}
-      </Card>
-      <WeightEntrySheet open={entry} onClose={() => setEntry(false)} clientId={clientId} last={s.last?.kg} />
-    </>
   )
 }
 

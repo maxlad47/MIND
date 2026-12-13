@@ -1,11 +1,10 @@
 // Récupération, partie légère (sans Recharts) : carte de l'accueil, barre des phases, objectif de pas.
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { fmtSleep, fmtSteps, healthOn } from '@/engine/runs'
-import { lastNight, scoreLabel, type Phases } from '@/engine/recovery'
-import { addDays, DAY_NAMES, todayISO, weekday } from '@/engine/utils'
+import { fmtSteps } from '@/engine/runs'
+import { type Phases } from '@/engine/recovery'
+import { addDays, DAY_NAMES, weekday } from '@/engine/utils'
 import { setStepGoal, stepGoalOf, useDB } from '@/lib/store'
-import { Button, Card, Chip, Icon, Sheet, toast } from './kit'
+import { Button, Chip, Sheet, toast } from './kit'
 
 export const SLEEP = 'var(--sleep)'
 export const STEPS = 'var(--steps)'
@@ -29,45 +28,6 @@ export function PhaseBar({ phases, height = 8 }: { phases: Phases; height?: numb
     <div className="flex w-full overflow-hidden rounded-full gap-[2px]" style={{ height }} role="img" aria-label={PHASES.map((p) => `${p.label} ${phases[p.key] ?? 0} min`).join(', ')}>
       {PHASES.map((p) => (phases[p.key] ? <div key={p.key} style={{ width: `${((phases[p.key] ?? 0) / tot) * 100}%`, background: p.color }} /> : null))}
     </div>
-  )
-}
-
-/** Accueil : la dernière nuit et les pas du jour, rien d'autre. Toucher ouvre la page Récupération. */
-export function RecoveryCard({ clientId }: { clientId: string }) {
-  const db = useDB()
-  const nav = useNavigate()
-  const today = todayISO()
-  const night = lastNight(db.health, clientId, today)
-  const h = healthOn(db.health, clientId, today)
-  const goal = stepGoalOf(db, clientId)
-  const recentNight = night && night.date >= addDays(today, -1) ? night : undefined
-  if (!recentNight && h?.steps === undefined) return null
-  const steps = h?.steps
-  return (
-    <Card className="p-4 mb-4" onClick={() => nav('/recovery')}>
-      <div className="flex items-center justify-between mb-2.5">
-        <div className="t-over text-muted">Récupération</div>
-        <Icon name="chevron" size={16} color="var(--faint)" />
-      </div>
-      <div className="grid grid-cols-2 gap-4">
-        <div className="min-w-0">
-          <div className="flex items-center gap-1.5 text-[12.5px] font-semibold" style={{ color: SLEEP }}><Icon name="moon" size={15} />Nuit</div>
-          {recentNight ? (<>
-            <div className="text-[24px] font-extrabold tracking-tight num leading-tight mt-0.5">{fmtSleep(recentNight.sleepMinutes!)}</div>
-            <div className="text-[12.5px] text-muted truncate">{recentNight.sleepScore ? `score ${recentNight.sleepScore} · ${scoreLabel(recentNight.sleepScore)}` : recentNight.date === today ? 'cette nuit' : 'nuit dernière'}</div>
-            {recentNight.sleepPhases && <div className="mt-2"><PhaseBar phases={recentNight.sleepPhases} height={5} /></div>}
-          </>) : <div className="text-[15px] text-muted mt-1">pas encore reçue</div>}
-        </div>
-        <div className="min-w-0">
-          <div className="flex items-center gap-1.5 text-[12.5px] font-semibold" style={{ color: STEPS }}><Icon name="steps" size={15} />Pas</div>
-          {steps !== undefined ? (<>
-            <div className="text-[24px] font-extrabold tracking-tight num leading-tight mt-0.5">{fmtSteps(steps)}</div>
-            <div className="text-[12.5px] text-muted truncate">{goal ? (steps >= goal ? 'objectif atteint' : `objectif ${fmtSteps(goal)}`) : 'aujourd\'hui'}</div>
-            {goal ? <div className="mt-2 h-[5px] rounded-full bg-surface2 overflow-hidden"><div className="h-full rounded-full" style={{ width: `${Math.min(100, (steps / goal) * 100)}%`, background: STEPS }} /></div> : null}
-          </>) : <div className="text-[15px] text-muted mt-1">pas encore reçus</div>}
-        </div>
-      </div>
-    </Card>
   )
 }
 

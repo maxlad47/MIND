@@ -13,7 +13,7 @@ import {
 } from '@/engine/formats'
 import { renfoTemplates } from '@/engine/renfo'
 import {
-  applyRunPlan, emptyPlanning, hasLogs, isFreeRun, isLibre, libreFromProgram, newLibreProgram, sportOf, syncFree, templateFromSession, vmaFromWatch, withExtraSession, weekRecap, type ExtraSource, type FreeSport,
+  applyRunPlan, hasLogs, isFreeRun, isLibre, libreFromProgram, newLibreProgram, sportOf, syncFree, templateFromSession, vmaFromWatch, withExtraSession, weekRecap, type ExtraSource, type FreeSport,
 } from '@/engine/libre'
 import { generateProgram, nextStrengthCycle, regenerateProgram } from '@/engine/program'
 import { epley } from '@/engine/strength'
@@ -25,7 +25,7 @@ import type { CustomFood, FoodEntry, Meal, NutritionDay, NutritionSettings, Reci
 import { liftEntries, liftRecords, liftsOf, recordKey, repRecordsBeaten, runRecords, vmaFromRecord, RECORD_LABEL, type LiftRecords, type ManualRecord, type RecordSettings, type RunRecordLine } from '@/engine/records'
 import { defaultSettings } from '@/engine/nutrition'
 import { attachRun, detachRun, manualRun, pendingRuns, plannedMeasures, runIdOf } from '@/engine/runs'
-import { roundRunPlan, vmaFromRecent } from '@/engine/running'
+import { roundRunPlan } from '@/engine/running'
 import { addDays, fmtKm, fmtTime, mondayOf, todayISO, uid, weekday } from '@/engine/utils'
 import { skipRest } from './rest'
 import { REMOTE } from './supabase'
@@ -365,10 +365,6 @@ export const questionnaireOf = (d: DB, clientId: string): Questionnaire | undefi
 
 export function clientsOf(d: DB): Profile[] {
   return d.profiles.filter((p) => p.role === 'client')
-}
-
-export function nameOf(d: DB, id: string): string {
-  return d.profiles.find((p) => p.id === id)?.firstName ?? 'Quelqu’un'
 }
 
 export interface ClientSummary {
@@ -870,15 +866,6 @@ function proposeVma(d: DB, p: Program, today: string): string | undefined {
 }
 const hasPendingPaces = (d: DB, p: Program) => d.adaptations.some((a) => a.programId === p.id && a.status === 'propose' && a.kind === 'allures')
 
-export function updateVmaFromRecent(programId: string, recent: NonNullable<Questionnaire['run']['recent']>, today = todayISO()): void {
-  mutate((d) => {
-    const p = d.programs.find((x) => x.id === programId)
-    if (!p) return
-    const vma = vmaFromRecent(recent.distance, recent.seconds)
-    d.adaptations.unshift({ id: uid('ad'), clientId: p.clientId, programId: p.id, date: today, kind: 'allures', status: 'propose', text: `Nouveau chrono saisi : la VMA passerait à ${fmtKm(vma)} km/h. Recalculer toutes les allures futures ?`, payload: { vma } })
-  })
-}
-
 export function addCheckin(c: Omit<Checkin, 'id'>, today = todayISO()): void {
   mutate((d) => {
     const full: Checkin = { ...c, id: uid('ck') }
@@ -1066,9 +1053,6 @@ export function setManualVma(programId: string, vma: number | undefined): void {
     syncLibre(d, p)
   })
 }
-
-/** Planning de course vide si le client n'en a pas encore. */
-export const runPlanningOf = (p: Program): LibrePlanning => p.libre?.runPlanning ?? emptyPlanning()
 
 /** Interrupteur « Suggestions de charge » (désactivé par défaut) : stocké dans le programme, sans migration SQL. */
 export function setSuggestLoads(programId: string, on: boolean): void {

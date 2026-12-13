@@ -1,7 +1,7 @@
 // Records : meilleurs chronos de course (3 km → marathon) et records de musculation (1RM, 3RM, 5RM, 10RM, 1RM estimé).
 // Tout est recalculé à la volée depuis les sorties et le carnet ; seules les saisies à la main et le choix des mouvements sont stockés.
 
-import { exerciseOf, isTimed } from './exercises'
+import { isTimed } from './exercises'
 import { epley } from './strength'
 import type { ImportedRun, Session } from './types'
 import { isRunType } from '../../shared/garmin/types.ts'
@@ -219,5 +219,3 @@ export function repRecordsBeaten(session: Session, before: LiftEntry[], exercise
   // un 3RM battu à 100 kg qui bat aussi le 1RM à 100 kg : on garde le plus parlant (le plus de répétitions) pour la même charge
   return out.filter((r) => !out.some((o) => o.kg === r.kg && o.n > r.n))
 }
-
-export const liftName = (id: string): string => exerciseOf(id).name

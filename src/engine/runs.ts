@@ -3,7 +3,6 @@
 
 import { allSessions, findSession } from './adapt'
 import { withExtraSession } from './libre'
-import { isQuality } from './running'
 import { analyzeIntervals, intervalBlocks, respectOfScore } from './intervals'
 import type { HealthDay, HrPoint, ImportedRun, ImportedSplit, Program, RunBlock, RunReason, RunRespect, Session } from './types'
 import { addDays, ageFrom, diffDays, fmtPace, mondayOf } from './utils'
@@ -286,9 +285,6 @@ export function sleepScoreFromMinutes(minutes: number): 1 | 2 | 3 | 4 | 5 {
 export const healthOn = (health: HealthDay[], clientId: string, date: string): HealthDay | undefined => health.find((h) => h.clientId === clientId && h.date === date)
 export const fmtSleep = (minutes: number): string => `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')}`
 export const fmtSteps = (n: number): string => n.toLocaleString('fr-FR').replace(/ /g, ' ')
-
-/** Séances de qualité, pour les règles du bilan. */
-export const isQualityRun = (s: Session): boolean => s.sport === 'course' && s.kind !== 'course' && isQuality(s.kind)
 
 /** Sorties à compléter : importées, bilan pas encore rempli. */
 export const needsReview = (s: Session): boolean => !!s.runLog?.importedRunId && s.runLog.respected === undefined && s.status === 'faite'

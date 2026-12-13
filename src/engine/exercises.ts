@@ -229,11 +229,6 @@ export function exerciseOf(id: string): Exercise {
 
 /** Exercice dont la cible est une durée (secondes). */
 export const isTimed = (exerciseId: string): boolean => exerciseOf(exerciseId).unit === 'sec'
-/** Suffixe affiché après une cible : « 10 reps / côté », « 30 s / côté ». */
-export function targetSuffix(exerciseId: string): string {
-  const ex = exerciseOf(exerciseId)
-  return ex.perSide ? ' / côté' : ''
-}
 
 export const LEVEL_RANK: Record<Level, number> = { debutant: 0, intermediaire: 1, avance: 2 }
 

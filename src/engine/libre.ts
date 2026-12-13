@@ -11,7 +11,7 @@ import { computePaces, hasRaceDate, riegel, runKindLabel } from './running'
 import { newRepeat, newStep, planFromSteps, stepsOf } from './runsteps'
 import { isRunType } from '../../shared/garmin/types.ts'
 import type {
-  ExerciseGroup, GroupSpec, ImportedRun, LibrePlan, LibrePlanning, PaceRef, Paces, PlannedSet, Program, Questionnaire, RunKind, RunPlan, RunStepDuration, RunTemplate,
+  ExerciseGroup, GroupSpec, ImportedRun, LibrePlan, LibrePlanning, Paces, PlannedSet, Program, Questionnaire, RunKind, RunPlan, RunStepDuration, RunTemplate,
   Session, SessionExercise, SessionTemplate, TemplateExercise,
 } from './types'
 import { addDays, DAY_NAMES, mondayOf, uid, weekday } from './utils'
@@ -45,14 +45,6 @@ const removedOf = (plan: LibrePlan, sport: FreeSport): string[] => (sport === 'c
 
 /** Avec un plan de course MIND, la course suit ce plan : les séances de course perso ne sont pas planifiées. */
 export const ownRunsActive = (p: Pick<Program, 'q'>): boolean => !hasRunPlan(p.q)
-
-export const PACE_LABEL: Record<PaceRef, string> = {
-  recup: 'Récup', ef: 'Endurance (EF)', marathon: 'Allure marathon', semi: 'Allure semi', seuil: 'Seuil', dix: 'Allure 10 km', cinq: 'Allure 5 km', vma: 'VMA', perso: 'Allure perso',
-}
-export const PACE_SHORT: Record<PaceRef, string> = {
-  recup: 'Récup', ef: 'EF', marathon: 'Marathon', semi: 'Semi', seuil: 'Seuil', dix: '10 km', cinq: '5 km', vma: 'VMA', perso: 'Perso',
-}
-export const PACE_REFS: PaceRef[] = ['recup', 'ef', 'marathon', 'semi', 'seuil', 'dix', 'cinq', 'vma', 'perso']
 
 /** VMA par défaut sans montre ni saisie (coureur loisir). */
 export const DEFAULT_LIBRE_VMA = 12.5

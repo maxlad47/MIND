@@ -4,7 +4,6 @@ import { getLook, type Look } from './look'
 
 export type Sport = 'muscu' | 'course'
 export const SPORT_COLOR = { muscu: 'var(--muscu)', course: 'var(--course)' } as const
-export const SPORT_LABEL = { muscu: 'Musculation', course: 'Course' } as const
 
 /**
  * « Pochettes » abstraites façon Apple Music, générées par code et déterministes à partir de l'id.
@@ -206,12 +205,6 @@ export function coverSpec(seed: string, sports: Sport[], kind?: string): CoverSp
   }
   if (strong) layers.push({ background: t1 ? 'rgba(0, 0, 0, 0.12)' : 'rgba(255, 230, 190, 0.18)' })
   return { base, layers, archetype: arch, strong }
-}
-
-/** Fond CSS complet (pour les endroits qui n'utilisent pas le composant <Cover>). */
-export function coverBackground(seed: string, sports: Sport[], kind?: string): string {
-  const s = coverSpec(seed, sports, kind)
-  return [(s.layers[0].background as string), s.base].join(',')
 }
 
 /** Couleurs des phases du programme, tirées de la palette du style courant. */

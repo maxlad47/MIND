@@ -273,16 +273,6 @@ export function SectionTitle({ children, action, className = '' }: { children: R
   )
 }
 
-/** Rangée horizontale façon Apple Music : défilement par aimantation, jamais de scroll horizontal de la page. */
-export function Carousel({ children }: { children: ReactNode }) {
-  return (
-    <div className="-mx-4 px-4 flex items-start gap-3.5 overflow-x-auto snap-x snap-proximity hide-scroll pb-2 overscroll-x-contain" style={{ scrollPaddingLeft: 16 }}>
-      {children}
-      <div className="shrink-0 w-1" aria-hidden />
-    </div>
-  )
-}
-
 /** Pochette générée (dégradés + forme + grain), voile sombre en bas pour la lisibilité du titre. */
 export function Cover({ seed, sports, kind, className = '', style, children, scrim = true }: { seed: string; sports: Sport[]; kind?: string; className?: string; style?: CSSProperties; children?: ReactNode; scrim?: boolean }) {
   const spec = coverSpec(seed, sports, kind)
@@ -351,10 +341,6 @@ export function EmptyState({ icon = 'sparkle', title, text, action, color = ACCE
       {action && <div className="mt-2">{action}</div>}
     </motion.div>
   )
-}
-
-export function ErrorState({ text, retry }: { text?: string; retry?: () => void }) {
-  return <EmptyState icon="alert" color="#FF9F0A" title="Oups, quelque chose a coincé" text={text ?? 'Rien de grave : tes données sont en sécurité. Réessaie dans un instant.'} action={retry ? <Button variant="secondary" small onClick={retry}>Réessayer</Button> : undefined} />
 }
 
 export function Row({ children, onClick, border = true }: { children: ReactNode; onClick?: () => void; border?: boolean }) {
