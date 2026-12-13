@@ -210,26 +210,34 @@ Copie `.env.example` vers `.env.local` et remplis :
 
 La clé `service_role` de Supabase et la clé Anthropic ne doivent **jamais** apparaître dans le front.
 
-### c) Le site (Vercel ou Netlify)
+### c) Le site (GitHub Pages)
 
-1. Pousse le projet sur GitHub, puis « Import project » sur [vercel.com](https://vercel.com) (ou Netlify).
-2. Commande de build : `npm run build` · dossier de sortie : `dist`.
-3. Ajoute les variables `VITE_...` dans les réglages du projet.
-4. Ouvre l'adresse HTTPS obtenue sur l'iPhone et suis la partie 2 ci-dessus.
+Le site est publié par GitHub Actions (`.github/workflows/deploy.yml`) à chaque envoi sur `main` : `npm ci`, `npm test`, `npm run build`, puis mise en ligne du dossier `dist`. Si un test échoue, rien n'est publié. Le pas à pas complet est dans [MISE_EN_LIGNE.md](MISE_EN_LIGNE.md).
 
-> **Reste à faire pour la version en ligne :** brancher le front sur Supabase (remplacer `src/lib/store.ts`, qui stocke dans le navigateur, par des appels Supabase suivant les tables de `0001_schema.sql`). Le moteur, les écrans et la couche IA n'ont pas besoin de changer.
+- Le front est branché sur Supabase : `src/lib/remote.ts` synchronise la copie locale (`src/lib/store.ts`) avec la table `records`.
+- GitHub Pages ne permet pas d'ajouter des en-têtes HTTP de sécurité (CSP, etc.) : seuls ceux de GitHub s'appliquent (HTTPS forcé, HSTS). La politique de référent est fixée par une balise `<meta>` dans `index.html`.
+
+### d) Hors ligne et mises à jour (service worker)
+
+`src/sw.ts` garde l'app dans le cache du téléphone :
+
+- les fichiers de l'app sont mis en cache à l'installation ; les écrans de démarrage iOS et `icon-300.png` ne le sont pas (`vite.config.ts`, `globIgnores`) ;
+- à l'ouverture, la page est demandée au réseau pendant 4 s au plus, sinon la version en cache s'affiche (salle en sous-sol, réseau lent) ;
+- une nouvelle version garde les fichiers inchangés de la précédente, et seuls les deux derniers caches sont conservés ;
+- une erreur du serveur (404, 500…) n'est jamais mise en cache.
 
 ## 6. Design (refonte « Apple Music »)
 
 - **Tokens** dans `src/index.css` : couleurs (sombre = référence, clair automatique ou choisi dans Profil), rayons, ombres, classes de typographie (`t-large` 34 px, `t-title2`…), verre dépoli (`.glass`, `.glass-strong`), retour au tap (`.tap`), zones tactiles élargies à 44 px (`.hit`), squelettes (`.skeleton`).
-- **Kit** `src/ui/kit.tsx` : `Page` (gros titre → titre centré dans la barre au scroll, option `hero` pour une pochette pleine largeur), `TabBar` (icônes pleines quand actives), `Sheet` (feuille qui se tire par la poignée), `Button`, `Chip`, `Segmented`, `Ring` (anneaux), `StatTile`, `Toggle`, `EmptyState`/`ErrorState`/`PageSkeleton`, `SportIcon` (haltère + coureur).
-- **Pochettes** `src/ui/cover.ts` : six compositions générées par code (aurore, soleil, anneaux, rayures, orbes, éventail), déterministes à partir de l'id, teintes violet/magenta (muscu) ou orange/rouge (course), grain léger. `<Cover seed sports>` les affiche.
+- **Kit** `src/ui/kit.tsx` : `Page` (gros titre → titre centré dans la barre au scroll, option `hero` pour une pochette pleine largeur), `TabBar` (icônes pleines quand actives), `Sheet` (feuille qui se tire par la poignée), `Button`, `Chip`, `Segmented`, `Ring` (anneaux), `StatTile`, `Toggle`, `EmptyState`/`PageSkeleton`, `SportIcon` (haltère + coureur).
+- **Deux thèmes** (Profil → Thème, attribut `data-look` sur `<html>`) : **Thème 1 « Vermillon »** (encre Midnight, noir, orange Vermilion) et **Thème 2 « Kinetic bleu »** (bleu Sky, blanc, rose Hot Pink), chacun en sombre et en clair. Couleurs dans `src/index.css` ; icône d'écran d'accueil et écrans de démarrage changent avec le thème (`src/ui/look.ts`).
+- **Pochettes** `src/ui/cover.ts` : six compositions générées par code (aurore, soleil, anneaux, rayures, orbes, éventail), déterministes à partir de l'id, aux couleurs du thème choisi, grain léger. `<Cover seed sports>` les affiche.
 - **Mouvement** `src/ui/motion.tsx` : écran de démarrage animé (une fois par session), glissement iOS vers les écrans de détail (`PagePush`), fondu entre onglets (`PageFade`). Les animations respectent « Réduire les animations » d'iOS.
 - **Icône d'app et écrans de démarrage iOS** : `public/icon.svg`, puis `node scripts/icons.mjs` et `node scripts/splash.mjs`.
-- **Contrôles visuels** : `node scripts/shots2.mjs dark|light` (captures dans `/tmp/shots/d`), `node scripts/shots3.mjs` (feuilles, glisser-déposer), `node scripts/audit-ui.mjs` (pas de scroll horizontal, zones tactiles ≥ 44 px).
+- **Contrôles visuels** : `node scripts/shots2.mjs dark|light` (captures dans `/tmp/shots/d`), `node scripts/shots3.mjs` (feuilles, glisser-déposer), `node scripts/audit-ui.mjs` (pas de scroll horizontal, zones tactiles ≥ 44 px). Ces scripts écrivent dans `/tmp` et visent un Mac : chemins à adapter sous Windows.
 
 ## 7. V2 prévue (non bloquée)
 
-Import Strava / Apple Santé / Garmin (la table `run_logs` a déjà une colonne `source`), mode hors connexion complet, suivi du poids et des mensurations, export PDF, vidéos d'exercices, minuteur de repos, autres distances et objectifs, nutrition.
+Import Strava / Apple Santé, mensurations, export PDF, vidéos d'exercices, autres distances et objectifs. (Déjà faits depuis : import Garmin et Google Health, suivi du poids, minuteur de repos, diète, ouverture hors réseau.)
 
 - **RIR** : plus saisi ni affiché dans l'interface ; le champ reste en base (compatibilité) et vaut la cible de l'exercice, donc la progression ne dépend que des reps réussies.
