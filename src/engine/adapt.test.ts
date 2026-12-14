@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { generateProgram } from './program'
-import { adjustLoadsAfterSession, allSessions, applyCheckin, handleMissed, judgeExercise, scalePaces, undoAdaptation, applyScale } from './adapt'
+import { adjustLoadsAfterSession, allSessions, applyCheckin, handleMissed, judgeExercise, raceEstimate, scalePaces, undoAdaptation, applyScale } from './adapt'
 import { EXERCISE_BY_ID } from './exercises'
 import { P_FORCE_EPAULE, P_MARATHON, P_MIXTE } from './fixtures'
-import { isQuality } from './running'
+import { isQuality, predictRaceSeconds } from './running'
 import { addDays } from './utils'
 
 const gen = (q: Parameters<typeof generateProgram>[0]) => generateProgram(q, { now: '2026-01-05', clientId: 'c1' })
@@ -71,6 +71,20 @@ describe('allures', () => {
     expect(after).toBeLessThan(before)
     const back = undoAdaptation(res.program, res.adaptations[0])
     expect(back.paces!.vma).toBeCloseTo(p.paces!.vma, 5)
+  })
+  it('chrono estimé : VMA actuelle, et écart depuis la VMA du début', () => {
+    const p = gen(P_MARATHON)
+    const e0 = raceEstimate(p, [])!
+    expect(e0.seconds).toBeCloseTo(predictRaceSeconds(p.paces!.vma, 'marathon'), 0)
+    expect(e0.delta).toBeUndefined()
+    const r1 = scalePaces(p, p.paces!.vma + 0.5, '2026-01-05')
+    const r2 = scalePaces(r1.program, p.paces!.vma + 1, '2026-02-05')
+    const e = raceEstimate(r2.program, [...r2.adaptations, ...r1.adaptations])!
+    expect(e.delta).toBeLessThan(0)
+    expect(e.seconds + e.delta! * -1).toBeCloseTo(e0.seconds, -1)
+    // une mise à jour annulée ne compte pas ; pas d'estimation pour « Garder la forme »
+    expect(raceEstimate(r1.program, r1.adaptations.map((a) => ({ ...a, status: 'annule' as const })))!.delta).toBeUndefined()
+    expect(raceEstimate({ ...p, q: { ...p.q, run: { ...p.q.run, forme: true } } }, [])).toBeUndefined()
   })
 })
 

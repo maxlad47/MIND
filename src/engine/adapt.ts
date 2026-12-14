@@ -5,8 +5,8 @@ import { alternativesFor, exerciseOf } from './exercises'
 import { bestDayFor, daysFor, runClass } from './combine'
 import { capLoad } from './guardrails'
 import { nextLoadPlan, resizeSets, syncRoundsFromMembers } from './formats'
-import { computePaces, isQuality, scaleRun } from './running'
-import type { Adaptation, AdaptationKind, Checkin, Paces, Program, RunPlan, Session, SessionExercise, Zone } from './types'
+import { computePaces, isQuality, predictRaceSeconds, scaleRun } from './running'
+import type { Adaptation, AdaptationKind, Checkin, Paces, Program, RaceDistance, RunPlan, Session, SessionExercise, Zone } from './types'
 import { LOWER_MUSCLES } from './types'
 import { addDays, dayName, fmtKm, mondayOf, round, uid, weekday } from './utils'
 
@@ -190,6 +190,30 @@ export function scalePaces(program: Program, newVma: number, today: string, from
     `VMA mise à jour : ${oldVma.toFixed(1).replace('.', ',')} → ${newVma.toFixed(1).replace('.', ',')} km/h. Toutes les allures futures ont été recalculées.`,
     today, before, { payload: { paces: oldPaces } })
   return { program: p, adaptations: [a] }
+}
+
+export interface RaceEstimate {
+  distance: RaceDistance
+  /** Chrono estimé avec la VMA actuelle. */
+  seconds: number
+  /** Écart avec l'estimation du début du plan (négatif = plus rapide). Absent si la VMA n'a pas changé. */
+  delta?: number
+}
+
+/**
+ * Chrono estimé sur la distance préparée, avec la VMA actuelle du plan, et son évolution depuis le début :
+ * la VMA de départ est celle d'avant la première mise à jour des allures acceptée.
+ */
+export function raceEstimate(program: Program, adaptations: Adaptation[]): RaceEstimate | undefined {
+  if (!program.paces || program.type === 'muscu' || program.mode === 'libre' || program.q.run.forme) return undefined
+  const distance = program.q.run.distance
+  const seconds = predictRaceSeconds(program.paces.vma, distance)
+  const first = adaptations
+    .filter((a) => a.programId === program.id && a.kind === 'allures' && a.status === 'applique' && (a.payload as { paces?: Paces } | undefined)?.paces)
+    .sort((a, b) => a.date.localeCompare(b.date))[0]
+  const startVma = (first?.payload as { paces: Paces } | undefined)?.paces.vma
+  const delta = startVma && Math.abs(startVma - program.paces.vma) >= 0.05 ? Math.round(seconds - predictRaceSeconds(startVma, distance)) : undefined
+  return { distance, seconds, ...(delta ? { delta } : {}) }
 }
 
 /** Détecte des sorties faciles régulièrement plus rapides que prévu et propose une VMA plus haute. */

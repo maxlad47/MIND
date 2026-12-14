@@ -1,11 +1,11 @@
 import { motion } from 'framer-motion'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { allSessions, currentWeek, weekStats } from '@/engine/adapt'
+import { allSessions, currentWeek, raceEstimate, weekStats } from '@/engine/adapt'
 import { freeSports, isFreeRun, isLibre, planningOf, templatesOf, trainingDays } from '@/engine/libre'
-import { hasRaceDate } from '@/engine/running'
+import { DIST_LABEL, hasRaceDate } from '@/engine/running'
 import type { Program } from '@/engine/types'
-import { addDays, mondayOf, prettyDate, shortDate, todayISO } from '@/engine/utils'
+import { addDays, diffDays, fmtTime, mondayOf, prettyDate, shortDate, todayISO } from '@/engine/utils'
 import { acceptAdaptation, addExtraSession, programOf, refuseAdaptation, startNextCycle, submitQuestionnaire, useDB } from '@/lib/store'
 import { Button, Card, Cover, EmptyState, Icon, Page, SectionTitle, SportBadge, SportIcon, spring, toast } from '@/ui/kit'
 import { PendingReviewCards } from '@/ui/runs'
@@ -104,6 +104,7 @@ export function TodayView({ clientId, onboardPath = '/onboarding', onOpenSession
 
       <div className="mt-4" />
       <PendingReviewCards program={program} />
+      <RaceCard program={program} />
 
       {!libre && freeSports(program).map((sp) => program.libre && templatesOf(program.libre, sp).length === 0 && (
         <Card key={sp} className="p-4 mb-4" style={{ background: `color-mix(in srgb, var(--${sp}) 13%, var(--surface))`, boxShadow: `inset 0 0 0 1px color-mix(in srgb, var(--${sp}) 30%, transparent)` }}>
@@ -192,6 +193,35 @@ export function TodayView({ clientId, onboardPath = '/onboarding', onOpenSession
 
       <CheckinSheet open={!!checkin} onClose={() => setCheckin(null)} clientId={clientId} sessionId={checkin ?? ''} onDone={() => { const id = checkin; setCheckin(null); if (id) nav(`/session/${id}`) }} />
     </>
+  )
+}
+
+/** Objectif de course : chrono estimé aujourd'hui avec la VMA du plan, et son évolution depuis le début. */
+function RaceCard({ program }: { program: Program }) {
+  const db = useDB()
+  const today = todayISO()
+  const est = raceEstimate(program, db.adaptations)
+  if (!est || (program.raceDate && program.raceDate <= today)) return null
+  const days = program.raceDate ? diffDays(today, program.raceDate) : undefined
+  const d = est.delta
+  const ad = d ? Math.abs(d) : 0
+  const deltaTxt = d ? `${d < 0 ? '−' : '+'}${ad >= 60 ? `${Math.round(ad / 60)} min` : `${ad} s`} depuis le début du plan` : undefined
+  return (
+    <Card className="p-4 mb-4" data-race-card>
+      <div className="flex items-center gap-2 text-[13px] font-semibold text-muted">
+        <Icon name="target" size={15} /> {DIST_LABEL[est.distance]} · {days !== undefined ? (days === 1 ? 'demain' : `dans ${days} jours`) : 'course test en fin de plan'}
+      </div>
+      <div className="flex items-end justify-between gap-3 mt-1">
+        <div>
+          <div className="text-[13px] text-muted">Chrono estimé aujourd'hui</div>
+          <div className="text-[30px] leading-tight font-extrabold tracking-tight num" style={{ color: 'var(--course)' }}>{fmtTime(est.seconds)}</div>
+        </div>
+        <div className="text-right text-[13px] leading-snug pb-1 num">
+          {deltaTxt && <div className="font-semibold" style={{ color: d! < 0 ? 'var(--ok)' : 'var(--muted)' }}>{deltaTxt}</div>}
+          {program.q.run.objective === 'chrono' && program.q.run.targetSeconds ? <div className="text-muted">objectif {fmtTime(program.q.run.targetSeconds)}</div> : null}
+        </div>
+      </div>
+    </Card>
   )
 }
 
