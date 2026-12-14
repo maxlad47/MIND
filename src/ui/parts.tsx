@@ -115,37 +115,52 @@ function Scale({ label, value, onChange, low, high }: { label: string; value: nu
   )
 }
 
+/** Check-in en une touche : « En forme / Moyen / Pas top », puis les détails seulement si « Pas top ». */
+const FEEL: { id: 'top' | 'moyen' | 'bof'; label: string; sub: string; color: string; v: { energy: number; sleep: number; soreness: number } }[] = [
+  { id: 'top', label: 'En forme', sub: 'séance normale', color: 'var(--ok)', v: { energy: 5, sleep: 4, soreness: 1 } },
+  { id: 'moyen', label: 'Moyen', sub: 'séance normale', color: 'var(--warn)', v: { energy: 3, sleep: 3, soreness: 3 } },
+  { id: 'bof', label: 'Pas top', sub: 'on regarde de plus près', color: 'var(--bad)', v: { energy: 2, sleep: 2, soreness: 4 } },
+]
+
 export function CheckinSheet({ open, onClose, clientId, sessionId, onDone }: { open: boolean; onClose: () => void; clientId: string; sessionId: string; onDone: () => void }) {
   const db = useDB()
   // mode libre, ou séance du carnet dans un programme MIND : MIND n'adapte rien tout seul
   const prog = programOf(db, clientId)
   const sess = prog?.weeks.flatMap((w) => w.sessions).find((x) => x.id === sessionId)
   const libre = isLibre(prog) || !!sess?.templateId
-  const [energy, setEnergy] = useState(4)
   const garminNight = healthOn(db.health, clientId, todayISO())?.sleepMinutes
-  const [sleep, setSleep] = useState<number>(garminNight ? sleepScoreFromMinutes(garminNight) : 4)
-  const [sore, setSore] = useState(2)
-  // la question « sommeil » est pré-remplie d'après la nuit Garmin ; le client peut corriger
-  useEffect(() => { if (open && garminNight) setSleep(sleepScoreFromMinutes(garminNight)) }, [open, garminNight])
+  const [feel, setFeel] = useState<'top' | 'moyen' | 'bof' | undefined>()
+  const [energy, setEnergy] = useState(2)
+  const [sleep, setSleep] = useState<number>(garminNight ? sleepScoreFromMinutes(garminNight) : 2)
+  const [sore, setSore] = useState(4)
   const [pain, setPain] = useState(false)
   const [zone, setZone] = useState<Zone | undefined>()
-  const submit = () => {
-    addCheckin({ clientId, sessionId, date: todayISO(), energy, sleep, soreness: sore, pain, painZone: pain ? zone : undefined })
-    const low = (energy + sleep + (6 - sore)) / 3 <= 2.5
+  // à chaque ouverture : rien de choisi ; le sommeil des détails est pré-rempli d'après la nuit de la montre
+  useEffect(() => { if (open) { setFeel(undefined); setPain(false); setZone(undefined); setEnergy(2); setSore(4); setSleep(garminNight ? sleepScoreFromMinutes(garminNight) : 2) } }, [open, garminNight])
+  const submit = (f = feel) => {
+    if (!f) return
+    const v = f === 'bof' ? { energy, sleep, soreness: sore } : { ...FEEL.find((x) => x.id === f)!.v, ...(garminNight ? { sleep: sleepScoreFromMinutes(garminNight) } : {}) }
+    addCheckin({ clientId, sessionId, date: todayISO(), ...v, pain, painZone: pain ? zone : undefined })
+    const low = (v.energy + v.sleep + (6 - v.soreness)) / 3 <= 2.5
     // mode libre : MIND n'adapte rien tout seul
     if (pain && zone) toast(libre ? 'Douleur notée.' : 'Séance adaptée à ta douleur.')
     else if (low && !libre) toast('Forme basse : séance allégée de 30 %.')
     onDone()
   }
+  // « En forme » ou « Moyen » sans douleur : c'est parti tout de suite
+  const pick = (f: 'top' | 'moyen' | 'bof') => { setFeel(f); if (f !== 'bof' && !pain) submit(f) }
   return (
-    <Sheet open={open} onClose={onClose} title="Comment te sens-tu ?" tall>
+    <Sheet open={open} onClose={onClose} title="Comment te sens-tu ?" tall={feel === 'bof' || pain}>
       <div className="flex flex-col gap-5 pt-1">
-        <Scale label="Énergie" value={energy} onChange={setEnergy} low="vide" high="en forme" />
-        <div>
-          <Scale label="Sommeil" value={sleep} onChange={setSleep} low="mauvais" high="excellent" />
-          {garminNight ? <div className="text-[12.5px] text-muted mt-1.5">Pré-rempli d'après ta nuit enregistrée par ta montre : {fmtSleep(garminNight)}. Corrige si besoin.</div> : null}
+        <div className="grid grid-cols-3 gap-2">
+          {FEEL.map((f) => (
+            <button key={f.id} onClick={() => pick(f.id)} className="tap rounded-[18px] py-3.5 px-2 text-center"
+              style={{ background: feel === f.id ? `color-mix(in srgb, ${f.color} 22%, var(--surface2))` : 'var(--surface2)', boxShadow: feel === f.id ? `inset 0 0 0 2px ${f.color}` : undefined }}>
+              <div className="font-bold text-[15.5px]">{f.label}</div>
+              <div className="text-[12px] text-muted mt-0.5 leading-tight">{f.sub}</div>
+            </button>
+          ))}
         </div>
-        <Scale label="Courbatures" value={sore} onChange={setSore} low="aucune" high="fortes" />
         <div>
           <div className="flex items-center justify-between">
             <span className="font-semibold text-[15px]">Une douleur ?</span>
@@ -157,7 +172,15 @@ export function CheckinSheet({ open, onClose, clientId, sessionId, onDone }: { o
             </div>
           )}
         </div>
-        <Button full onClick={submit} disabled={pain && !zone}>C'est parti</Button>
+        {feel === 'bof' && (<>
+          <Scale label="Énergie" value={energy} onChange={setEnergy} low="vide" high="en forme" />
+          <div>
+            <Scale label="Sommeil" value={sleep} onChange={setSleep} low="mauvais" high="excellent" />
+            {garminNight ? <div className="text-[12.5px] text-muted mt-1.5">Pré-rempli d'après ta nuit enregistrée par ta montre : {fmtSleep(garminNight)}. Corrige si besoin.</div> : null}
+          </div>
+          <Scale label="Courbatures" value={sore} onChange={setSore} low="aucune" high="fortes" />
+        </>)}
+        {(feel === 'bof' || pain) && <Button full onClick={() => submit()} disabled={!feel || (pain && !zone)}>C'est parti</Button>}
         <button className="tap text-muted text-[15px] text-center" onClick={onDone}>Passer le check-in</button>
       </div>
     </Sheet>
