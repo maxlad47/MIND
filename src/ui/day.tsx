@@ -63,6 +63,7 @@ export function DayTiles({ clientId }: { clientId: string }) {
   if (!tiles.length) return null
   return (<>
     <SectionTitle>Ma journée</SectionTitle>
-    <div className="grid grid-cols-2 gap-2.5">{tiles}</div>
+    {/* Nombre impair de tuiles : la dernière prend toute la largeur, pas de trou. */}
+    <div className="grid grid-cols-2 gap-2.5 [&>*:last-child:nth-child(odd)]:col-span-2">{tiles}</div>
   </>)
 }
