@@ -212,7 +212,8 @@ describe('synchronisation en ligne', () => {
     await pc.r.pushNow()
 
     const again = await device(server, { store: phone.store, loggedIn: me.id, init: false })
-    again.s.runDailyJobs(addDays(today, 1)) // ancien comportement : avant le chargement
+    // une semaine plus tard : il y a forcément des séances passées à marquer, quel que soit le jour (le lendemain dépendait du jour de la semaine)
+    again.s.runDailyJobs(addDays(today, 7)) // ancien comportement : avant le chargement
     await again.r.initRemote()
     await again.r.pushNow()
     expect((server.tables.records.get(`p:${prog.id}`)!.data as any).libre.templates).toHaveLength(0)
