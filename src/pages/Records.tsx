@@ -168,7 +168,7 @@ function LiftTab({ clientId, canEdit }: { clientId: string; canEdit: boolean }) 
       ) : (
         <div className="flex flex-col gap-2.5">{recs.map((r) => <LiftCard key={r.exerciseId} rec={r} today={today} onOpen={() => setOpen(r.exerciseId)} />)}</div>
       )}
-      <p className="text-[12.5px] text-muted mt-3 px-1 leading-snug">5RM = la charge la plus lourde soulevée sur au moins 5 répétitions. Le 1RM estimé (formule d'Epley) vient de ta meilleure série de 1 à 12 répétitions : pas besoin de tester ton max. Tout se remplit depuis ton carnet.</p>
+      <p className="text-[12.5px] text-muted mt-3 px-1 leading-snug">Le 1RM estimé (formule d'Epley) vient de ta meilleure série de 1 à 12 répétitions : pas besoin de tester ton max. Touche un mouvement pour voir le détail (1RM, 3RM, 5RM, 10RM). Tout se remplit depuis ton carnet.</p>
       {canEdit && (
         <div className="flex flex-col gap-2 mt-3">
           {lifts.length > 0 && <Button full color={MUSCU} onClick={() => setAdding(lifts[0])}><Icon name="plus" size={18} /> Ajouter une perf</Button>}
@@ -183,7 +183,7 @@ function LiftTab({ clientId, canEdit }: { clientId: string; canEdit: boolean }) 
 }
 
 function LiftCard({ rec, today, onOpen }: { rec: LiftRecords; today: string; onOpen: () => void }) {
-  const fresh = REP_TARGETS.some((n) => rec.rm[n] && isNew(rec.rm[n]!.date, today))
+  const fresh = REP_TARGETS.some((n) => rec.rm[n] && isNew(rec.rm[n]!.date, today)) || (!!rec.e1rm && isNew(rec.e1rm.entry.date, today))
   return (
     <Card className="p-4" onClick={onOpen}>
       <div className="flex items-center gap-2 mb-2.5">
@@ -191,18 +191,18 @@ function LiftCard({ rec, today, onOpen }: { rec: LiftRecords; today: string; onO
         {fresh && <span className="text-[11px] font-bold rounded-full px-2 py-0.5 ink" style={{ background: `color-mix(in srgb, ${GOLD} 20%, transparent)`, ...ink(GOLD) }}>Nouveau</span>}
         <Icon name="chevron" size={16} color="var(--faint)" />
       </div>
-      <div className="grid grid-cols-4 gap-1.5">
-        {REP_TARGETS.map((n) => {
-          const e = rec.rm[n]
-          return (
-            <div key={n} className="bg-surface2 rounded-[12px] py-2 text-center">
-              <div className="text-[11px] font-bold text-muted">{n}RM</div>
-              <div className="text-[17px] font-extrabold num leading-tight" style={{ color: e ? 'var(--text)' : 'var(--faint)' }}>{e ? fmtKm(e.kg) : '—'}</div>
-            </div>
-          )
-        })}
-      </div>
-      <div className="text-[13px] text-muted mt-2.5">{rec.e1rm ? <>1RM estimé <b className="num" style={{ color: MUSCU }}>{fmtKm(rec.e1rm.value)} kg</b> · {fmtKm(rec.e1rm.entry.kg)} kg × {rec.e1rm.entry.reps} le {shortDate(rec.e1rm.entry.date)}</> : 'Pas encore de série enregistrée'}</div>
+      {rec.e1rm ? (
+        <div className="grid grid-cols-2 gap-1.5">
+          <div className="bg-surface2 rounded-[12px] py-2 text-center">
+            <div className="text-[11px] font-bold text-muted">1RM estimé</div>
+            <div className="text-[19px] font-extrabold num leading-tight" style={{ color: MUSCU }}>{fmtKm(rec.e1rm.value)} kg</div>
+          </div>
+          <div className="bg-surface2 rounded-[12px] py-2 text-center">
+            <div className="text-[11px] font-bold text-muted">Meilleure série · {shortDate(rec.e1rm.entry.date)}</div>
+            <div className="text-[19px] font-extrabold num leading-tight">{fmtKm(rec.e1rm.entry.kg)} × {rec.e1rm.entry.reps}</div>
+          </div>
+        </div>
+      ) : <div className="text-[13px] text-muted">Pas encore de série enregistrée</div>}
     </Card>
   )
 }
