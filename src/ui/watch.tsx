@@ -2,7 +2,7 @@
 // liaison Google Health en un clic (Fitbit, Pixel Watch), import .FIT.
 import { useState } from 'react'
 import { fmtKm } from '@/engine/utils'
-import { connectGoogleHealth, fmtAgo, GARMIN_STARTER, GOOGLE_HEALTH, isStarterLink, startGarminOAuth, syncGoogleHealth, unlinkGarminStarter, unlinkGoogleHealth, type CallResult } from '@/lib/garmin'
+import { connectGoogleHealth, fmtAgo, GARMIN_STARTER, GOOGLE_HEALTH, isStarterLink, sendWorkouts, startGarminOAuth, syncGoogleHealth, unlinkGarminStarter, unlinkGoogleHealth, useWorkoutsAllowed, useWorkoutSync, workoutsOf, type CallResult } from '@/lib/garmin'
 import { forgetGarminData, googleLinkOf, linkOf, setMaxHr, useDB } from '@/lib/store'
 import { REMOTE } from '@/lib/supabase'
 import { Button, Group, Icon, Row, RowIcon, Sheet, toast } from './kit'
@@ -17,9 +17,12 @@ export function WatchGroup({ userId, canEditMaxHr = true }: { userId: string; ca
   const [fit, setFit] = useState(false)
   const [busy, setBusy] = useState(false)
   const [hr, setHr] = useState('')
+  const ws = useWorkoutSync()
   const starter = REMOTE && GARMIN_STARTER
   const viaStarter = isStarterLink(link)
   const state = link?.state ?? 'non_liee'
+  // envoi des séances : seulement pour les comptes ouverts côté serveur (verrou des essais)
+  const workoutsOpen = useWorkoutsAllowed(starter && viaStarter && state === 'liee')
   const gLink = googleLinkOf(db, userId)
   const google = REMOTE && GOOGLE_HEALTH
   const gState = gLink?.state ?? 'non_liee'
@@ -44,6 +47,11 @@ export function WatchGroup({ userId, canEditMaxHr = true }: { userId: string; ca
     const r: CallResult = await startGarminOAuth() // en cas de succès, la page part vers Garmin
     if (!r.ok) { setBusy(false); toast(r.message ?? 'Liaison impossible') }
   }
+  const sendNow = async () => {
+    const { items, today, sig } = workoutsOf(db, userId)
+    const r = await sendWorkouts(items, today, sig)
+    toast(r.ok ? (typeof r.data.message === 'string' ? r.data.message : items.length ? 'Séances envoyées : elles arrivent sur ta montre à sa prochaine synchro.' : 'Aucune séance de course dans les 7 prochains jours.') : r.message ?? 'Envoi impossible')
+  }
   const connectGoogle = async () => {
     setBusy(true)
     const r: CallResult = await connectGoogleHealth() // en cas de succès, la page part vers Google
@@ -62,7 +70,15 @@ export function WatchGroup({ userId, canEditMaxHr = true }: { userId: string; ca
         {starter && viaStarter && state === 'liee' && (<>
           <Row><RowIcon name="check" color="#30D158" /><div className="flex-1 min-w-0"><div className="font-semibold"><span style={{ color: 'var(--ok)' }}>●</span> Garmin liée</div>
             <div className="text-[13px] text-muted">dernière réception {fmtAgo(link?.lastSyncAt)} · tes données arrivent après chaque synchro de ta montre avec Garmin Connect</div>{link?.message && <div className="text-[12.5px] mt-0.5" style={{ color: 'var(--warn)' }}>{link.message}</div>}</div></Row>
-          <Row><Button small variant="danger" onClick={() => setUnlinking('garmin')}>Délier</Button></Row>
+          {workoutsOpen && (link?.workouts ? (
+            <Row><RowIcon name="calendar" color="var(--course)" /><div className="flex-1 min-w-0"><div className="font-semibold">Séances sur la montre</div>
+              <div className="text-[13px] text-muted">Tes séances de course des 7 prochains jours arrivent dans ton calendrier Garmin, puis sur ta montre · dernier envoi {fmtAgo(ws.at)}</div>
+              {ws.message && <div className="text-[12.5px] mt-0.5" style={{ color: ws.ok ? 'var(--muted)' : 'var(--warn)' }}>{ws.message}</div>}</div></Row>
+          ) : (
+            <Row onClick={() => void connectGarmin()}><RowIcon name="calendar" color="var(--course)" /><div className="flex-1"><div className="font-semibold">{busy ? 'Ouverture de Garmin…' : 'Envoyer mes séances sur la montre'}</div>
+              <div className="text-[13px] text-muted">Sur la page Garmin, coche l'import de séances. Ta liaison, tes sorties, pas et nuits restent.</div></div><Icon name="chevron" size={18} color="var(--faint)" /></Row>
+          ))}
+          <Row>{workoutsOpen && link?.workouts && <Button small variant="tinted" color="var(--course)" disabled={ws.busy} onClick={() => void sendNow()}><Icon name="refresh" size={16} /> {ws.busy ? 'Envoi…' : 'Envoyer maintenant'}</Button>}<Button small variant="danger" onClick={() => setUnlinking('garmin')}>Délier</Button></Row>
         </>)}
         {starter && viaStarter && state === 'a_renouveler' && (
           <Row onClick={() => void connectGarmin()}><RowIcon name="alert" color="#FF9F0A" /><div className="flex-1"><div className="font-semibold" style={{ color: 'var(--warn)' }}>Relier ma montre Garmin</div><div className="text-[13px] text-muted">{link?.message ?? 'La réception est arrêtée.'} Un clic suffit.</div></div><Icon name="chevron" size={18} color="var(--faint)" /></Row>
@@ -84,7 +100,7 @@ export function WatchGroup({ userId, canEditMaxHr = true }: { userId: string; ca
         <div className="flex flex-col gap-3">
           <p className="text-[14.5px] text-muted leading-snug">{unlinking === 'google'
             ? 'MIND retire son accès à ton compte Google Health et ne synchronise plus. Tes sorties, pas et nuits déjà importés restent.'
-            : 'MIND prévient Garmin qu\'il n\'a plus accès à ton compte, supprime les données reçues de Garmin (détail des sorties, fréquence cardiaque, pas, sommeil, calories) et n\'en reçoit plus. Tes séances faites gardent leur distance et leur temps.'}</p>
+            : 'MIND retire ses séances de ton calendrier Garmin, prévient Garmin qu\'il n\'a plus accès à ton compte, supprime les données reçues de Garmin (détail des sorties, fréquence cardiaque, pas, sommeil, calories) et n\'en reçoit plus. Tes séances faites gardent leur distance et leur temps.'}</p>
           <Button full variant="danger" onClick={async () => {
             const google = unlinking === 'google'
             const r = google ? await unlinkGoogleHealth() : await unlinkGarminStarter()

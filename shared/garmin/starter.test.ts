@@ -5,56 +5,7 @@ import {
   buildAuthorizeUrl, codeChallengeOf, pushGate, pushSecretOf, codeVerifierOf, dailyPatch, handleCallback, handleConnect, handlePush, parsePermissions, parseStarterActivity,
   sameSecret, signState, sleepPatch, STARTER, verifyState, type HealthPatch, type StarterConfig, type StarterDeps, type StarterIntegration,
 } from './starter'
-import type { GarminLink, ImportedRun } from './types'
-
-const SECRET = btoa(String.fromCharCode(...new Uint8Array(32).fill(3)))
-const NOW = Date.parse('2026-12-10T12:00:00Z')
-const cfg: StarterConfig = { clientId: 'cid', clientSecret: 'csec', redirectUri: 'https://x.test/functions/v1/garmin-callback', appUrl: 'https://app.test/MIND/', pushSecret: 'push-secret' }
-
-interface Call { url: string; method: string; body?: string; auth?: string }
-/** Faux Garmin : répond selon l'adresse ; `routes` peut être remplacé par test. */
-function world(routes: Record<string, (c: Call) => { status: number; json?: unknown; bytes?: Uint8Array }> = {}) {
-  const calls: Call[] = []
-  const starters = new Map<string, StarterIntegration>()
-  const links: GarminLink[] = []
-  const runs = new Map<string, ImportedRun>()
-  const health: HealthPatch[] = []
-  const deleted: string[] = [], erased: string[] = [], notes: string[] = []
-  const base: Record<string, (c: Call) => { status: number; json?: unknown; bytes?: Uint8Array }> = {
-    [STARTER.tokenUrl]: (c) => (new URLSearchParams(c.body).get('grant_type') === 'refresh_token'
-      ? { status: 200, json: { access_token: 'AT2', refresh_token: 'RT2', expires_in: 86400, refresh_token_expires_in: 7775998 } }
-      : { status: 200, json: { access_token: 'AT-en-clair-7f3a', refresh_token: 'RT-en-clair-9c1e', expires_in: 86400, token_type: 'bearer', refresh_token_expires_in: 7775998, scope: 'PARTNER_READ' } }),
-    [`${STARTER.api}/user/id`]: () => ({ status: 200, json: { userId: 'g-1' } }),
-    [`${STARTER.api}/user/permissions`]: () => ({ status: 200, json: ['ACTIVITY_EXPORT', 'HEALTH_EXPORT'] }),
-    [`${STARTER.api}/user/registration`]: () => ({ status: 204 }),
-  }
-  const deps: StarterDeps = {
-    secret: SECRET, now: () => NOW, sleep: async () => {},
-    fetch: async (url, init) => {
-      const c = { url, method: init?.method ?? 'GET', body: init?.body, auth: init?.headers?.Authorization }
-      calls.push(c)
-      const key = url.split('?')[0]
-      const r = (routes[key] ?? base[key] ?? (() => ({ status: key.includes('/backfill/') ? 202 : 404 })))(c)
-      return { ok: r.status < 300, status: r.status, json: async () => r.json, text: async () => JSON.stringify(r.json ?? ''), arrayBuffer: async () => (r.bytes ?? new Uint8Array()).buffer as ArrayBuffer }
-    },
-    userFromJwt: async (jwt) => (jwt === 'coach' ? { id: 'coach', role: 'coach' } : jwt ? { id: jwt, role: 'client' } : null),
-    getStarter: async (id) => starters.get(id) ?? null,
-    saveStarter: async (i) => { starters.set(i.userId, i) },
-    userByProviderId: async (gid) => [...starters.values()].find((i) => i.garminUserId === gid)?.userId ?? null,
-    mergeHealth: async (p) => { health.push(...p) },
-    deleteIntegration: async (id) => { deleted.push(id); starters.delete(id) },
-    deleteGarminData: async (id) => { erased.push(id) },
-    writeLink: async (l) => { links.push(l) },
-    insertRunsIfMissing: async (rs) => { for (const r of rs) if (!runs.has(r.id)) runs.set(r.id, r) },
-    existingRunIds: async (_c, ids) => new Set(ids.filter((i) => runs.has(i))),
-    notify: async (_u, n) => { notes.push(n.title) },
-  }
-  return { deps, calls, starters, links, runs, health, deleted, erased, notes }
-}
-
-async function linked(w: ReturnType<typeof world>, userId = 'u1', garminUserId = 'g-1', permissions = ['ACTIVITY_EXPORT', 'HEALTH_EXPORT']) {
-  w.starters.set(userId, { userId, garminUserId, permissions, status: 'liee', refreshEnc: await encryptSecret('RT', SECRET), refreshExp: NOW + 80 * 86400000, accessEnc: await encryptSecret('AT', SECRET), accessExp: NOW + 3600000 })
-}
+import { cfg, linked, NOW, SECRET, world } from './test-world'
 
 describe('OAuth Starter', () => {
   it('state signé, limité dans le temps, chemin de retour sûr', async () => {
@@ -78,7 +29,8 @@ describe('OAuth Starter', () => {
     const w = world()
     const state = await signState('u1', '/app/profile', SECRET, NOW)
     const out = await handleCallback(w.deps, cfg, { state, code: 'abc' })
-    expect(out.redirect).toBe('https://app.test/MIND/?garmin=ok#/app/profile')
+    // liée, mais l'import de séances n'a pas été coché : l'app le dit
+    expect(out.redirect).toBe('https://app.test/MIND/?garmin=sans_seances#/app/profile')
     const tokenCall = w.calls.find((c) => c.url === STARTER.tokenUrl)!
     expect(Object.fromEntries(new URLSearchParams(tokenCall.body))).toMatchObject({ grant_type: 'authorization_code', code: 'abc', client_id: 'cid', client_secret: 'csec', redirect_uri: cfg.redirectUri, code_verifier: await codeVerifierOf(state, SECRET) })
     expect(w.calls.find((c) => c.url.endsWith('/user/id'))?.auth).toBe('Bearer AT-en-clair-7f3a')
@@ -86,7 +38,8 @@ describe('OAuth Starter', () => {
     expect(i).toMatchObject({ garminUserId: 'g-1', permissions: ['ACTIVITY_EXPORT', 'HEALTH_EXPORT'], status: 'liee', refreshExp: NOW + 7775998000, accessExp: NOW + (86400 - 600) * 1000 })
     expect(i.refreshEnc).not.toContain('RT-en-clair')
     expect(await decryptSecret(i.refreshEnc, SECRET)).toBe('RT-en-clair-9c1e')
-    expect(w.links.at(-1)).toMatchObject({ clientId: 'u1', state: 'liee', via: 'starter' })
+    expect(w.links.at(-1)).toMatchObject({ clientId: 'u1', state: 'liee', via: 'starter', workouts: false })
+    expect(i.linkedAt).toBe(NOW)
     expect(w.calls.some((c) => c.url.includes('/backfill/'))).toBe(false) // pas de permission « données historiques »
   })
   it('retour : rattrapage seulement avec la permission « données historiques »', async () => {
@@ -98,7 +51,7 @@ describe('OAuth Starter', () => {
     let n = 0
     const notFound = { status: 403, json: { errorType: 'partner_registration_not_found' } }
     const w = world({ [`${STARTER.api}/user/permissions`]: () => (++n < 3 ? notFound : { status: 200, json: ['ACTIVITY_EXPORT'] }) })
-    expect((await handleCallback(w.deps, cfg, { state: await signState('u1', '/', SECRET, NOW), code: 'abc' })).result).toBe('ok')
+    expect((await handleCallback(w.deps, cfg, { state: await signState('u1', '/', SECRET, NOW), code: 'abc' })).result).toBe('sans_seances')
     expect(n).toBe(3)
     expect(w.starters.get('u1')!.permissions).toEqual(['ACTIVITY_EXPORT'])
     const w2 = world({ [`${STARTER.api}/user/permissions`]: () => notFound })

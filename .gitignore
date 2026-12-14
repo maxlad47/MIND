@@ -15,3 +15,6 @@ supabase/.temp/
 # Audit de sécurité (ne jamais commiter)
 .env.audit
 audit/
+
+# Documentation Garmin du portail développeur (réservée aux inscrits) : gardée en local, jamais publiée
+docs/garmin/

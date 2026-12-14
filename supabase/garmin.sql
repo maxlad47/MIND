@@ -58,3 +58,23 @@ delete from public.integrations where provider <> 'garmin';
 delete from public.records where kind = 'gl' and coalesce(data ->> 'via', '') <> 'starter';
 drop table if exists public.garmin_access;
 alter table public.integrations alter column provider set default 'garmin';
+
+-- ============================================================ BLOC 3 : séances du plan sur la montre (Training API) — sans danger si relancé
+-- Correspondance séance MIND ↔ séance Garmin (et son placement dans le calendrier), pour mettre à jour ou retirer sans doublon.
+-- `workout_id` vide = création en cours (réservation : deux synchros en même temps ne créent pas deux fois la même séance).
+-- `hash` = empreinte du contenu envoyé : une séance inchangée n'est pas renvoyée. Jamais lisible depuis l'app (comme `integrations`).
+create table if not exists public.garmin_workouts (
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  session_id text not null,
+  date date not null,
+  hash text not null default '',
+  workout_id bigint,
+  schedule_id bigint,
+  updated_at timestamptz not null default now(),
+  primary key (user_id, session_id)
+);
+alter table public.garmin_workouts enable row level security;
+revoke all on public.garmin_workouts from anon, authenticated;
+-- Le serveur (Edge Functions, rôle service_role) doit pouvoir lire et écrire cette table : sur ce projet, les nouvelles tables
+-- ne lui donnent aucun droit par défaut (vu le 14/12/2026 : « permission denied for table garmin_workouts »).
+grant select, insert, update, delete on public.garmin_workouts to service_role;

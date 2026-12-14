@@ -1,7 +1,7 @@
 import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { hasCarnet, isLibre } from '@/engine/libre'
-import { useGarminAuto } from '@/lib/garmin'
+import { useGarminAuto, useWatchWorkouts } from '@/lib/garmin'
 import { currentUser, programOf, useDB } from '@/lib/store'
 import { Page, PageSkeleton, TabBar } from '@/ui/kit'
 import { PageFade } from '@/ui/motion'
@@ -20,6 +20,7 @@ export function ClientShell() {
   // « Mes séances » : mode libre, ou sport géré par le client à côté de son programme MIND
   const carnet = hasCarnet(program)
   useGarminAuto(me.id)
+  useWatchWorkouts(me.id) // séances de course des 7 prochains jours sur la montre Garmin
   return (
     <>
       <PageFade><Routes>

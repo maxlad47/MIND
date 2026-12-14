@@ -275,6 +275,9 @@ export interface RunPlan {
   cooldown: string
   totalKm: number
   estMinutes: number
+  /** Durée de l'échauffement et du retour au calme (min), pour la montre ; absente sur les anciens plans (lue dans `warmup` / `cooldown`). */
+  warmMin?: number
+  coolMin?: number
   /** Séance issue d'un modèle en étapes : la structure détaillée (affichage, montre). `blocks` en est la version à plat. */
   steps?: RunNode[]
 }

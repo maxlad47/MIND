@@ -1,10 +1,12 @@
 // Liaison montre côté app (Garmin par l'accès officiel, Google Health par compte Google) : appels aux Edge Functions et tâches de fond.
 // Aucun jeton n'est gardé ici : ils restent chiffrés sur le serveur. Garmin envoie lui-même les données (garmin-push) ; Google est synchronisé.
-import { useEffect } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { todayISO } from '@/engine/utils'
 import { useHydrations } from './remote'
 import { allSessions } from '@/engine/adapt'
-import { attachPendingRuns, googleLinkOf, linkOf, programOf, useDB, type DB } from './store'
+import { wantedWorkouts } from '@/engine/garminworkout'
+import { resolveMaxHr } from '@/engine/runs'
+import { attachPendingRuns, googleLinkOf, linkOf, maxHrSettingOf, programOf, questionnaireOf, runsOf, useDB, type DB } from './store'
 import { REMOTE, supabase } from './supabase'
 
 /** Accès officiel Garmin Starter (OAuth, Garmin envoie les données) : actif quand VITE_GARMIN_ENABLED=true. */
@@ -161,9 +163,102 @@ export const isStarterLink = (l: { via?: string } | undefined): boolean => l?.vi
 
 /** Message affiché au retour de l'écran Garmin. */
 export const GARMIN_RETURN: Record<string, string> = {
-  ok: 'Garmin liée. Tes sorties, pas et nuits arrivent tout seuls après chaque synchro de ta montre.',
+  ok: 'Garmin liée. Tes séances de course partent sur ta montre ; tes sorties, pas et nuits arrivent tout seuls.',
+  sans_seances: 'Garmin liée, sans l\'import de séances : MIND ne peut pas envoyer tes séances sur ta montre. Pour l\'autoriser : Profil → Montre.',
   refus: 'Liaison annulée sur l\'écran Garmin.',
   portees: 'Coche au moins le partage des activités sur l\'écran Garmin, puis réessaie.',
   deja: 'Ce compte Garmin est déjà lié à un autre compte MIND.',
   erreur: 'La liaison Garmin a échoué. Réessaie dans un instant.',
+}
+
+// ------------------------------------------------------------------ séances du plan sur la montre (Training API)
+
+/** État du dernier envoi, affiché dans Profil → Montre. */
+export interface WorkoutSyncState { busy?: boolean; ok?: boolean; at?: string; message?: string }
+const WS_KEY = 'mind.garmin.workouts'
+/** Après un échec, pas de nouvel envoi automatique avant ce délai (le bouton « Envoyer maintenant » passe outre). */
+export const WORKOUT_RETRY_MS = 10 * 60 * 1000
+/** Attente après un changement du plan : plusieurs modifications d'affilée ne font qu'un envoi. */
+export const WORKOUT_DEBOUNCE_MS = 2500
+
+interface StoredSync { sig?: string; day?: string; failedAt?: number; ok?: boolean; at?: string; message?: string }
+const readSync = (): StoredSync => { try { return JSON.parse(localStorage.getItem(WS_KEY) ?? '{}') as StoredSync } catch { return {} } }
+const writeSync = (v: StoredSync) => { try { localStorage.setItem(WS_KEY, JSON.stringify(v)) } catch { /* stockage indisponible */ } }
+let wsState: WorkoutSyncState = (() => { const v = readSync(); return { ok: v.ok, at: v.at, message: v.message } })()
+const wsListeners = new Set<() => void>()
+const setWs = (v: WorkoutSyncState) => { wsState = v; wsListeners.forEach((f) => f()) }
+export const useWorkoutSync = (): WorkoutSyncState => useSyncExternalStore((f) => { wsListeners.add(f); return () => wsListeners.delete(f) }, () => wsState)
+
+/** Faut-il envoyer ? Oui si les séances voulues ont changé depuis le dernier envoi réussi, ou si le jour a changé (la fenêtre avance). */
+export function workoutsDue(sig: string, today: string, now: number, stored: StoredSync = readSync()): boolean {
+  if (stored.failedAt && now - stored.failedAt < WORKOUT_RETRY_MS) return false
+  return stored.sig !== sig || stored.day !== today
+}
+
+let inFlight: Promise<CallResult> | null = null
+/** Envoie les séances des 7 prochains jours ; le serveur ne touche chez Garmin que ce qui a changé. Un seul envoi à la fois. */
+export async function sendWorkouts(items: ReturnType<typeof wantedWorkouts>, today: string, sig: string): Promise<CallResult> {
+  if (inFlight) return inFlight
+  setWs({ ...wsState, busy: true })
+  inFlight = callFunction('garmin-workouts', { action: 'sync', today, items })
+  const r = await inFlight
+  inFlight = null
+  const message = r.ok ? (typeof r.data.message === 'string' ? r.data.message : undefined) : r.message
+  const done = r.ok && !Number(r.data.failed)
+  const at = r.ok ? new Date().toISOString() : wsState.at
+  writeSync(done ? { sig, day: today, ok: true, at, message } : { ...readSync(), failedAt: Date.now(), ok: false, at, message })
+  setWs({ busy: false, ok: done, at, message })
+  return r
+}
+
+/** Séances voulues sur la montre pour un compte (fenêtre de 7 jours, FC max pour les sorties faciles) et leur signature. */
+export function workoutsOf(db: DB, userId: string, today = todayISO()) {
+  const p = programOf(db, userId)
+  const maxHr = resolveMaxHr({ profile: maxHrSettingOf(db, userId), runs: runsOf(db, userId), birthDate: questionnaireOf(db, userId)?.birthDate, today }).value
+  const items = p ? wantedWorkouts(allSessions(p), today, { maxHr }) : []
+  return { items, today, sig: JSON.stringify(items) }
+}
+
+/** Montre Garmin liée par l'accès officiel (condition pour envoyer des séances). */
+export const garminLinked = (db: DB, userId: string): boolean => {
+  const l = linkOf(db, userId)
+  return REMOTE && GARMIN_STARTER && isStarterLink(l) && l?.state === 'liee'
+}
+
+/** Verrou des essais : le serveur dit si l'envoi de séances est ouvert à ce compte (demandé une fois par ouverture de l'app). */
+let allowedCache: boolean | undefined
+let allowedAsk: Promise<boolean> | null = null
+export function askWorkoutsAllowed(): Promise<boolean> {
+  if (allowedCache !== undefined) return Promise.resolve(allowedCache)
+  allowedAsk ??= callFunction('garmin-workouts', { action: 'status' }).then((r) => {
+    allowedAsk = null
+    if (r.ok) allowedCache = r.data.allowed === true
+    return r.data.allowed === true
+  })
+  return allowedAsk
+}
+export function useWorkoutsAllowed(active: boolean): boolean {
+  const [ok, setOk] = useState(allowedCache === true)
+  useEffect(() => { if (active) void askWorkoutsAllowed().then(setOk) }, [active])
+  return active && ok
+}
+
+/**
+ * Envoi automatique : à l'ouverture de l'app, au retour dedans, et après chaque changement du plan (séance déplacée, allégée,
+ * sautée…), au plus une fois par changement. Rien ne part si rien n'a changé et que le jour est le même.
+ */
+export function useWatchWorkouts(userId: string): void {
+  const db = useDB()
+  const hydrations = useHydrations()
+  const allowed = useWorkoutsAllowed(garminLinked(db, userId))
+  const enabled = allowed && linkOf(db, userId)?.workouts === true
+  const { items, today, sig } = useMemo(() => workoutsOf(db, userId), [db, userId])
+  useEffect(() => {
+    if (!enabled || hydrations === 0) return // attendre les données du serveur : sinon on retirerait des séances encore inconnues
+    const run = () => { if (workoutsDue(sig, today, Date.now())) void sendWorkouts(items, today, sig) }
+    const t = setTimeout(run, WORKOUT_DEBOUNCE_MS)
+    const vis = () => { if (document.visibilityState === 'visible') run() }
+    document.addEventListener('visibilitychange', vis)
+    return () => { clearTimeout(t); document.removeEventListener('visibilitychange', vis) }
+  }, [enabled, hydrations, sig, today])
 }

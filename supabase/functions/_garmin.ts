@@ -3,9 +3,10 @@
 // (AES-GCM, secret GARMIN_KEY_SECRET), token_enc = jeton d'accès chiffré, expires_at = fin du jeton de renouvellement,
 // provider_user_id = identifiant Garmin (relie une notification au compte).
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
-import type { Notif, StarterConfig, StarterDeps, StarterIntegration } from '../../shared/garmin/starter.ts'
+import { parseWorkoutUsers, type Notif, type StarterConfig, type StarterDeps, type StarterIntegration } from '../../shared/garmin/starter.ts'
 import { decryptSecret, encryptSecret } from '../../shared/garmin/crypto.ts'
 import type { GarminLink, HealthDay, ImportedRun } from '../../shared/garmin/types.ts'
+import type { WorkoutLink } from '../../shared/garmin/training.ts'
 
 export function env(name: string): string {
   const v = Deno.env.get(name)
@@ -64,8 +65,16 @@ export function starterConfig(): StarterConfig {
   return {
     clientId: env('GARMIN_CLIENT_ID'), clientSecret: env('GARMIN_CLIENT_SECRET'), pushSecret: env('GARMIN_PUSH_SECRET'),
     redirectUri: `${env('SUPABASE_URL').replace(/\/$/, '')}/functions/v1/garmin-callback`, appUrl: env('APP_URL'),
+    workoutUsers: parseWorkoutUsers(Deno.env.get('GARMIN_WORKOUTS_USERS')), // verrou des essais : absent = personne
   }
 }
+
+/** Table garmin_workouts (garmin.sql, BLOC 3) : séance MIND ↔ séance Garmin. RLS sans politique : jamais lisible depuis l'app. */
+interface WorkoutRow { user_id: string; session_id: string; date: string; hash: string; workout_id: number | null; schedule_id: number | null; updated_at: string }
+const workoutLinkOf = (r: WorkoutRow): WorkoutLink => ({
+  userId: r.user_id, sessionId: r.session_id, date: r.date, hash: r.hash, updatedAt: Date.parse(r.updated_at),
+  ...(r.workout_id !== null ? { workoutId: Number(r.workout_id) } : {}), ...(r.schedule_id !== null ? { scheduleId: Number(r.schedule_id) } : {}),
+})
 
 interface Row { user_id: string; key_enc: string; token_enc: string | null; token_exp: number | null; expires_at: string; last_sync: string | null; status: 'liee' | 'a_renouveler'; provider_user_id: string | null }
 
@@ -90,14 +99,14 @@ export function makeStarterDeps(): StarterDeps {
       const { data } = await db.from('integrations').select('*').eq('user_id', userId).eq('provider', 'garmin').maybeSingle()
       if (!data) return null
       const r = data as Row
-      const k = JSON.parse(await decryptSecret(r.key_enc, secret)) as { refresh: string; permissions?: string[]; refreshExp?: number }
+      const k = JSON.parse(await decryptSecret(r.key_enc, secret)) as { refresh: string; permissions?: string[]; refreshExp?: number; linkedAt?: number }
       return {
         userId: r.user_id, garminUserId: r.provider_user_id ?? '', refreshEnc: await encryptSecret(k.refresh, secret), refreshExp: k.refreshExp ?? Date.parse(r.expires_at + 'T00:00:00Z'),
-        accessEnc: r.token_enc ?? undefined, accessExp: r.token_exp ?? undefined, permissions: k.permissions ?? [], lastSync: r.last_sync ?? undefined, status: r.status,
+        accessEnc: r.token_enc ?? undefined, accessExp: r.token_exp ?? undefined, permissions: k.permissions ?? [], lastSync: r.last_sync ?? undefined, status: r.status, linkedAt: k.linkedAt,
       }
     },
     async saveStarter(i: StarterIntegration) {
-      const k = JSON.stringify({ refresh: await decryptSecret(i.refreshEnc, secret), permissions: i.permissions, refreshExp: i.refreshExp })
+      const k = JSON.stringify({ refresh: await decryptSecret(i.refreshEnc, secret), permissions: i.permissions, refreshExp: i.refreshExp, linkedAt: i.linkedAt })
       const { error } = await db.from('integrations').upsert({
         user_id: i.userId, provider: 'garmin', key_enc: await encryptSecret(k, secret), token_enc: i.accessEnc ?? null, token_exp: i.accessExp ?? null,
         expires_at: new Date(i.refreshExp).toISOString().slice(0, 10), last_sync: i.lastSync ?? null, status: i.status, notified: [],
@@ -116,6 +125,34 @@ export function makeStarterDeps(): StarterDeps {
         const { error } = await db.rpc('garmin_merge_health', { p_id: p.id, p_client: p.clientId, p_date: p.date, p_patch: patch })
         if (error) throw new Error('garmin_merge_health: ' + error.message)
       }
+    },
+    async getWorkoutLinks(userId) {
+      const { data, error } = await db.from('garmin_workouts').select('*').eq('user_id', userId)
+      if (error) throw new Error('garmin_workouts: ' + error.message)
+      return ((data ?? []) as WorkoutRow[]).map(workoutLinkOf)
+    },
+    async reserveWorkoutLink(userId, sessionId, date) {
+      // insertion sans écrasement : seule la synchro qui crée la ligne crée la séance chez Garmin
+      const { data, error } = await db.from('garmin_workouts')
+        .upsert({ user_id: userId, session_id: sessionId, date, hash: '', updated_at: now() }, { onConflict: 'user_id,session_id', ignoreDuplicates: true })
+        .select('session_id')
+      if (error) throw new Error('garmin_workouts: ' + error.message)
+      return (data ?? []).length > 0
+    },
+    async saveWorkoutLink(l) {
+      const { error } = await db.from('garmin_workouts').upsert({
+        user_id: l.userId, session_id: l.sessionId, date: l.date, hash: l.hash, workout_id: l.workoutId ?? null, schedule_id: l.scheduleId ?? null,
+        updated_at: new Date(l.updatedAt).toISOString(),
+      }, { onConflict: 'user_id,session_id' })
+      if (error) throw new Error('garmin_workouts: ' + error.message)
+    },
+    async deleteWorkoutLink(userId, sessionId) {
+      const { error } = await db.from('garmin_workouts').delete().eq('user_id', userId).eq('session_id', sessionId)
+      if (error) throw new Error('garmin_workouts: ' + error.message)
+    },
+    async deleteWorkoutLinks(userId) {
+      const { error } = await db.from('garmin_workouts').delete().eq('user_id', userId)
+      if (error) throw new Error('garmin_workouts: ' + error.message)
     },
   }
 }

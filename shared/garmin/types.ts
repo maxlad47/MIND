@@ -87,6 +87,8 @@ export interface GarminLink {
   retryAt?: number
   /** Diagnostic sans donnée personnelle : ce que Garmin a répondu pour les calories (statut, noms des champs reçus). Sert à régler la lecture. */
   kcalProbe?: string
+  /** L'utilisateur a autorisé l'import de séances (« Workout Import ») : MIND envoie les séances de course sur la montre. */
+  workouts?: boolean
 }
 
 /** Réglage du client, modifiable par lui et par le coach : sa FC max (zones cardio). */

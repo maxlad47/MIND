@@ -20,6 +20,7 @@ import { runIdOf } from './analysis.ts'
 import { decryptSecret, encryptSecret } from './crypto.ts'
 import { parseFitFile } from './fit.ts'
 import { isRunType, type ActivityType, type GarminLink, type HealthDay, type ImportedRun, type RunData } from './types.ts'
+import { removeFromGarmin, WORKOUT_PERMISSION, type WorkoutLink } from './training.ts'
 
 export const STARTER = {
   authorizeUrl: 'https://connect.garmin.com/oauth2Confirm',
@@ -28,6 +29,11 @@ export const STARTER = {
 }
 /** Sans l'export des activités, la liaison n'a pas de sens (on refuse, comme pour Google). La santé (pas, sommeil) est un plus. */
 export const REQUIRED_PERMISSION = 'ACTIVITY_EXPORT'
+/**
+ * Après une liaison (ou une nouvelle autorisation pour ajouter « Workout Import »), une désinscription reçue pendant ce délai est vérifiée
+ * auprès de Garmin avant de tout effacer : elle peut viser l'ANCIEN accès, remplacé par le nouveau.
+ */
+export const RELINK_GRACE_MS = 15 * 60 * 1000
 /** Jours rattrapés juste après la liaison (pas, sommeil, dépense : l'historique de « selon ma dépense »). */
 export const BACKFILL_DAYS = 15
 /** Le jeton de renouvellement vit ~90 jours : on le renouvelle dès qu'il lui reste moins que ça (une réception par jour suffit à le garder vivant). */
@@ -42,6 +48,20 @@ export interface StarterConfig {
   appUrl: string
   /** Secret présent dans l'adresse de notification configurée chez Garmin (Garmin ne signe pas ses envois). */
   pushSecret: string
+  /**
+   * Verrou de l'envoi des séances sur la montre, pendant les essais : comptes MIND autorisés (secret GARMIN_WORKOUTS_USERS,
+   * identifiants séparés par des virgules, ou `*` pour tous). Absent = personne.
+   */
+  workoutUsers?: string[] | '*'
+}
+export const workoutsAllowed = (cfg: Pick<StarterConfig, 'workoutUsers'>, userId: string): boolean =>
+  cfg.workoutUsers === '*' || (Array.isArray(cfg.workoutUsers) && cfg.workoutUsers.includes(userId))
+/** Lecture du secret GARMIN_WORKOUTS_USERS. */
+export function parseWorkoutUsers(v: string | undefined): StarterConfig['workoutUsers'] {
+  const t = (v ?? '').trim()
+  if (t === '*') return '*'
+  const list = t.split(',').map((x) => x.trim()).filter(Boolean)
+  return list.length ? list : undefined
 }
 
 /** Ligne `integrations` d'une liaison Starter (provider = 'garmin'). Jetons chiffrés ; `permissions` voyage dans le même champ chiffré. */
@@ -58,6 +78,8 @@ export interface StarterIntegration {
   permissions: string[]
   lastSync?: string
   status: 'liee' | 'a_renouveler'
+  /** Moment de la dernière autorisation sur l'écran Garmin (ms). */
+  linkedAt?: number
 }
 
 /** Santé du jour à fusionner (jamais à remplacer : pas, sommeil et sports arrivent séparément). `sport` : une activité, comptée une fois. */
@@ -119,12 +141,19 @@ export interface StarterDeps {
   saveStarter(i: StarterIntegration): Promise<void>
   userByProviderId(garminUserId: string): Promise<string | null>
   mergeHealth(patches: HealthPatch[]): Promise<void>
+  /** Séances envoyées sur la montre (table garmin_workouts, jamais lisible depuis l'app). */
+  getWorkoutLinks(userId: string): Promise<WorkoutLink[]>
+  /** Réserve la création d'une séance, contre les doublons : faux si une autre synchro l'a déjà réservée. */
+  reserveWorkoutLink(userId: string, sessionId: string, date: string): Promise<boolean>
+  saveWorkoutLink(l: WorkoutLink): Promise<void>
+  deleteWorkoutLink(userId: string, sessionId: string): Promise<void>
+  deleteWorkoutLinks(userId: string): Promise<void>
 }
 
 export interface Reply { status: number; body: Record<string, unknown> }
 const reply = (status: number, error?: string, message?: string, extra: Record<string, unknown> = {}): Reply => ({ status, body: error ? { error, message, ...extra } : { ok: true, ...extra } })
-const linkOf = (clientId: string, state: GarminLink['state'], i?: StarterIntegration, message?: string): GarminLink =>
-  ({ id: clientId, clientId, allowed: true, state, via: 'starter', lastSyncAt: i?.lastSync, message })
+export const linkOf = (clientId: string, state: GarminLink['state'], i?: StarterIntegration, message?: string): GarminLink =>
+  ({ id: clientId, clientId, allowed: true, state, via: 'starter', lastSyncAt: i?.lastSync, message, ...(i ? { workouts: i.permissions.includes(WORKOUT_PERMISSION) } : {}) })
 const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10)
 
 // ------------------------------------------------------------------ state OAuth signé et PKCE (aucun stockage)
@@ -326,9 +355,14 @@ export async function unlink(deps: StarterDeps, cfg: StarterConfig, userId: stri
   if (i && why !== 'garmin') {
     try {
       const a = await accessFor(deps, cfg, i)
-      if (a) await deregister(deps, a.token)
+      if (a) {
+        // « Délier » depuis MIND : les séances de MIND quittent aussi le calendrier Garmin (au mieux), tant que l'accès est encore valable
+        if (why === 'app' && i.permissions.includes(WORKOUT_PERMISSION)) await removeAllWorkouts(deps, a.token, userId)
+        await deregister(deps, a.token)
+      }
     } catch (e) { console.warn(`garmin deregister ${userId} : ${e instanceof Error ? e.message : String(e)}`) }
   }
+  await deps.deleteWorkoutLinks(userId)
   await deps.deleteIntegration(userId) // jetons effacés du serveur
   await deps.deleteGarminData(userId) // et les données reçues de Garmin avec eux
   const message = why === 'garmin' ? 'Accès retiré depuis Garmin Connect : les données Garmin ont été effacées.' : why === 'permissions' ? 'Permission retirée dans Garmin Connect : les données Garmin ont été effacées.' : undefined
@@ -339,9 +373,32 @@ export async function unlink(deps: StarterDeps, cfg: StarterConfig, userId: stri
   }
 }
 
+/** Retire de Garmin toutes les séances envoyées par MIND, au mieux (une erreur n'empêche pas de délier). */
+async function removeAllWorkouts(deps: StarterDeps, token: string, userId: string): Promise<void> {
+  for (const l of await deps.getWorkoutLinks(userId)) {
+    try { await removeFromGarmin(deps.fetch, token, l) } catch (e) { console.warn(`garmin séance ${l.sessionId} : ${e instanceof Error ? e.message : String(e)}`) }
+  }
+}
+
+/**
+ * Désinscription reçue juste après une nouvelle autorisation : on demande à Garmin si l'accès actuel répond encore.
+ * Oui → la désinscription visait l'ancien accès, on garde tout. Non, ou le moindre doute (panne, jeton refusé) → on délie et on efface.
+ */
+async function stillLinked(deps: StarterDeps, cfg: StarterConfig, userId: string): Promise<boolean> {
+  const i = await deps.getStarter(userId)
+  if (!i || i.status !== 'liee' || !i.linkedAt || deps.now() - i.linkedAt > RELINK_GRACE_MS) return false
+  try {
+    const a = await accessFor(deps, cfg, i)
+    if (!a) return false
+    await fetchPermissions(deps, a.token)
+    return true
+  } catch { return false }
+}
+
 // ------------------------------------------------------------------ retour d'autorisation (garmin-callback)
 
-export type CallbackResult = 'ok' | 'refus' | 'erreur' | 'portees' | 'deja'
+/** `sans_seances` : liée, mais l'import de séances n'a pas été coché sur l'écran Garmin. */
+export type CallbackResult = 'ok' | 'sans_seances' | 'refus' | 'erreur' | 'portees' | 'deja'
 
 export async function handleCallback(deps: StarterDeps, cfg: StarterConfig, params: Record<string, string>): Promise<{ redirect: string; result: CallbackResult }> {
   const st = params.state ? await verifyState(params.state, deps.secret, deps.now()) : null
@@ -370,8 +427,12 @@ export async function handleCallback(deps: StarterDeps, cfg: StarterConfig, para
   const other = await deps.userByProviderId(garminUserId)
   if (other && other !== st.userId) return back('deja') // ce compte Garmin est déjà lié à un autre compte MIND : on n'y touche pas
 
+  // nouvelle autorisation sur un compte déjà lié (ex. pour ajouter « Workout Import ») : la liaison et les données restent
+  const prev = await deps.getStarter(st.userId)
+  const same = prev?.garminUserId === garminUserId
+  if (prev && !same) await deps.deleteWorkoutLinks(st.userId) // autre compte Garmin : les séances envoyées ne sont pas chez lui
   const i: StarterIntegration = {
-    userId: st.userId, garminUserId, permissions, status: 'liee',
+    userId: st.userId, garminUserId, permissions, status: 'liee', linkedAt: deps.now(), lastSync: same ? prev.lastSync : undefined,
     refreshEnc: await encryptSecret(t.refresh, deps.secret), refreshExp: t.refreshExp,
     accessEnc: await encryptSecret(t.access, deps.secret), accessExp: t.accessExp,
   }
@@ -379,7 +440,8 @@ export async function handleCallback(deps: StarterDeps, cfg: StarterConfig, para
   await deps.writeLink(linkOf(st.userId, 'liee', i))
   // rattrapage des jours passés : seulement si Garmin l'autorise (sinon 412 « required HISTORICAL_DATA_EXPORT »)
   if (permissions.includes('HISTORICAL_DATA_EXPORT')) await backfill(deps, t.access)
-  return back('ok')
+  // « sans_seances » seulement pour les comptes qui ont l'envoi de séances (verrou) : les autres ne sont pas concernés
+  return back(perms !== null && !permissions.includes(WORKOUT_PERMISSION) && workoutsAllowed(cfg, st.userId) ? 'sans_seances' : 'ok')
 }
 
 // ------------------------------------------------------------------ notifications (garmin-push)
@@ -468,13 +530,25 @@ export async function handlePush(deps: StarterDeps, cfg: StarterConfig, req: { t
       if (!userId) continue
       received++
 
-      if (type === 'deregistrations') { await unlink(deps, cfg, userId, 'garmin'); touched.delete(userId); continue }
+      if (type === 'deregistrations') {
+        if (await stillLinked(deps, cfg, userId)) { console.warn(`garmin : désinscription ignorée pour ${userId}, l'accès renouvelé répond`); continue }
+        await unlink(deps, cfg, userId, 'garmin'); touched.delete(userId); continue
+      }
       if (type === 'userPermissionsChange') {
         const i = await deps.getStarter(userId)
+        if (!i) continue
         const now = Array.isArray(o.permissions) ? parsePermissions(o.permissions) : []
-        // une permission retirée (ou l'export des activités absent) : on délie et on efface, comme « Délier »
-        if (!i || !now.includes(REQUIRED_PERMISSION) || i.permissions.some((p) => !now.includes(p))) { if (i) await unlink(deps, cfg, userId, 'permissions'); touched.delete(userId); continue }
-        await deps.saveStarter({ ...i, permissions: now })
+        const lost = i.permissions.filter((p) => !now.includes(p))
+        // export des activités absent, ou une permission de données retirée : on délie et on efface, comme « Délier »
+        if (!now.includes(REQUIRED_PERMISSION) || lost.some((p) => p !== WORKOUT_PERMISSION)) { await unlink(deps, cfg, userId, 'permissions'); touched.delete(userId); continue }
+        const next = { ...i, permissions: now }
+        await deps.saveStarter(next)
+        await deps.writeLink(linkOf(userId, i.status, next))
+        // seul l'import de séances est retiré : la liaison et les données restent, MIND arrête simplement d'envoyer des séances
+        if (lost.includes(WORKOUT_PERMISSION)) {
+          await deps.deleteWorkoutLinks(userId)
+          await deps.notify(userId, { id: `n-garmin-seances-off-${userId}-${isoDay(deps.now())}`, title: 'Séances sur la montre arrêtées', body: 'Tu as retiré l\'import de séances dans Garmin Connect : MIND n\'envoie plus tes séances. Les séances déjà envoyées restent dans ton calendrier Garmin. Tes sorties, pas et nuits arrivent toujours.', link: '/app/profile' })
+        }
         continue
       }
       touched.add(userId)

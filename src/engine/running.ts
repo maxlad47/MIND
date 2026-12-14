@@ -530,7 +530,7 @@ function qualityPlan(kind: RunKind, c: QualityCtx, totalKm: number): RunPlan {
   return {
     warmup: `${warm} min d'allure facile, puis 3 accélérations de 20 secondes.`,
     blocks, cooldown: `${cool} min de retour au calme très facile.`,
-    totalKm: total, estMinutes: planMinutes(warm, blocks, cool),
+    totalKm: total, estMinutes: planMinutes(warm, blocks, cool), warmMin: warm, coolMin: cool,
   }
 }
 
@@ -614,7 +614,7 @@ export function buildRunWeek(c: RunWeekCtx): Session[] {
       if (c.withTest && c.isFirstWeek && q === 1) qk = 'test'
       if (qk === 'test') {
         const blocks: RunBlock[] = [{ label: 'Test 6 minutes : cours le plus loin possible, allure régulière', seconds: 360, paceSec: paces.vmaPace }]
-        plans.push({ kind: 'test', plan: { warmup: '15 min d\'allure facile, 3 accélérations. Relève ensuite la distance parcourue pendant 6 minutes.', blocks, cooldown: '10 min de trot très lent.', totalKm: 5, estMinutes: 35 } })
+        plans.push({ kind: 'test', plan: { warmup: '15 min d\'allure facile, 3 accélérations. Relève ensuite la distance parcourue pendant 6 minutes.', blocks, cooldown: '10 min de trot très lent.', totalKm: 5, estMinutes: 35, warmMin: 15, coolMin: 10 } })
       } else {
         plans.push({ kind: qk, plan: qualityPlan(qk, { distance: c.distance, level: c.level, paces, phase, idx: c.weekInPhase, km, light: volume.light, maxMinutes: c.maxMinutes }, share) })
       }
