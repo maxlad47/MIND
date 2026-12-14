@@ -4,7 +4,7 @@
 import { useSyncExternalStore } from 'react'
 import {
   applyCheckin, applySuggestion, adjustLoadsAfterSession, allSessions, findSession, handleMissed,
-  ruleBasedWeeklyAnalysis, runReviewRules, scalePaces, suggestVmaUpdate, undoAdaptation, type RunRuleInputs,
+  ruleBasedWeeklyAnalysis, runReviewRules, scalePaces, shortenSession, suggestVmaUpdate, undoAdaptation, type RunRuleInputs,
 } from '@/engine/adapt'
 import { CUSTOM_PREFIX, exerciseOf, isTimed, makeCustomExercise, registerCustomExercises } from '@/engine/exercises'
 import {
@@ -982,6 +982,33 @@ export function addCheckin(c: Omit<Checkin, 'id'>, today = todayISO()): void {
     const res = applyCheckin(p, c.sessionId, full, today)
     Object.assign(p, res.program)
     d.adaptations.unshift(...res.adaptations)
+  })
+}
+
+/** « Je n'ai que 30 min » : version courte de la séance, à la demande du client. */
+export function shortenSessionTo(programId: string, sessionId: string, minutes: number, today = todayISO()): void {
+  mutate((d) => {
+    const p = d.programs.find((x) => x.id === programId)
+    if (!p) return
+    const res = shortenSession(p, sessionId, minutes, today)
+    if (!res.adaptations.length) return
+    // une seule version courte à la fois : l'ancienne est remplacée (son instantané garde la séance complète)
+    const prev = d.adaptations.find((a) => a.programId === p.id && (a.payload as { short?: string } | undefined)?.short === sessionId && a.status === 'applique')
+    if (prev) { res.adaptations[0].undo = prev.undo; prev.status = 'annule' }
+    Object.assign(p, res.program)
+    d.adaptations.unshift(...res.adaptations)
+  })
+}
+/** Revenir à la séance complète, tant que rien n'est noté. */
+export function restoreFullSession(programId: string, sessionId: string): void {
+  mutate((d) => {
+    const p = d.programs.find((x) => x.id === programId)
+    const s = p && findSession(p, sessionId)
+    if (!p || !s || s.status !== 'prevue' || (s.exercises ?? []).some((e) => e.logs.length)) return
+    const a = d.adaptations.find((x) => x.programId === p.id && (x.payload as { short?: string } | undefined)?.short === sessionId && x.status === 'applique')
+    if (!a) return
+    Object.assign(p, undoAdaptation(p, a))
+    a.status = 'annule'
   })
 }
 

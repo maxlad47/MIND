@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { findSession } from '@/engine/adapt'
+import { findSession, SHORT_CHOICES } from '@/engine/adapt'
 import { conflictsOfWeek } from '@/engine/combine'
 import { exerciseOf, isCustomId, isTimed } from '@/engine/exercises'
 import {
@@ -16,7 +16,7 @@ import type { ExerciseGroup, GroupKind, Program, RunBlock, Session, SessionExerc
 import { fmtKm, fmtPace, fmtTime, mondayOf, prettyDate, todayISO } from '@/engine/utils'
 import {
   addComment, addCustomExercise, addExercise, applySessionToTemplate, createGroup, currentUser, customExercisesOf, deleteGroup, finishGroup, finishStrength, lastPerformance, logRound,
-  logSet, moveSession, removeExercise, replaceExercise, resetGroup, restoreSession, setExerciseFormat, skipSession, startGroup, tallyGroup, unlogRound, unlogSet, updateExercise,
+  logSet, moveSession, removeExercise, replaceExercise, resetGroup, restoreFullSession, restoreSession, setExerciseFormat, shortenSessionTo, skipSession, startGroup, tallyGroup, unlogRound, unlogSet, updateExercise,
   updateGroup, updateRun, useDB, type Recap,
 } from '@/lib/store'
 import { restAutoOn, setRestAuto, signalChain, startRest, useNow, useRest } from '@/lib/rest'
@@ -545,6 +545,32 @@ function RunDetail({ s, maxHr }: { s: Session; maxHr?: number }) {
   )
 }
 
+/** « Pas le temps ? » : version courte de la séance (20, 30 ou 45 min), annulable tant que rien n'est noté. */
+function ShortCard({ program, session }: { program: Program; session: Session }) {
+  const started = (session.exercises ?? []).some((e) => e.logs.length > 0)
+  if (session.status !== 'prevue' || session.date < todayISO() || session.kind === 'course' || isFreeRun(session) || started) return null
+  if (session.sport === 'course' && !session.run?.blocks.length) return null
+  const choices = SHORT_CHOICES.filter((m) => m < session.estMinutes - 4)
+  if (session.short) {
+    return (
+      <Card className="p-3.5 mb-3 flex items-center gap-3">
+        <span style={{ color: 'var(--accent)' }}><Icon name="clock" size={18} /></span>
+        <span className="flex-1 text-[14.5px] leading-snug"><b>Version courte</b> · {session.estMinutes} min</span>
+        <Button small variant="secondary" onClick={() => { restoreFullSession(program.id, session.id); toast('Séance complète remise') }}>Séance complète</Button>
+      </Card>
+    )
+  }
+  if (!choices.length) return null
+  return (
+    <Card className="p-3.5 mb-3">
+      <div className="flex items-center gap-2 text-[14.5px]"><span style={{ color: 'var(--accent)' }}><Icon name="clock" size={18} /></span><b>Pas le temps ?</b><span className="text-muted">Version courte en</span></div>
+      <div className="flex gap-2 mt-2.5">
+        {choices.map((m) => <Button key={m} small variant="tinted" onClick={() => { shortenSessionTo(program.id, session.id, m); toast(`Séance raccourcie à ${m} min environ`) }}>{m} min</Button>)}
+      </div>
+    </Card>
+  )
+}
+
 function Comments({ program, session }: { program: Program; session: Session }) {
   const db = useDB()
   const [text, setText] = useState('')
@@ -658,6 +684,7 @@ export default function SessionPage() {
           </div>
         </Cover>
       }>
+      <ShortCard program={program} session={session} />
       {session.note && <Card className="p-3.5 mb-3 text-[14.5px] leading-snug flex gap-2.5"><span style={{ color: 'var(--accent)' }}><Icon name="sparkle" size={18} /></span><span>{session.note}</span></Card>}
 
       {isMuscu ? (

@@ -4,8 +4,9 @@
 import { alternativesFor, exerciseOf } from './exercises'
 import { bestDayFor, daysFor, runClass } from './combine'
 import { capLoad } from './guardrails'
+import { estimateSessionMinutes } from './strength'
 import { nextLoadPlan, resizeSets, syncRoundsFromMembers } from './formats'
-import { computePaces, isQuality, predictRaceSeconds, scaleRun } from './running'
+import { blockMinutes, computePaces, isQuality, kmRound, planMinutes, predictRaceSeconds, roundRunPlan, scaleRun } from './running'
 import type { Adaptation, AdaptationKind, Checkin, Paces, Program, RaceDistance, RunPlan, Session, SessionExercise, Zone } from './types'
 import { LOWER_MUSCLES } from './types'
 import { addDays, dayName, fmtKm, mondayOf, round, uid, weekday } from './utils'
@@ -232,6 +233,90 @@ export function suggestVmaUpdate(program: Program): { vma: number; text: string 
   const vma = Math.min(program.paces.vma * 1.05, Math.round(program.paces.vma * (program.paces.ef / avg) * 10) / 10)
   if (vma <= program.paces.vma + 0.1) return null
   return { vma, text: `Tes 3 dernières sorties faciles étaient plus rapides que prévu avec un bon ressenti. Passer la VMA à ${vma.toFixed(1).replace('.', ',')} km/h ?` }
+}
+
+// ------------------------------------------------------------------ version courte (« Je n'ai que 30 min »)
+
+export const SHORT_CHOICES = [20, 30, 45] as const
+
+/** Retire un exercice de la séance et de son groupe ; un groupe qui n'a plus qu'un exercice disparaît. */
+function dropExercise(s: Session, id: string): void {
+  s.exercises = (s.exercises ?? []).filter((e) => e.id !== id)
+  if (s.groups) {
+    s.groups = s.groups.map((g) => ({ ...g, exerciseIds: g.exerciseIds.filter((x) => x !== id) })).filter((g) => g.exerciseIds.length >= 2 || g.kind === 'emom' || g.kind === 'amrap' || g.kind === 'chrono')
+    if (!s.groups.length) delete s.groups
+  }
+}
+
+function shortenStrength(s: Session, minutes: number): void {
+  const est = () => estimateSessionMinutes(s.exercises ?? [], s.groups)
+  const open = () => (s.exercises ?? []).filter((e) => !e.logs.length)
+  const isIso = (e: SessionExercise) => !exerciseOf(e.exerciseId).compound
+  let guard = 0
+  while (est() > minutes && guard++ < 200) {
+    // 1) isolations et gainage, en partant de la fin ; on garde au moins 2 exercices
+    const iso = [...open()].reverse().find(isIso)
+    if (iso && (s.exercises ?? []).length > 2) { dropExercise(s, iso.id); continue }
+    // 2) une série de moins, isolations d'abord, jamais sous 2
+    const fewer = [...open()].reverse().filter((e) => setCount(e) > 2).sort((a, b) => Number(isIso(b)) - Number(isIso(a)))[0]
+    if (fewer) { resizeSets(fewer, setCount(fewer) - 1); continue }
+    break
+  }
+  syncRoundsFromMembers(s)
+  s.estMinutes = est()
+}
+const setCount = (e: SessionExercise) => (e.plan && e.plan.length ? e.plan.length : e.sets)
+
+function shortenRunPlan(run: RunPlan, minutes: number): void {
+  const before = run.estMinutes
+  delete run.steps
+  const reps = run.blocks.filter((b) => (b.reps ?? 1) > 1 || b.interval)
+  const easy = run.blocks.filter((b) => !reps.includes(b) && b.meters && b.easy)
+  // 1) échauffement et retour au calme courts
+  let warm = run.warmMin ?? 0
+  let cool = run.coolMin ?? 0
+  if (reps.length && run.warmMin !== undefined) {
+    warm = Math.min(warm, 10)
+    cool = Math.min(cool, 5)
+    run.warmMin = warm
+    run.coolMin = cool
+    run.warmup = `${warm} min d'allure facile, puis 3 accélérations de 20 secondes.`
+    run.cooldown = `${cool} min de retour au calme très facile.`
+  }
+  const total = () => planMinutes(warm, run.blocks, cool)
+  // 2) la partie facile raccourcie (au km entier, 1 km au moins)
+  if (easy.length && total() > minutes) {
+    const easyMin = easy.reduce((a, b) => a + blockMinutes(b), 0)
+    const f = Math.max(0, Math.min(1, (easyMin - (total() - minutes)) / easyMin))
+    for (const b of easy) b.meters = Math.max(1000, Math.round((b.meters! * f) / 1000) * 1000)
+  }
+  // 3) le corps de séance garde sa nature : une répétition de moins à la fois, 2 au moins
+  let g = 0
+  while (total() > minutes && g++ < 40) {
+    const b = [...reps].sort((x, y) => (y.reps ?? 1) - (x.reps ?? 1))[0]
+    if (!b || (b.reps ?? 1) <= 2) break
+    b.reps = b.reps! - 1
+    b.label = b.label.replace(/^\d+ ×/, `${b.reps} ×`)
+  }
+  run.estMinutes = total()
+  run.totalKm = kmRound(run.totalKm * (run.estMinutes / Math.max(1, before)))
+  roundRunPlan(run)
+}
+
+/**
+ * Version courte de la séance du jour, à la demande du client : rien n'est supprimé de ce qui est déjà fait,
+ * les polyarticulaires et le corps de la séance de course restent. Annulable tant que rien n'est noté.
+ */
+export function shortenSession(program: Program, sessionId: string, minutes: number, today: string): AdaptResult {
+  const p = clone(program)
+  const s = findSession(p, sessionId)
+  if (!s || s.status !== 'prevue' || s.estMinutes <= minutes) return { program: p, adaptations: [] }
+  const before = [clone(s)]
+  const from = s.estMinutes
+  if (s.exercises) shortenStrength(s, minutes)
+  if (s.run) { shortenRunPlan(s.run, minutes); s.estMinutes = s.run.estMinutes }
+  s.short = minutes
+  return { program: p, adaptations: [adapt(p, 'allegee', `Version courte : ${s.title} passe de ${from} à ${s.estMinutes} min.`, today, before, { payload: { short: sessionId } })] }
 }
 
 // ------------------------------------------------------------------ 4. fatigue / douleur

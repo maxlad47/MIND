@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { generateProgram } from './program'
-import { adjustLoadsAfterSession, allSessions, applyCheckin, handleMissed, judgeExercise, raceEstimate, scalePaces, undoAdaptation, applyScale } from './adapt'
+import { adjustLoadsAfterSession, allSessions, applyCheckin, handleMissed, judgeExercise, raceEstimate, scalePaces, shortenSession, undoAdaptation, applyScale } from './adapt'
 import { EXERCISE_BY_ID } from './exercises'
 import { P_FORCE_EPAULE, P_MARATHON, P_MIXTE } from './fixtures'
 import { isQuality, predictRaceSeconds } from './running'
@@ -121,5 +121,39 @@ describe('suggestions', () => {
     const km = (prog: typeof p) => prog.weeks[3].sessions.reduce((a, s) => a + (s.run?.totalKm ?? 0), 0)
     const next = applyScale(p, w.n, 0.8)
     expect(km(next)).toBeLessThan(km(p) * 0.9)
+  })
+})
+
+describe('version courte (« Je n\'ai que 30 min »)', () => {
+  it('muscu : isolations retirées d\'abord, polyarticulaires gardés, annulable', () => {
+    const p = gen(P_MIXTE)
+    const s = allSessions(p).filter((x) => x.sport === 'muscu').sort((a, b) => b.estMinutes - a.estMinutes)[0]
+    const res = shortenSession(p, s.id, 30, s.date)
+    const after = allSessions(res.program).find((x) => x.id === s.id)!
+    expect(after.estMinutes).toBeLessThan(s.estMinutes)
+    expect(after.short).toBe(30)
+    const compounds = (s.exercises ?? []).filter((e) => EXERCISE_BY_ID[e.exerciseId].compound).map((e) => e.exerciseId)
+    for (const id of compounds.slice(0, 2)) expect(after.exercises!.some((e) => e.exerciseId === id)).toBe(true)
+    expect(after.exercises!.every((e) => e.sets >= 2)).toBe(true)
+    const back = undoAdaptation(res.program, res.adaptations[0])
+    expect(allSessions(back).find((x) => x.id === s.id)!.estMinutes).toBe(s.estMinutes)
+  })
+  it('course : le corps de séance garde sa nature, échauffement et facile raccourcis', () => {
+    const p = gen(P_MARATHON)
+    const q = allSessions(p).filter((x) => x.kind === 'vma' || x.kind === 'seuil').sort((a, b) => b.estMinutes - a.estMinutes)[0]
+    const r = allSessions(shortenSession(p, q.id, 45, q.date).program).find((x) => x.id === q.id)!
+    expect(r.estMinutes).toBeLessThanOrEqual(Math.max(45, q.estMinutes))
+    expect(r.estMinutes).toBeLessThan(q.estMinutes)
+    expect(r.run!.blocks[0].paceSec).toBe(q.run!.blocks[0].paceSec)
+    expect(r.run!.blocks[0].reps).toBeGreaterThanOrEqual(2)
+    const long = allSessions(p).find((x) => x.kind === 'longue' && x.estMinutes > 60)!
+    const l = allSessions(shortenSession(p, long.id, 45, long.date).program).find((x) => x.id === long.id)!
+    expect(l.estMinutes).toBeLessThanOrEqual(50)
+    expect(l.run!.blocks.every((b) => !b.meters || b.meters % 1000 === 0)).toBe(true)
+  })
+  it('séance déjà assez courte ou déjà faite : rien ne change', () => {
+    const p = gen(P_MIXTE)
+    const s = allSessions(p).find((x) => x.sport === 'muscu')!
+    expect(shortenSession(p, s.id, 300, s.date).adaptations).toEqual([])
   })
 })

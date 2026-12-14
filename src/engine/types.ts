@@ -325,6 +325,8 @@ export interface Session {
   runLog?: RunLog
   legLoad?: 'heavy' | 'light' | 'none'
   lighten?: boolean
+  /** Version courte choisie par le client (« Je n'ai que 30 min ») : durée visée, en minutes. */
+  short?: number
   feeling?: number
   doneAt?: string
   durationMin?: number
