@@ -9,6 +9,7 @@ import { motion } from 'framer-motion'
 import { Button, Card, Cover, EmptyState, Icon, Page, spring, toast } from '@/ui/kit'
 import { getInviteCode, renewInviteCode } from '@/lib/remote'
 import { REMOTE } from '@/lib/supabase'
+import { shareInvite } from '@/ui/invite'
 
 /** Ce que suit un utilisateur, en quelques mots (pas de statut de suivi : la vue admin sert à aider, pas à surveiller). */
 export function programLabel(p?: Program): string {
@@ -45,16 +46,7 @@ function InviteCard() {
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   useEffect(() => { void getInviteCode().then((r) => { setCode(r.code); setErr(r.error ?? '') }) }, [])
-  const url = location.origin + location.pathname
-  const share = async () => {
-    if (!code) return
-    const text = `Rejoins-moi sur MIND : ${url}
-Touche « Créer un compte » et entre le code d'invitation ${code}.`
-    try {
-      if (navigator.share) await navigator.share({ text })
-      else { await navigator.clipboard.writeText(text); toast('Invitation copiée') }
-    } catch { /* partage annulé */ }
-  }
+  const share = async () => { if (code) await shareInvite(code) }
   const renew = async () => {
     if (busy || !confirm("Créer un nouveau code ? L'ancien ne permettra plus de s'inscrire (les comptes déjà créés ne changent pas).")) return
     setBusy(true)

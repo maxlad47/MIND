@@ -23,6 +23,7 @@ import { lastNight } from '@/engine/recovery'
 import { fmtSleep, fmtSteps } from '@/engine/runs'
 import { recordsSummary } from '@/ui/records'
 import { CoachingGroup } from '@/ui/coaching'
+import { InviteSheet } from '@/ui/invite'
 import { applyUpdate, checkForUpdate, useUpdate, versionLabel } from '@/lib/update'
 
 function InstallGuide({ open, onClose, onGranted }: { open: boolean; onClose: () => void; onGranted: () => void }) {
@@ -201,8 +202,11 @@ function AdminGroup({ userId }: { userId: string }) {
   const db = useDB()
   const nav = useNavigate()
   const users = adminUsers(db, userId)
+  const [inviting, setInviting] = useState(false)
   return (
     <Group header="Administration" footer="Voir un compte, modifier son programme ou son formulaire, le passer en mode libre ou le supprimer.">
+      {REMOTE && <Row onClick={() => setInviting(true)}><RowIcon name="share" color="var(--accent)" /><div className="flex-1 min-w-0"><div className="font-semibold">Inviter un ami</div><div className="text-[13px] text-muted truncate">QR code ou lien, le code est déjà dedans</div></div><Icon name="chevron" size={18} color="var(--faint)" /></Row>}
+      {REMOTE && <InviteSheet open={inviting} onClose={() => setInviting(false)} />}
       <Row onClick={() => nav('/admin')}><RowIcon name="users" color="var(--accent)" /><div className="flex-1 min-w-0"><div className="font-semibold">Utilisateurs</div><div className="text-[13px] text-muted truncate">{users.length ? `${users.length} compte${users.length > 1 ? 's' : ''}` : 'Aucun autre compte'}{REMOTE ? " · code d'invitation" : ''}</div></div><Icon name="chevron" size={18} color="var(--faint)" /></Row>
     </Group>
   )

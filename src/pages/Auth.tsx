@@ -6,13 +6,18 @@ import { REMOTE } from '@/lib/supabase'
 import { DEMO_ACCOUNTS, DEMO_PASSWORD } from '@/lib/seed'
 import { Button, Cover, Field, Icon, inputCls, Segmented, SportIcon, spring } from '@/ui/kit'
 import { Logo } from '@/ui/motion'
+import { inviteFromSearch } from '@/engine/invite'
+
+/** Code d'un lien d'invitation (?invite=…), lu une fois à l'ouverture. */
+const linkInvite = REMOTE ? inviteFromSearch(location.search) : ''
 
 export default function Auth() {
-  const [mode, setMode] = useState<'in' | 'up' | 'reset'>('in')
+  // arrivé par un lien d'invitation : directement sur « Créer un compte », code déjà rempli
+  const [mode, setMode] = useState<'in' | 'up' | 'reset'>(linkInvite ? 'up' : 'in')
   const [email, setEmail] = useState('')
   const [pw, setPw] = useState('')
   const [name, setName] = useState('')
-  const [invite, setInvite] = useState('')
+  const [invite, setInvite] = useState(linkInvite)
   const [err, setErr] = useState('')
   const [info, setInfo] = useState('')
   const [busy, setBusy] = useState(false)
