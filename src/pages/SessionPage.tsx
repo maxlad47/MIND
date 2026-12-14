@@ -10,6 +10,7 @@ import {
 } from '@/engine/formats'
 import { diffSessionTemplate, isCarnet, isFreeRun, isLibre } from '@/engine/libre'
 import { needsReview } from '@/engine/runs'
+import { warmupSets, warmupTargets } from '@/engine/warmup'
 import { describeBlock, runKindLabel } from '@/engine/running'
 import type { ExerciseGroup, GroupKind, Program, RunBlock, Session, SessionExercise, SetLog } from '@/engine/types'
 import { fmtKm, fmtPace, fmtTime, mondayOf, prettyDate, todayISO } from '@/engine/utils'
@@ -185,7 +186,7 @@ function PlanSetBlock({ e, n, session, last, refKg, locked, onValidate, onUndo }
   )
 }
 
-function ExerciseCard({ program, session, e, locked }: { program: Program; session: Session; e: SessionExercise; locked: boolean }) {
+function ExerciseCard({ program, session, e, locked, warm }: { program: Program; session: Session; e: SessionExercise; locked: boolean; warm?: boolean }) {
   const db = useDB()
   const ex = exerciseOf(e.exerciseId)
   // séance du client (mode libre, ou carnet à côté d'un programme MIND) : charges suggérées, exercices perso
@@ -200,6 +201,10 @@ function ExerciseCard({ program, session, e, locked }: { program: Program; sessi
   const total = setCountOf(e)
   const done = doneSetsOf(e)
   const side = ex.perSide ? ' / côté' : ''
+  const workKg = detailed
+    ? (plannedSetsOf(e)[0]?.parts[0]?.kg ?? last?.sets[0]?.parts[0]?.kg ?? e.targetKg)
+    : (libre ? (e.targetKg ?? prevLog(1)?.kg) : (prevLog(1)?.kg ?? e.targetKg))
+  const warmup = warm && !locked && done === 0 ? warmupSets(workKg) : []
   const repsText = timed ? `${e.repMin}${e.repMax !== e.repMin ? `–${e.repMax}` : ''} s${side}` : `${e.repMin}–${e.repMax}${side}`
   const val = (n: number, part: number, v: { kg: number; reps: number; rir: number; seconds?: number }) => {
     markStart(session.id)
@@ -226,6 +231,14 @@ function ExerciseCard({ program, session, e, locked }: { program: Program; sessi
         </>)}
       </div>
       {!isCustomId(e.exerciseId) && <p className="text-[13px] text-muted mt-2 leading-snug">{ex.cue}</p>}
+      {warmup.length > 0 && (
+        <div className="mt-3 rounded-[14px] bg-surface2 px-3.5 py-2.5" data-warmup>
+          <div className="text-[12px] font-semibold text-muted">Échauffement · hors séries, rien à noter</div>
+          <div className="flex flex-wrap gap-x-3.5 gap-y-1 mt-1 text-[14.5px] text-muted num">
+            {warmup.map((w, i) => <span key={i}>{w.bar ? 'Barre à vide' : `${fmtKm(w.kg)} kg`} × {w.reps}</span>)}
+          </div>
+        </div>
+      )}
       {!detailed && (
         <div className="grid text-[11px] font-semibold uppercase tracking-wide text-faint mt-3.5 px-0" style={{ gridTemplateColumns: timed ? '24px 1fr 76px 44px' : '24px 1fr 72px 62px 44px', gap: 8 }}>
           {timed ? (<><span /> <span>Dernière</span><span className="text-center">sec</span><span /></>) : (<><span /> <span>Dernière</span><span className="text-center">kg</span><span className="text-center">reps</span><span /></>)}
@@ -603,6 +616,7 @@ export default function SessionPage() {
 
   const locked = session.status === 'faite'
   const isMuscu = session.sport === 'muscu'
+  const warmIds = isMuscu ? warmupTargets(session) : new Set<string>()
   const { done: doneSets, total } = sessionProgress(session)
   const clientName = db.profiles.find((p) => p.id === program.clientId)?.firstName
   const libre = isLibre(program) || isCarnet(session)
@@ -652,7 +666,7 @@ export default function SessionPage() {
           {!locked && <RestToggle />}
           {(session.exercises ?? []).map((e) => {
             const g = groupOf(session, e.id)
-            if (!g) return <ExerciseCard key={e.id} program={program} session={session} e={e} locked={locked} />
+            if (!g) return <ExerciseCard key={e.id} program={program} session={session} e={e} locked={locked} warm={warmIds.has(e.id)} />
             // un groupe s'affiche une seule fois, à la place de son premier exercice
             const first = (session.exercises ?? []).find((x) => g.exerciseIds.includes(x.id))
             return first?.id === e.id ? <GroupCard key={g.id} program={program} session={session} g={g} locked={locked} /> : null
