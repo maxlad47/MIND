@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { generateProgram } from './program'
-import { adjustLoadsAfterSession, allSessions, applyCheckin, handleMissed, judgeExercise, raceEstimate, scalePaces, shortenSession, undoAdaptation, applyScale } from './adapt'
+import { adjustLoadsAfterSession, allSessions, applyCheckin, handleMissed, judgeExercise, raceEstimate, ruleBasedWeeklyAnalysis, scalePaces, shortenSession, undoAdaptation, applyScale } from './adapt'
 import { EXERCISE_BY_ID } from './exercises'
 import { P_FORCE_EPAULE, P_MARATHON, P_MIXTE } from './fixtures'
 import { isQuality, predictRaceSeconds } from './running'
@@ -155,5 +155,23 @@ describe('version courte (« Je n\'ai que 30 min »)', () => {
     const p = gen(P_MIXTE)
     const s = allSessions(p).find((x) => x.sport === 'muscu')!
     expect(shortenSession(p, s.id, 300, s.date).adaptations).toEqual([])
+  })
+})
+
+describe('séance manquée : pourquoi ?', () => {
+  it('la date d\'origine est gardée, et le bilan du dimanche reprend les raisons', () => {
+    const p = gen(P_MIXTE)
+    const w = p.weeks[0]
+    const today = addDays(w.startDate, 7)
+    const res = handleMissed(p, today, [0, 1, 2, 3, 4, 5, 6])
+    const missed = allSessions(res.program).filter((s) => s.missedOn)
+    expect(missed.length).toBeGreaterThan(0)
+    for (const s of missed) s.missedReason = 'temps'
+    const a = ruleBasedWeeklyAnalysis(res.program, 1, today)
+    expect(a.summary).toMatch(/« pas le temps »/)
+    // manquées faute de temps : pas d'allègement de la semaine suivante
+    expect(a.suggestions).toEqual([])
+    for (const s of missed) s.missedReason = 'malade'
+    expect(ruleBasedWeeklyAnalysis(res.program, 1, today).suggestions.length).toBe(1)
   })
 })

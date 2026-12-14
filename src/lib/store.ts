@@ -20,7 +20,7 @@ import { generateProgram, nextStrengthCycle, regenerateProgram } from '@/engine/
 import { epley } from '@/engine/strength'
 import type {
   Adaptation, Checkin, Exercise, ExerciseGroup, GarminLink, GarminSettings, GroupResult, GroupSpec, HealthDay, ImportedRun, ModuleSettings, WeightEntry, ImportSource, LibrePlan, LibrePlanning, Muscle, PlannedSet, Program,
-  Questionnaire, Sport, RunBlock, RunData, RunPlan, RunLog, RunReason, RunRespect, Session, SessionExercise, SessionTemplate, SetFormat, SetLog, Zone,
+  MissedReason, Questionnaire, Sport, RunBlock, RunData, RunPlan, RunLog, RunReason, RunRespect, Session, SessionExercise, SessionTemplate, SetFormat, SetLog, Zone,
 } from '@/engine/types'
 import type { CustomFood, FoodEntry, Meal, NutritionDay, NutritionSettings, Recipe } from '@/engine/nutrition'
 import { liftEntries, liftRecords, liftsOf, recordKey, repRecordsBeaten, runRecords, vmaFromRecord, RECORD_LABEL, type LiftRecords, type ManualRecord, type RecordSettings, type RunRecordLine } from '@/engine/records'
@@ -982,6 +982,15 @@ export function addCheckin(c: Omit<Checkin, 'id'>, today = todayISO()): void {
     const res = applyCheckin(p, c.sessionId, full, today)
     Object.assign(p, res.program)
     d.adaptations.unshift(...res.adaptations)
+  })
+}
+
+/** Pourquoi une séance n'a pas été faite (une touche). */
+export function setMissedReason(programId: string, sessionId: string, reason: MissedReason): void {
+  mutate((d) => {
+    const p = d.programs.find((x) => x.id === programId)
+    const s = p && findSession(p, sessionId)
+    if (s) s.missedReason = reason
   })
 }
 

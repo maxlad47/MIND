@@ -4,9 +4,9 @@ import { useNavigate } from 'react-router-dom'
 import { allSessions, currentWeek, raceEstimate, weekStats } from '@/engine/adapt'
 import { freeSports, isFreeRun, isLibre, planningOf, templatesOf, trainingDays } from '@/engine/libre'
 import { DIST_LABEL, hasRaceDate } from '@/engine/running'
-import type { Program } from '@/engine/types'
+import { MISSED_REASONS, type MissedReason, type Program } from '@/engine/types'
 import { addDays, diffDays, fmtTime, mondayOf, prettyDate, shortDate, todayISO } from '@/engine/utils'
-import { acceptAdaptation, addExtraSession, programOf, refuseAdaptation, startNextCycle, submitQuestionnaire, useDB } from '@/lib/store'
+import { acceptAdaptation, addExtraSession, programOf, setMissedReason, refuseAdaptation, startNextCycle, submitQuestionnaire, useDB } from '@/lib/store'
 import { Button, Card, Cover, EmptyState, Icon, Page, SectionTitle, SportBadge, SportIcon, spring, toast } from '@/ui/kit'
 import { PendingReviewCards } from '@/ui/runs'
 import { DayTiles } from '@/ui/day'
@@ -104,6 +104,7 @@ export function TodayView({ clientId, onboardPath = '/onboarding', onOpenSession
 
       <div className="mt-4" />
       <PendingReviewCards program={program} />
+      <MissedCard program={program} />
       <RaceCard program={program} />
 
       {!libre && freeSports(program).map((sp) => program.libre && templatesOf(program.libre, sp).length === 0 && (
@@ -193,6 +194,31 @@ export function TodayView({ clientId, onboardPath = '/onboarding', onOpenSession
 
       <CheckinSheet open={!!checkin} onClose={() => setCheckin(null)} clientId={clientId} sessionId={checkin ?? ''} onDone={() => { const id = checkin; setCheckin(null); if (id) nav(`/session/${id}`) }} />
     </>
+  )
+}
+
+const MISSED_REPLY: Record<MissedReason, string> = {
+  malade: 'Noté. Repose-toi : au retour, choisis « Pas top » au check-in pour une séance allégée.',
+  douleur: 'Noté. Signale la zone au check-in de ta prochaine séance : MIND l\'adaptera.',
+  temps: 'Noté. Les jours serrés, « Pas le temps ? » sur la séance en donne une version courte.',
+  fatigue: 'Noté. Si ça dure, choisis « Pas top » au check-in : la séance sera allégée.',
+  oubli: 'Noté. Pour ne plus en rater, ajoute tes séances à l\'agenda de ton téléphone (Profil → Agenda).',
+}
+
+/** Une séance manquée ces 7 derniers jours : pourquoi ? (une touche, pour le bilan du dimanche) */
+function MissedCard({ program }: { program: Program }) {
+  const today = todayISO()
+  const s = allSessions(program).filter((x) => x.missedOn && x.missedOn >= addDays(today, -7) && !x.missedReason && !x.templateId)
+    .sort((a, b) => b.missedOn!.localeCompare(a.missedOn!))[0]
+  if (!s) return null
+  const day = s.missedOn === addDays(today, -1) ? 'd\'hier' : `du ${prettyDate(s.missedOn!)}`
+  return (
+    <Card className="p-4 mb-4" data-missed-card>
+      <div className="font-bold text-[15.5px] leading-snug">« {s.title} » {day} n'a pas été faite. Pourquoi ?</div>
+      <div className="flex flex-wrap gap-2 mt-3">
+        {MISSED_REASONS.map((r) => <Button key={r.id} small variant="secondary" onClick={() => { setMissedReason(program.id, s.id, r.id); toast(MISSED_REPLY[r.id]) }}>{r.label}</Button>)}
+      </div>
+    </Card>
   )
 }
 

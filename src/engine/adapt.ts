@@ -8,7 +8,7 @@ import { estimateSessionMinutes } from './strength'
 import { nextLoadPlan, resizeSets, syncRoundsFromMembers } from './formats'
 import { blockMinutes, computePaces, isQuality, kmRound, planMinutes, predictRaceSeconds, roundRunPlan, scaleRun } from './running'
 import type { Adaptation, AdaptationKind, Checkin, Paces, Program, RaceDistance, RunPlan, Session, SessionExercise, Zone } from './types'
-import { LOWER_MUSCLES } from './types'
+import { LOWER_MUSCLES, MISSED_REASONS, type MissedReason } from './types'
 import { addDays, dayName, fmtKm, mondayOf, round, uid, weekday } from './utils'
 
 export interface AdaptResult { program: Program; adaptations: Adaptation[] }
@@ -49,6 +49,7 @@ export function handleMissed(program: Program, today: string, availableDays: num
       const important = s.kind === 'longue' || isQuality(s.kind)
       const snapshot = [clone(s)]
       s.status = 'manquee'
+      s.missedOn = s.date
       if (!important || s.kind === 'course') {
         adaptations.push(adapt(p, 'sautee',
           `« ${s.title} » du ${dayName(s.date)} non réalisée : elle saute, on ne la rattrape pas pour ne pas cumuler.`, today, snapshot))
@@ -464,9 +465,19 @@ export function ruleBasedWeeklyAnalysis(p: Program, weekN: number, today: string
   parts.push(`${st.done} séance${st.done > 1 ? 's' : ''} sur ${st.planned} prévue${st.planned > 1 ? 's' : ''}.`)
   if (st.km) parts.push(`${fmtKm(st.km)} km courus.`)
   if (st.tonnage) parts.push(`Tonnage : ${Math.round(st.tonnage).toLocaleString('fr-FR')} kg.`)
+  // pourquoi les séances n'ont pas été faites (réponses du client)
+  const why = (p.weeks.find((w) => w.n === weekN)?.sessions ?? []).map((s) => s.missedReason).filter((x): x is MissedReason => !!x)
+  if (why.length) {
+    const counts = MISSED_REASONS.map((r) => ({ label: r.label.toLowerCase(), n: why.filter((x) => x === r.id).length })).filter((x) => x.n)
+    parts.push(`Manquées : ${counts.map((c) => `${c.n} « ${c.label} »`).join(', ')}.`)
+  }
+  // manquées seulement faute de temps ou par oubli : le plan n'est pas trop dur, on ne l'allège pas
+  const onlyTime = why.length > 0 && why.every((x) => x === 'temps' || x === 'oubli')
   const nextWeek = p.weeks.find((w) => w.n === next)
   if (nextWeek) {
-    if (rate < 0.6) {
+    if (rate < 0.6 && onlyTime) {
+      parts.push('Le plan reste le même : les jours serrés, « Pas le temps ? » sur la séance en donne une version courte.')
+    } else if (rate < 0.6) {
       sug.push({
         id: uid('ad'), clientId: p.clientId, programId: p.id, date: today, kind: 'suggestion_ia', status: 'propose',
         text: `Semaine chargée à reprendre doucement : réduire de 20 % le volume de la semaine ${next} pour retrouver du rythme.`,

@@ -306,6 +306,11 @@ export interface RunLog {
   painZone?: Zone
 }
 
+export type MissedReason = 'malade' | 'douleur' | 'temps' | 'fatigue' | 'oubli'
+export const MISSED_REASONS: { id: MissedReason; label: string }[] = [
+  { id: 'malade', label: 'Malade' }, { id: 'douleur', label: 'Douleur' }, { id: 'temps', label: 'Pas le temps' }, { id: 'fatigue', label: 'Fatigue' }, { id: 'oubli', label: 'Oubli' },
+]
+
 export interface Session {
   id: string
   weekN: number
@@ -325,6 +330,10 @@ export interface Session {
   runLog?: RunLog
   legLoad?: 'heavy' | 'light' | 'none'
   lighten?: boolean
+  /** Séance non réalisée à sa date (marquée par MIND) : la date d'origine, même si elle a été déplacée ensuite. */
+  missedOn?: string
+  /** Pourquoi elle n'a pas été faite (une touche, facultatif). */
+  missedReason?: MissedReason
   /** Version courte choisie par le client (« Je n'ai que 30 min ») : durée visée, en minutes. */
   short?: number
   feeling?: number
