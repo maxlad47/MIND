@@ -13,15 +13,15 @@ function appIsDark(): boolean {
   return !window.matchMedia('(prefers-color-scheme: light)').matches
 }
 
-type Ink = 'blanc' | 'noir'
-const INK_KEY = 'mind.share.ink'
+export type Ink = 'blanc' | 'noir'
+export const INK_KEY = 'mind.share.ink'
 /** Couleur du texte des filtres : le dernier choix de l'athlète sur cet appareil, sinon selon le mode de l'app. */
-function initialInk(): Ink {
+export function initialInk(): Ink {
   try { const v = localStorage.getItem(INK_KEY); if (v === 'blanc' || v === 'noir') return v } catch { /* ok */ }
   return appIsDark() ? 'blanc' : 'noir'
 }
 
-const CHECKER = 'repeating-conic-gradient(#8E8E93 0 25%, #AEAEB2 0 50%) 0 0 / 20px 20px'
+export const CHECKER = 'repeating-conic-gradient(#8E8E93 0 25%, #AEAEB2 0 50%) 0 0 / 20px 20px'
 
 /**
  * Partager une sortie : on choisit un filtre, on ajoute (ou pas) une photo, on partage l'image 1080 × 1920.

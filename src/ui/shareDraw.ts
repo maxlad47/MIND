@@ -4,6 +4,7 @@
 
 import { fastestRow, type FilterId, type ShareData } from '@/engine/share'
 import { fmtKm, fmtPace, fmtTime } from '@/engine/utils'
+import type { Recap } from '@/engine/recap'
 import type { Look } from './look'
 
 export const W = 1080
@@ -197,5 +198,33 @@ export function drawShare(c: Ctx, id: FilterId, d: ShareData, st: Style, photo?:
   c.save()
   if (st.lightText) { c.shadowColor = 'rgba(0,0,0,.38)'; c.shadowBlur = 14; c.shadowOffsetY = 3 }
   DRAW[id](c, s, d)
+  c.restore()
+}
+
+// ------------------------------------------------------------------ bilan du mois ou de l'année
+
+/** Bilan d'une période : la période, puis 2 à 4 chiffres, les records, la traînée et MIND. */
+export function drawRecap(c: Ctx, r: Recap, st: Style, photo?: CanvasImageSource & { width: number; height: number }) {
+  c.clearRect(0, 0, W, H)
+  if (photo) {
+    const sc = Math.max(W / photo.width, H / photo.height)
+    const pw = photo.width * sc, ph = photo.height * sc
+    c.drawImage(photo, (W - pw) / 2, (H - ph) / 2, pw, ph)
+  }
+  const s: S = { ...PAL[st.look][st.lightText ? 'light' : 'dark'], t: TYPE[st.look], font: st.font, lightText: st.lightText }
+  c.save()
+  if (st.lightText) { c.shadowColor = 'rgba(0,0,0,.38)'; c.shadowBlur = 14; c.shadowOffsetY = 3 }
+  const items: [string, string, [string, number]?][] = []
+  if (r.runKm > 0) items.push(['Course', fmtKm(Math.round(r.runKm)), kmUnit])
+  items.push(['Séances', String(r.done)])
+  if (r.sets > 0) items.push(['Séries de muscu', String(r.sets)])
+  if (r.weeks > 1) items.push(['Semaines actives', `${r.activeWeeks}/${r.weeks}`])
+  lab(c, s, 540, 360, 'Mon bilan', 'middle')
+  text(c, s, 540, 450, [[r.label, 76]], { a: 'middle' })
+  let y = 600
+  for (const [l, v, u] of items.slice(0, 4)) { lab(c, s, 540, y, l, 'middle'); num(c, s, 540, y + 95, v, 92, 'middle', u); y += 175 }
+  if (r.records.length) { small(c, s, 540, y + 10, [[r.records.slice(0, 3).join(' · '), 0, 700, s.acc]], 34, 'middle'); y += 60 }
+  streak(c, s, 300, 780, y + 30)
+  mark(c, s, 540, y + 170, 64, 'middle')
   c.restore()
 }

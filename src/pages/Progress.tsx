@@ -10,6 +10,7 @@ import { MUSCLE_LABEL, type Muscle, type Session } from '@/engine/types'
 import { addDays, fmtKm, fmtPace, fmtTime, mondayOf, shortDate, todayISO } from '@/engine/utils'
 import { programOf, useDB } from '@/lib/store'
 import { maxHrOf, ZoneBar } from '@/ui/runs'
+import { RecapCard } from '@/ui/recap'
 import { Card, Cover, EmptyState, Icon, Ring, Segmented, SectionTitle, SportIcon, StatTile } from '@/ui/kit'
 
 type Filter = '4w' | 'cycle' | 'all'
@@ -174,6 +175,8 @@ export function ProgressView({ clientId }: { clientId: string }) {
           </div>
         </div>
       </Card>
+
+      <RecapCard clientId={clientId} />
 
       <ChartCard title="Séances par semaine" sub="faites / manquées">
         <div style={{ height: 160 }}>
