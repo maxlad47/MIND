@@ -4,10 +4,12 @@ import { allSessions } from '@/engine/adapt'
 import { exerciseOf } from '@/engine/exercises'
 import { doneSetsOf, groupStats } from '@/engine/formats'
 import { isLibre } from '@/engine/libre'
+import { easyRunCheck } from '@/engine/runs'
 import { epley } from '@/engine/strength'
 import { MUSCLE_LABEL, type Muscle, type Session } from '@/engine/types'
 import { addDays, fmtKm, fmtPace, fmtTime, mondayOf, shortDate, todayISO } from '@/engine/utils'
 import { programOf, useDB } from '@/lib/store'
+import { maxHrOf, ZoneBar } from '@/ui/runs'
 import { Card, Cover, EmptyState, Icon, Ring, Segmented, SectionTitle, SportIcon, StatTile } from '@/ui/kit'
 
 type Filter = '4w' | 'cycle' | 'all'
@@ -148,6 +150,9 @@ export function ProgressView({ clientId }: { clientId: string }) {
     ...vmaAdapt.map((a, i) => ({ name: shortDate(a.date), vma: i + 1 < vmaAdapt.length ? (vmaAdapt[i + 1].payload as { paces: { vma: number } }).paces.vma : program.paces!.vma })),
   ] : []
   const totalKm = runs.reduce((a, s) => a + s.runLog.km, 0)
+  const runById = new Map(db.importedRuns.filter((r) => r.clientId === clientId && r.matchedSessionId && r.status !== 'ignoree').map((r) => [r.matchedSessionId!, r]))
+  const maxHr = maxHrOf(db, clientId)
+  const easy = easyRunCheck(runs.flatMap((s) => { const run = runById.get(s.id); return run ? [{ session: s, run }] : [] }), maxHr.value)
 
   const gain = selData.length > 1 ? Math.round((selData[selData.length - 1].e1rm - selData[0].e1rm) * 10) / 10 : 0
   const lastKg = selData.length ? selData[selData.length - 1].kg : 0
@@ -308,6 +313,13 @@ export function ProgressView({ clientId }: { clientId: string }) {
                 </LineChart>
               </ResponsiveContainer>
             </div>
+          </ChartCard>
+        )}
+        {easy && (
+          <ChartCard title="Temps en zone 1-2" value={`${easy.easyPct} %`} color={COURSE} sub={`FC de la montre${maxHr.estimated ? ' · FC max estimée' : ''}`}>
+            <ZoneBar z={easy.zones} />
+            {easy.verdict === 'rapides' && <p className="text-[14px] mt-3 leading-snug"><b>Tes footings sont un peu rapides.</b> {easy.tooFast} sur {easy.easyRuns} passent plus de 20 % du temps en zone 3 ou au-dessus. Ralentis jusqu'à pouvoir parler sans effort.</p>}
+            {easy.verdict === 'faciles' && <p className="text-[14px] mt-3 leading-snug text-muted">Tes footings restent bien faciles : c'est ce qui fait progresser l'endurance.</p>}
           </ChartCard>
         )}
         {program.paces && (

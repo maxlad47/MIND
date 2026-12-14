@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { allSessions, findSession, runReviewRules } from './adapt'
 import { BASE_Q, P_MARATHON, P_MIXTE } from './fixtures'
-import { attachRun, detachRun, enduranceTooIntense, extraIdOf, manualRun, matchImportedRun, needsReview, parseDuration, plannedMeasures, preAnswer, resolveMaxHr, sleepScoreFromMinutes, splitsSummary, targetPaceOf, timeInZones, zoneOf } from './runs'
+import { attachRun, detachRun, easyRunCheck, enduranceTooIntense, extraIdOf, manualRun, matchImportedRun, needsReview, parseDuration, plannedMeasures, preAnswer, resolveMaxHr, sleepScoreFromMinutes, splitsSummary, targetPaceOf, timeInZones, zoneOf } from './runs'
 import { generateProgram } from './program'
 import { newLibreProgram } from './libre'
 import type { ImportedRun, Program, Session } from './types'
@@ -279,6 +279,23 @@ describe('fréquence cardiaque', () => {
     // récup aussi, et sans FC : rien
     expect(enduranceTooIntense(r, { ...ef, kind: 'recup' }, 180)).toBeDefined()
     expect(enduranceTooIntense(run({ startAt: '2026-01-20T09:00:00', km: 8 }), ef, 180)).toBeUndefined()
+  })
+  it('contrôle des footings : part du temps en Z1-Z2 et EF trop rapides', () => {
+    const ef: Session = { ...intervalSession(), kind: 'ef', run: { warmup: '', cooldown: '', totalKm: 8, estMinutes: 45, blocks: [{ label: 'EF', meters: 8000, paceSec: 340 }] } }
+    const hr = (calm: number) => Array.from({ length: 100 }, (_, i) => ({ t: i * 10, hr: i < calm ? 130 : 160 }))
+    const r = (calm: number) => run({ startAt: '2026-01-20T09:00:00', km: 8, hrSeries: hr(calm) })
+    // deux EF sur trois trop rapides : verdict « rapides »
+    const c = easyRunCheck([{ session: ef, run: r(60) }, { session: ef, run: r(70) }, { session: ef, run: r(95) }], 180)!
+    expect(c).toMatchObject({ easyRuns: 3, tooFast: 2, verdict: 'rapides' })
+    expect(c.easyPct).toBe(75)
+    // une seule trop rapide sur trois : rien à dire
+    expect(easyRunCheck([{ session: ef, run: r(60) }, { session: ef, run: r(95) }, { session: ef, run: r(95) }], 180)!.verdict).toBeUndefined()
+    // toutes calmes : « faciles » ; le fractionné compte dans le temps mais pas dans les EF
+    const ok = easyRunCheck([{ session: ef, run: r(95) }, { session: ef, run: r(90) }, { session: intervalSession(), run: r(0) }], 180)!
+    expect(ok).toMatchObject({ easyRuns: 2, tooFast: 0, verdict: 'faciles' })
+    expect(ok.easyPct).toBe(62)
+    // sans FC : rien
+    expect(easyRunCheck([{ session: ef, run: run({ startAt: '2026-01-20T09:00:00', km: 8 }) }], 180)).toBeUndefined()
   })
   it('allure cible : le bloc qui pèse le plus', () => {
     expect(targetPaceOf(intervalSession())).toBe(240)

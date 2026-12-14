@@ -250,6 +250,45 @@ export function enduranceTooIntense(run: ImportedRun, s: Session, maxHr: number)
   return above > 20 ? { pct: above } : undefined
 }
 
+export interface EasyCheck {
+  /** Part du temps de course (toutes séances avec FC) passée en Z1-Z2, en %. */
+  easyPct: number
+  /** Temps total avec FC, en secondes. */
+  seconds: number
+  /** EF et récups avec FC sur la période. */
+  easyRuns: number
+  /** Celles qui passent plus de 20 % du temps en Z3 ou au-dessus. */
+  tooFast: number
+  /** Assez de sorties faciles trop rapides pour le dire : au moins 2, et au moins la moitié. */
+  verdict: 'rapides' | 'faciles' | undefined
+  /** Temps cumulé par zone. */
+  zones: ZoneTime
+}
+
+/**
+ * Contrôle de la règle « course facile à la sensation » : part du temps en Z1-Z2 sur toutes les sorties,
+ * et nombre d'EF / récups trop intenses. Rien sans FC.
+ */
+export function easyRunCheck(pairs: { session: Session; run: ImportedRun }[], maxHr: number): EasyCheck | undefined {
+  const seconds = [0, 0, 0, 0, 0]
+  let easyRuns = 0
+  let tooFast = 0
+  for (const { session, run } of pairs) {
+    const z = timeInZones(run.hrSeries, maxHr)
+    if (!z) continue
+    z.seconds.forEach((v, i) => { seconds[i] += v })
+    if (session.kind === 'ef' || session.kind === 'recup') {
+      easyRuns++
+      if (enduranceTooIntense(run, session, maxHr)) tooFast++
+    }
+  }
+  const total = seconds.reduce((a, b) => a + b, 0)
+  if (!total) return undefined
+  const verdict = easyRuns >= 2 && tooFast >= 2 && tooFast * 2 >= easyRuns ? 'rapides' : easyRuns >= 2 && tooFast === 0 ? 'faciles' : undefined
+  const zones: ZoneTime = { seconds, pct: seconds.map((v) => Math.round((v / total) * 100)), total }
+  return { easyPct: Math.round(((seconds[0] + seconds[1]) / total) * 100), seconds: total, easyRuns, tooFast, verdict, zones }
+}
+
 // ------------------------------------------------------------------ pré-réponse du bilan
 
 export interface PreAnswer { respected: RunRespect; text: string }
