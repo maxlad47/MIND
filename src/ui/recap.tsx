@@ -19,7 +19,7 @@ export function RecapCard({ clientId }: { clientId: string }) {
   const recap = useMemo(() => buildRecap({
     sessions: db.programs.filter((p) => p.clientId === clientId).flatMap((p) => allSessions(p)),
     runRecords: runRecordsOf(db, clientId),
-    liftRecordDates: db.records.filter((r) => r.clientId === clientId).map((r) => r.date),
+    liftRecords: db.records.filter((r) => r.clientId === clientId),
     period, today,
   }), [db, clientId, period, today])
   return (

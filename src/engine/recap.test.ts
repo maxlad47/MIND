@@ -22,10 +22,10 @@ describe('bilan du mois et de l\'année', () => {
   it('km, séances, séries, régularité et records de la période', () => {
     const sessions = [run('2026-11-03', 10), run('2026-11-10', 21.1), run('2026-11-12', 0, 'manquee'), lift('2026-11-04'), run('2026-12-02', 8)]
     const r = buildRecap({
-      sessions, today: '2026-12-14', period: 'mois-1', liftRecordDates: ['2026-11-04', '2026-11-04', '2026-10-01'],
+      sessions, today: '2026-12-14', period: 'mois-1', liftRecords: [{ date: '2026-11-04', exerciseId: 'squat_barre' }, { date: '2026-11-04', exerciseId: 'squat_barre' }, { date: '2026-11-06', exerciseId: 'dev_couche_barre' }, { date: '2026-10-01', exerciseId: 'souleve_terre' }],
       runRecords: [{ distance: 'semi', best: { distance: 'semi', seconds: 6000, date: '2026-11-10', how: 'sortie' } as never, history: [] }],
     })
     expect(r).toMatchObject({ runKm: 31.1, runs: 2, longestKm: 21.1, strength: 1, sets: 3, done: 3, planned: 4, activeWeeks: 2 })
-    expect(r.records).toEqual(['Record Semi-marathon', '2 records muscu'])
+    expect(r.records).toEqual(['Record Semi-marathon', 'Records muscu sur 2 mouvements'])
   })
 })

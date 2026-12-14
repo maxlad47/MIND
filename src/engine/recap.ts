@@ -40,7 +40,7 @@ export function periodOf(p: RecapPeriod, today: string): { from: string; to: str
   return { from, to: end < today ? end : today, label: `${MONTHS[mm - 1]} ${yy}` }
 }
 
-export function buildRecap(o: { sessions: Session[]; runRecords: RunRecordLine[]; liftRecordDates: string[]; period: RecapPeriod; today: string }): Recap {
+export function buildRecap(o: { sessions: Session[]; runRecords: RunRecordLine[]; liftRecords: { date: string; exerciseId: string }[]; period: RecapPeriod; today: string }): Recap {
   const { from, to, label } = periodOf(o.period, o.today)
   const inP = o.sessions.filter((s) => s.date >= from && s.date <= to && s.status !== 'sautee')
   const done = inP.filter((s) => s.status === 'faite')
@@ -52,8 +52,9 @@ export function buildRecap(o: { sessions: Session[]; runRecords: RunRecordLine[]
   for (const line of o.runRecords) {
     if (line.best && line.best.date >= from && line.best.date <= to) records.push(`Record ${RECORD_LABEL[line.distance]}`)
   }
-  const lifts = o.liftRecordDates.filter((d) => d >= from && d <= to).length
-  if (lifts) records.push(`${lifts} record${lifts > 1 ? 's' : ''} muscu`)
+  // un mouvement amélioré compte une fois, même s'il a battu son record plusieurs fois
+  const lifts = new Set(o.liftRecords.filter((r) => r.date >= from && r.date <= to).map((r) => r.exerciseId)).size
+  if (lifts) records.push(`Record${lifts > 1 ? 's' : ''} muscu sur ${lifts} mouvement${lifts > 1 ? 's' : ''}`)
   return {
     label, from, to,
     runKm: Math.round(runs.reduce((a, s) => a + s.runLog!.km, 0) * 10) / 10,
