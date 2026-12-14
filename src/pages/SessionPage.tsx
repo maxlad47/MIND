@@ -28,6 +28,7 @@ import { coverSeed, ExercisePicker, sessionMeta, statusLabel, tintOf } from '@/u
 import { CorrectSheet, maxHrOf, ReviewLine, ReviewSheet, RunEntry, RunReport } from '@/ui/runs'
 import { RunStepsView, STEP_COLOR } from '@/ui/runsteps'
 import { ShareSheet } from '@/ui/ShareSheet'
+import { RaceStrategyCard } from '@/ui/race'
 
 const startKey = (id: string) => `mind.start.${id}`
 function getStart(id: string): number | undefined {
@@ -712,6 +713,7 @@ export default function SessionPage() {
       ) : (
         <div className="flex flex-col gap-3">
           {!freeRun && <RunDetail s={session} maxHr={maxHrOf(db, program.clientId).value} />}
+          {session.kind === 'course' && session.status === 'prevue' && <RaceStrategyCard program={program} />}
           {runData ? (
             <>
               {needsReview(session) ? (

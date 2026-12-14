@@ -9,6 +9,8 @@ import { addDays, diffDays, fmtTime, mondayOf, prettyDate, shortDate, todayISO }
 import { acceptAdaptation, addExtraSession, programOf, setMissedReason, refuseAdaptation, startNextCycle, submitQuestionnaire, useDB } from '@/lib/store'
 import { Button, Card, Cover, EmptyState, Icon, Page, SectionTitle, SportBadge, SportIcon, spring, toast } from '@/ui/kit'
 import { PendingReviewCards } from '@/ui/runs'
+import { RaceChecklist } from '@/ui/race'
+import { racePaceOf, raceStrategy } from '@/engine/race'
 import { DayTiles } from '@/ui/day'
 import { BellButton, CheckinSheet, coverSeed, NotificationsSheet, sessionMeta, sessionSubtitle, tintOf, WarningBanner, WeekStrip } from '@/ui/parts'
 
@@ -105,6 +107,7 @@ export function TodayView({ clientId, onboardPath = '/onboarding', onOpenSession
       <div className="mt-4" />
       <PendingReviewCards program={program} />
       <MissedCard program={program} />
+      <RaceEveCard program={program} />
       <RaceCard program={program} />
 
       {!libre && freeSports(program).map((sp) => program.libre && templatesOf(program.libre, sp).length === 0 && (
@@ -194,6 +197,22 @@ export function TodayView({ clientId, onboardPath = '/onboarding', onOpenSession
 
       <CheckinSheet open={!!checkin} onClose={() => setCheckin(null)} clientId={clientId} sessionId={checkin ?? ''} onDone={() => { const id = checkin; setCheckin(null); if (id) nav(`/session/${id}`) }} />
     </>
+  )
+}
+
+/** La veille de la course : check-list, et la stratégie à un toucher. */
+function RaceEveCard({ program }: { program: Program }) {
+  const nav = useNavigate()
+  const tomorrow = addDays(todayISO(), 1)
+  const race = allSessions(program).find((s) => s.kind === 'course' && s.date === tomorrow && s.status === 'prevue')
+  const pace = race && racePaceOf(program)
+  if (!race || !pace) return null
+  return (
+    <Card className="p-4 mb-4" style={{ background: 'color-mix(in srgb, var(--course) 13%, var(--surface))', boxShadow: 'inset 0 0 0 1px color-mix(in srgb, var(--course) 30%, transparent)' }}>
+      <div className="font-bold text-[17px]">Demain : {race.title}</div>
+      <RaceChecklist items={raceStrategy(program.q.run.distance, pace).checklist} />
+      <div className="mt-3"><Button small color="var(--course)" onClick={() => nav(`/session/${race.id}`)}>Voir ma stratégie</Button></div>
+    </Card>
   )
 }
 
