@@ -94,7 +94,7 @@ export function WeightGroup({ userId }: { userId: string }) {
   const s = summarize(weightsOf(db.weights, userId), todayISO())
   return (
     <>
-      <Group header="Poids" footer={on ? 'Ton coach voit tes pesées.' : 'Facultatif. Active-le pour suivre ton poids chaque jour (ton coach le verra).'}>
+      <Group header="Poids" footer={on ? 'L\'équipe MIND peut voir tes pesées, seulement pour t\'aider en cas de souci.' : 'Facultatif. Active-le pour suivre ton poids chaque jour.'}>
         <Row><RowIcon name="scale" color={WEIGHT} /><div className="flex-1 font-semibold">Suivre mon poids</div><Toggle checked={on} onChange={() => setModule(userId, 'poids', !on)} label="Suivre mon poids" /></Row>
         {on && <Row onClick={() => nav('/poids')}><RowIcon name="progress" color={WEIGHT} /><div className="flex-1 min-w-0"><div className="font-semibold">Mes pesées</div><div className="text-[13px] text-muted truncate">{s.last ? `${fmtKg(s.last.kg)} · ${prettyDate(s.last.date)}` : 'Aucune pour le moment'}</div></div><Icon name="chevron" size={18} color="var(--faint)" /></Row>}
         {on && REMOTE && <Row onClick={() => setShortcut(true)}><RowIcon name="bolt" color={WEIGHT} /><div className="flex-1 min-w-0"><div className="font-semibold">Balance automatique</div><div className="text-[13px] text-muted">Renpho → Apple Santé → MIND</div></div><Icon name="chevron" size={18} color="var(--faint)" /></Row>}

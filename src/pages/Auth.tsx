@@ -34,7 +34,7 @@ export default function Auth() {
         else setErr(r.error ?? 'Une erreur est survenue.')
         return
       }
-      if (mode === 'up' && REMOTE && !invite.trim()) { setErr('Entre le code d\'invitation donné par ton coach.'); return }
+      if (mode === 'up' && REMOTE && !invite.trim()) { setErr('Entre le code d\'invitation reçu avec ton lien.'); return }
       const r = mode === 'in' ? await signIn(email, pw) : await signUp(email, pw, name, invite)
       if (!r.ok) setErr(r.error ?? 'Une erreur est survenue.')
     } finally { setBusy(false) }
@@ -65,7 +65,7 @@ export default function Auth() {
             </div>
           ) : <Segmented value={mode} onChange={go} options={[{ value: 'in', label: 'Connexion' }, { value: 'up', label: 'Créer un compte' }]} />}
           {mode === 'up' && <Field><input className={`${inputCls} !bg-surface2`} placeholder="Prénom" value={name} onChange={(e) => setName(e.target.value)} autoComplete="given-name" /></Field>}
-          {mode === 'up' && REMOTE && <Field><input className={`${inputCls} !bg-surface2 ${invite ? 'tracking-wider' : ''}`} placeholder="Code d'invitation (donné par ton coach)" value={invite} onChange={(e) => setInvite(e.target.value.toUpperCase().replace(/\s/g, ''))} autoCapitalize="characters" autoCorrect="off" spellCheck={false} autoComplete="off" /></Field>}
+          {mode === 'up' && REMOTE && <Field><input className={`${inputCls} !bg-surface2 ${invite ? 'tracking-wider' : ''}`} placeholder="Code d'invitation" value={invite} onChange={(e) => setInvite(e.target.value.toUpperCase().replace(/\s/g, ''))} autoCapitalize="characters" autoCorrect="off" spellCheck={false} autoComplete="off" /></Field>}
           <Field><input className={`${inputCls} !bg-surface2`} placeholder="Email" type="email" inputMode="email" autoCapitalize="none" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" /></Field>
           {mode !== 'reset' && <Field><input className={`${inputCls} !bg-surface2`} placeholder={mode === 'up' && REMOTE ? `Mot de passe (${MIN_PASSWORD} caractères minimum)` : 'Mot de passe'} type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete={mode === 'in' ? 'current-password' : 'new-password'} /></Field>}
           {(err || linkError) && <p className="text-bad text-[14px] px-1 flex items-center gap-1.5" role="alert"><span className="shrink-0"><Icon name="alert" size={16} /></span> {err || linkError}</p>}

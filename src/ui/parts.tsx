@@ -72,7 +72,7 @@ export function NotificationsSheet({ open, onClose, userId }: { open: boolean; o
   const go = (n: AppNotification) => { markNotificationsRead(userId); onClose(); if (n.link) nav(n.link) }
   return (
     <Sheet open={open} onClose={() => { markNotificationsRead(userId); onClose() }} title="Notifications">
-      {list.length === 0 ? <div className="py-10 text-center"><div className="mx-auto w-14 h-14 rounded-[20px] bg-surface2 flex items-center justify-center text-muted mb-3"><Icon name="bell" size={26} /></div><div className="font-bold">Rien pour l'instant</div><p className="text-muted text-[14px] mt-1">Tes rappels et les messages de ton coach arriveront ici.</p></div> : (
+      {list.length === 0 ? <div className="py-10 text-center"><div className="mx-auto w-14 h-14 rounded-[20px] bg-surface2 flex items-center justify-center text-muted mb-3"><Icon name="bell" size={26} /></div><div className="font-bold">Rien pour l'instant</div><p className="text-muted text-[14px] mt-1">Tes rappels et les messages de l'équipe MIND arriveront ici.</p></div> : (
         <div className="flex flex-col gap-2">
           {list.map((n) => (
             <button key={n.id} onClick={() => go(n)} className="tap text-left bg-surface2 rounded-[16px] p-3.5 flex gap-3">

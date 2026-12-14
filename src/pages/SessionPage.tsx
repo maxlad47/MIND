@@ -539,19 +539,19 @@ function Comments({ program, session }: { program: Program; session: Session }) 
   const send = () => { if (!text.trim()) return; addComment(session.id, program.clientId, text.trim()); setText('') }
   return (
     <>
-      <SectionTitle>Commentaires</SectionTitle>
+      <SectionTitle>Un problème ?</SectionTitle>
       <div className="flex flex-col gap-2">
-        {list.length === 0 && <p className="text-muted text-[14px] px-1">Pas encore de message. Écris à ton coach si tu as une question sur cette séance.</p>}
+        {list.length === 0 && <p className="text-muted text-[14px] px-1">Un souci avec cette séance (exercice impossible, erreur, bug) ? Écris-le ici, l'équipe MIND le verra.</p>}
         {list.map((c) => (
           <div key={c.id} className={`flex ${c.authorRole === 'coach' ? '' : 'justify-end'}`}>
             <div className="max-w-[82%] rounded-[20px] px-4 py-2.5" style={{ background: c.authorRole === 'coach' ? 'var(--surface)' : 'var(--accent)', color: c.authorRole === 'coach' ? 'var(--text)' : 'var(--on-accent)', borderBottomLeftRadius: c.authorRole === 'coach' ? 6 : 20, borderBottomRightRadius: c.authorRole === 'coach' ? 20 : 6 }}>
-              <div className="text-[12px] font-semibold opacity-70">{c.authorName}{c.authorRole === 'coach' ? ' · coach' : ''}</div>
+              <div className="text-[12px] font-semibold opacity-70">{c.authorName}{c.authorRole === 'coach' ? ' · équipe MIND' : ''}</div>
               <div className="text-[15px]">{c.text}</div>
             </div>
           </div>
         ))}
         <div className="flex gap-2 mt-1">
-          <input className="flex-1 h-11 rounded-full bg-surface px-4 outline-none focus:ring-2 focus:ring-inset focus:ring-accent/60" placeholder="Écrire un message…" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && send()} />
+          <input className="flex-1 h-11 rounded-full bg-surface px-4 outline-none focus:ring-2 focus:ring-inset focus:ring-accent/60" placeholder="Signaler un problème…" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && send()} />
           <button className="tap w-11 h-11 rounded-full flex items-center justify-center shrink-0" style={{ background: 'var(--accent)', color: 'var(--on-accent)' }} onClick={send} aria-label="Envoyer"><Icon name="chat" size={19} /></button>
         </div>
       </div>

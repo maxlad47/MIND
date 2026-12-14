@@ -362,7 +362,7 @@ export function NutritionGroup({ userId }: { userId: string }) {
   const nav = useNavigate()
   const on = !!modulesOf(db, userId)?.nutrition
   return (
-    <Group header="Diète" footer={on ? 'Ton coach voit ton journal et tes objectifs.' : 'Facultatif. Note ce que tu manges (code-barres, recherche, recettes) et suis des objectifs calculés sur ton activité réelle.'}>
+    <Group header="Diète" footer={on ? 'L\'équipe MIND peut voir ton journal et tes objectifs, seulement pour t\'aider en cas de souci.' : 'Facultatif. Note ce que tu manges (code-barres, recherche, recettes) et suis des objectifs calculés sur ton activité réelle.'}>
       <Row><RowIcon name="flame" color={DIET} /><div className="flex-1 font-semibold">Suivre ma diète</div><Toggle checked={on} onChange={() => setModule(userId, 'nutrition', !on)} label="Suivre ma diète" /></Row>
       {on && <Row onClick={() => nav('/diete')}><RowIcon name="today" color={DIET} /><div className="flex-1 font-semibold">Mon journal</div><Icon name="chevron" size={18} color="var(--faint)" /></Row>}
       {on && <Row onClick={() => nav('/diete?onglet=objectifs')}><RowIcon name="target" color={DIET} /><div className="flex-1 font-semibold">Mes objectifs</div><Icon name="chevron" size={18} color="var(--faint)" /></Row>}

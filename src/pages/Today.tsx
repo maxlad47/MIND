@@ -175,14 +175,14 @@ export function TodayView({ clientId, onboardPath = '/onboarding', onOpenSession
       </>)}
 
       {lastComment && (<>
-        <SectionTitle>Message de ton coach</SectionTitle>
+        <SectionTitle>Message de l'équipe MIND</SectionTitle>
         <Card className="p-4" onClick={() => nav(`/session/${lastComment.sessionId}`)}>
           <div className="flex gap-3">
             <Cover seed={'coach' + lastComment.authorName} sports={['muscu', 'course']} scrim={false} className="w-11 h-11 rounded-full shrink-0">
               <div className="absolute inset-0 flex items-center justify-center font-extrabold text-white text-[18px]">{lastComment.authorName[0]}</div>
             </Cover>
             <div className="min-w-0 flex-1">
-              <div className="flex items-baseline justify-between gap-2"><span className="font-bold text-[15px]">{lastComment.authorName}</span><span className="text-[12px] text-muted">coach</span></div>
+              <div className="flex items-baseline justify-between gap-2"><span className="font-bold text-[15px]">{lastComment.authorName}</span><span className="text-[12px] text-muted">équipe MIND</span></div>
               <div className="text-[15px] mt-0.5 leading-snug">{lastComment.text}</div>
             </div>
           </div>
