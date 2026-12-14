@@ -411,6 +411,22 @@ export function roundRunPlan(run: RunPlan): boolean {
   return JSON.stringify(run) !== before
 }
 
+/** Libellés des blocs faciles des plans générés avant le repère `easy`. */
+const EASY_LABELS = ['Endurance fondamentale', 'Footing très souple', 'Sortie longue à allure facile', 'Facile', 'Footing']
+
+/**
+ * Plans générés avant la course à la sensation : marque les blocs faciles et retire l'allure chiffrée de l'échauffement.
+ * Renvoie vrai si quelque chose a changé.
+ */
+export function markEasyBlocks(run: RunPlan): boolean {
+  if (run.steps) return false
+  let changed = false
+  for (const b of run.blocks) if (b.easy === undefined && !(b.reps && b.reps > 1) && EASY_LABELS.includes(b.label)) { b.easy = true; changed = true }
+  const warmup = run.warmup.replace(/^(\d+ min d'allure facile) \(\d+:\d{2}\/km\)/, '$1')
+  if (warmup !== run.warmup) { run.warmup = warmup; changed = true }
+  return changed
+}
+
 /** Allège ou alourdit une sortie prévue (facteur) en gardant des distances rondes et des répétitions entières. */
 export function scaleRun(run: RunPlan, f: number): void {
   delete run.steps // les étapes du modèle ne correspondent plus : la séance s'affiche d'après ses blocs
@@ -428,7 +444,7 @@ export function scaleRun(run: RunPlan, f: number): void {
 
 function easyPlan(kmIn: number, pace: number, label = 'Footing'): RunPlan {
   const km = kmRound(kmIn)
-  const blocks: RunBlock[] = [{ label, meters: Math.round(km * 1000), paceSec: pace }]
+  const blocks: RunBlock[] = [{ label, meters: Math.round(km * 1000), paceSec: pace, easy: true }]
   return {
     warmup: 'Démarre en douceur, les 5 premières minutes très tranquilles.',
     blocks, cooldown: 'Marche 3 minutes et étire-toi.', totalKm: km1(km),
@@ -512,7 +528,7 @@ function qualityPlan(kind: RunKind, c: QualityCtx, totalKm: number): RunPlan {
   const recovery = ((b0.recSec ?? 0) * Math.max(0, reps - 1)) / (p.ef * 1.15)
   const total = kmRound(((warm + cool) * 60) / p.ef + work + recovery)
   return {
-    warmup: `${warm} min d'allure facile (${fmtPace(p.ef)}/km), puis 3 accélérations de 20 secondes.`,
+    warmup: `${warm} min d'allure facile, puis 3 accélérations de 20 secondes.`,
     blocks, cooldown: `${cool} min de retour au calme très facile.`,
     totalKm: total, estMinutes: planMinutes(warm, blocks, cool),
   }
@@ -571,7 +587,7 @@ export function buildRunWeek(c: RunWeekCtx): Session[] {
       const fast = Math.round(clamp(lk * 0.35, 4, c.distance === 'marathon' ? 14 : 8))
       const target = c.distance === 'marathon' ? paces.marathon : paces.semi
       const blocks: RunBlock[] = [
-        { label: 'Facile', meters: Math.round((lk - fast) * 1000), paceSec: paces.ef },
+        { label: 'Facile', meters: Math.round((lk - fast) * 1000), paceSec: paces.ef, easy: true },
         { label: `Allure ${c.distance === 'marathon' ? 'marathon' : 'semi'}`, meters: Math.round(fast * 1000), paceSec: target },
       ]
       return { warmup: 'Les premiers kilomètres très faciles.', blocks, cooldown: 'Fin en marchant 5 minutes, hydrate-toi bien.', totalKm: km1(lk), estMinutes: planMinutes(0, blocks, 0) }
@@ -636,6 +652,8 @@ export function buildRunWeek(c: RunWeekCtx): Session[] {
 /** Allure moyenne (s/km) d'un plan. */
 export function describeBlock(b: RunBlock): string {
   const dist = b.meters ? (b.meters >= 1000 ? `${String(km1(b.meters / 1000)).replace('.', ',')} km` : `${b.meters} m`) : b.seconds ? (b.seconds >= 60 ? `${Math.round(b.seconds / 60)} min` : `${b.seconds} s`) : ''
+  // course facile : à la sensation, sans chiffre (le seul risque est d'aller trop vite)
+  if (b.easy) return `${dist} à l'aise, en pouvant parler`
   const reps = b.reps && b.reps > 1 ? `${b.reps} × ` : ''
   // fraction de piste (≤ 2000 m) : le temps à faire d'abord, dans la fourchette d'allure, puis l'allure entre parenthèses
   const p = b.paceSec ? Math.round(b.paceSec) : 0

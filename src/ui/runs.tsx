@@ -126,8 +126,9 @@ export function IntervalCard({ a }: { a: IntervalAnalysis }) {
 export function RunReport({ run, session, maxHr }: { run: ImportedRun; session: Session; maxHr: MaxHr }) {
   const plan = plannedKm(session)
   const planSec = session.run?.estMinutes ? session.run.estMinutes * 60 : 0
-  const planPace = plan && planSec ? planSec / plan : targetPaceOf(session)
   const target = targetPaceOf(session)
+  // course facile (à la sensation) : pas d'allure prévue à comparer
+  const planPace = !target ? undefined : plan && planSec ? planSec / plan : target
   const ia = analyzeIntervals(run.laps, session)
   const hasSplits = (run.splits?.length ?? 0) >= 2
   const summary = hasSplits ? splitsSummary(run.splits, target) : undefined

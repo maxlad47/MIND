@@ -20,13 +20,13 @@ import { generateProgram, nextStrengthCycle, regenerateProgram } from '@/engine/
 import { epley } from '@/engine/strength'
 import type {
   Adaptation, Checkin, Exercise, ExerciseGroup, GarminLink, GarminSettings, GroupResult, GroupSpec, HealthDay, ImportedRun, ModuleSettings, WeightEntry, ImportSource, LibrePlan, LibrePlanning, Muscle, PlannedSet, Program,
-  Questionnaire, Sport, RunBlock, RunData, RunLog, RunReason, RunRespect, Session, SessionExercise, SessionTemplate, SetFormat, SetLog, Zone,
+  Questionnaire, Sport, RunBlock, RunData, RunPlan, RunLog, RunReason, RunRespect, Session, SessionExercise, SessionTemplate, SetFormat, SetLog, Zone,
 } from '@/engine/types'
 import type { CustomFood, FoodEntry, Meal, NutritionDay, NutritionSettings, Recipe } from '@/engine/nutrition'
 import { liftEntries, liftRecords, liftsOf, recordKey, repRecordsBeaten, runRecords, vmaFromRecord, RECORD_LABEL, type LiftRecords, type ManualRecord, type RecordSettings, type RunRecordLine } from '@/engine/records'
 import { defaultSettings } from '@/engine/nutrition'
 import { attachRun, detachRun, manualRun, pendingRuns, plannedMeasures, runIdOf } from '@/engine/runs'
-import { hasRaceDate, roundRunPlan } from '@/engine/running'
+import { hasRaceDate, markEasyBlocks, roundRunPlan } from '@/engine/running'
 import { addDays, fmtKm, fmtTime, mondayOf, todayISO, uid, weekday } from '@/engine/utils'
 import { skipRest } from './rest'
 import { REMOTE } from './supabase'
@@ -1009,16 +1009,18 @@ export function undoAdaptationById(adId: string): void {
 }
 
 /** Tâches « cron » exécutées à l'ouverture de l'app (en ligne : pg_cron + Edge Functions). */
-/** Sortie encore à faire dont les distances ne sont pas au km entier (programmes générés avant cette règle). */
+/** Remet à la règle une sortie prévue : course facile à la sensation, puis distances au km entier. Vrai si quelque chose a changé. */
+const tidyRun = (run: RunPlan): boolean => { const easy = markEasyBlocks(run); return roundRunPlan(run) || easy }
+/** Sortie encore à faire générée avant ces règles (distances pas au km entier, allure chiffrée en course facile). */
 const needsRound = (s: Session) =>
-  s.sport === 'course' && s.status === 'prevue' && !!s.run && !s.runLog && s.kind !== 'course' && !isFreeRun(s) && roundRunPlan(structuredClone(s.run))
+  s.sport === 'course' && s.status === 'prevue' && !!s.run && !s.runLog && s.kind !== 'course' && !isFreeRun(s) && tidyRun(structuredClone(s.run))
 
-/** Passe au km entier les sorties à venir (4,7 km → 5 km). Idempotent ; en ligne, chacun ne touche que son programme. */
+/** Passe au km entier les sorties à venir (4,7 km → 5 km) et met la course facile à la sensation. Idempotent ; en ligne, chacun ne touche que son programme. */
 export function roundPlannedRuns(): void {
   const own = (d: DB) => d.programs.filter((p) => p.status === 'actif' && (!REMOTE || p.clientId === d.sessionUserId))
   if (!own(db).some((p) => allSessions(p).some(needsRound))) return
   mutate((d) => {
-    for (const p of own(d)) for (const s of allSessions(p)) if (needsRound(s)) { roundRunPlan(s.run!); s.estMinutes = s.run!.estMinutes }
+    for (const p of own(d)) for (const s of allSessions(p)) if (needsRound(s)) { tidyRun(s.run!); s.estMinutes = s.run!.estMinutes }
   })
 }
 

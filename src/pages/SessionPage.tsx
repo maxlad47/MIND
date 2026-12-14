@@ -812,7 +812,7 @@ function RunEditor({ open, onClose, program, session }: { open: boolean; onClose
               <label>Répétitions<input className="mt-1 w-full h-10 rounded-lg bg-surface text-center text-ink outline-none" inputMode="numeric" value={b.reps ?? 1} onChange={(e) => upd(i, { reps: Math.max(1, Number(e.target.value) || 1) })} /></label>
               <label>{b.meters !== undefined ? 'Mètres' : 'Secondes'}<input className="mt-1 w-full h-10 rounded-lg bg-surface text-center text-ink outline-none" inputMode="numeric" value={b.meters ?? b.seconds ?? 0}
                 onChange={(e) => upd(i, b.meters !== undefined ? { meters: Number(e.target.value) || 0 } : { seconds: Number(e.target.value) || 0 })} /></label>
-              <div>Allure /km<div className="mt-1"><DurationInput hours={false} compact value={b.paceSec ? Math.round(b.paceSec) : undefined} onChange={(v) => v && upd(i, { paceSec: v })} /></div></div>
+              <div>{b.easy ? 'Allure /km (sensation)' : 'Allure /km'}<div className="mt-1"><DurationInput hours={false} compact value={b.paceSec && !b.easy ? Math.round(b.paceSec) : undefined} onChange={(v) => v && upd(i, { paceSec: v, easy: false })} /></div></div>
             </div>
           </div>
         ))}

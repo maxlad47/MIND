@@ -223,7 +223,7 @@ function lightenRun(s: Session): void {
     const pace = (s.run.blocks.find((b) => b.paceSec)?.paceSec ?? 360) * 1.25
     const plan: RunPlan = {
       warmup: 'Pas d\'échauffement spécial : démarre très doucement.', totalKm: km,
-      blocks: [{ label: 'Endurance fondamentale', meters: km * 1000, paceSec: pace }],
+      blocks: [{ label: 'Endurance fondamentale', meters: km * 1000, paceSec: pace, easy: true }],
       cooldown: 'Marche 3 minutes.', estMinutes: Math.round((km * pace) / 60),
     }
     s.run = plan

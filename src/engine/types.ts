@@ -264,6 +264,9 @@ export interface RunBlock {
   recLabel?: string
   /** Fraction d'une répétition dépliée (pyramide, séries) : comptée comme fraction même sans `reps`. */
   interval?: boolean
+  /** Course facile (EF, récup, partie facile de la sortie longue) : courue à la sensation, aucune allure affichée.
+   *  `paceSec` reste en interne, seulement pour estimer la durée. */
+  easy?: boolean
 }
 
 export interface RunPlan {

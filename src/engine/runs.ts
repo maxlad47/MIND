@@ -39,9 +39,9 @@ const isOpen = (s: Session): boolean => isRunSession(s) && s.status === 'prevue'
 /** Distance prévue (km). Une sortie libre n'en a pas : 0. */
 export const plannedKm = (s: Session): number => s.run?.totalKm ?? 0
 
-/** Allure cible principale (s/km) : le bloc qui pèse le plus dans la séance. */
+/** Allure cible principale (s/km) : le bloc qui pèse le plus dans la séance. Les blocs faciles (à la sensation) n'en ont pas. */
 export function targetPaceOf(s: Session): number | undefined {
-  const blocks = (s.run?.blocks ?? []).filter((b) => b.paceSec)
+  const blocks = (s.run?.blocks ?? []).filter((b) => b.paceSec && !b.easy)
   if (!blocks.length) return undefined
   const weight = (b: RunBlock) => (b.meters ?? (b.seconds && b.paceSec ? (b.seconds / b.paceSec) * 1000 : 0)) * (b.reps ?? 1)
   return [...blocks].sort((a, b) => weight(b) - weight(a))[0].paceSec
@@ -268,7 +268,7 @@ export function preAnswer(run: ImportedRun, s: Session, maxHr?: number): PreAnsw
   }
   if (intense) return { respected: 'partiel', text: `D'après ta montre : en partie respectée (endurance trop intense : ${intense.pct} % du temps au-dessus de Z2)` }
   if (target && planKm > 0 && run.avgPaceSec > target * 1.08) return { respected: 'partiel', text: `D'après ta montre : en partie respectée (allure ${Math.round(run.avgPaceSec - target)} s/km plus lente que prévu)` }
-  if (target && s.kind === 'longue') {
+  if (s.kind === 'longue') {
     const sum = splitsSummary(run.splits, target)
     if (sum && /^(Départ|Fin)/.test(sum)) return { respected: 'partiel', text: `D'après ta montre : en partie respectée (${sum.charAt(0).toLowerCase()}${sum.slice(1)})` }
   }
