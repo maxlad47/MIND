@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { cleanWanted, type GarminNode, type GarminStep, type GarminWorkout } from '../../shared/garmin/training.ts'
 import { allSessions } from './adapt'
 import { P_MARATHON } from './fixtures'
-import { EASY_HR_PCT, garminWorkoutOf, leadingMinutes, wantedWorkouts } from './garminworkout'
+import { EASY_HR_FLOOR_PCT, EASY_HR_MAX_PCT, garminWorkoutOf, leadingMinutes, wantedWorkouts } from './garminworkout'
 import { generateProgram } from './program'
 import { buildRunWeek, computePaces, PACE_TOLERANCE } from './running'
 import type { RunPlan, Session } from './types'
@@ -27,18 +27,18 @@ const week = (phase: 'Base' | 'Développement', withTest = false, n = 5) => buil
 })
 
 describe('séance MIND → séance Garmin', () => {
-  it('EF et récup : jamais d\'allure, fourchette de FC tirée de la FC max (EF 70–80 %, récup 60–70 %)', () => {
+  it('EF et récup : jamais d\'allure, seulement un plafond de FC tiré de la FC max (EF 80 %, récup 70 %), pas de plancher réel', () => {
     for (const kind of ['ef', 'recup'] as const) {
       const s = week('Développement').find((x) => x.kind === kind)!
       const w = garminWorkoutOf(s, { maxHr: MAX_HR })!
       const all = steps(w)
       expect(all.some((x) => x.targetType === 'PACE')).toBe(false)
       const run = all.find((x) => x.intensity === 'ACTIVE')!
-      const [lo, hi] = EASY_HR_PCT[kind]
-      expect(run).toMatchObject({ durationType: 'DISTANCE', durationValueType: 'METER', durationValue: s.run!.blocks[0].meters, targetType: 'HEART_RATE', targetValueLow: Math.round((lo / 100) * MAX_HR), targetValueHigh: Math.round((hi / 100) * MAX_HR), description: 'À l\'aise, en pouvant parler' })
+      const hi = EASY_HR_MAX_PCT[kind]
+      expect(run).toMatchObject({ durationType: 'DISTANCE', durationValueType: 'METER', durationValue: s.run!.blocks[0].meters, targetType: 'HEART_RATE', targetValueLow: Math.round((EASY_HR_FLOOR_PCT / 100) * MAX_HR), targetValueHigh: Math.round((hi / 100) * MAX_HR), description: 'À l\'aise, en pouvant parler' })
     }
-    // EF à 190 de FC max : 133–152 bpm
-    expect(steps(garminWorkoutOf(find('ef'), { maxHr: 190 })).find((x) => x.intensity === 'ACTIVE')).toMatchObject({ targetValueLow: 133, targetValueHigh: 152 })
+    // EF à 190 de FC max : plafond 152 bpm ; le bas (95) n'est là que parce que Garmin l'exige, jamais atteint en courant
+    expect(steps(garminWorkoutOf(find('ef'), { maxHr: 190 })).find((x) => x.intensity === 'ACTIVE')).toMatchObject({ targetValueLow: 95, targetValueHigh: 152 })
   })
 
   it('sans FC max : aucune cible du tout sur une sortie facile', () => {

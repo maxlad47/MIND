@@ -1,7 +1,8 @@
 // Séance MIND → séance Garmin (Training API), pour l'envoyer sur la montre. Fonctions pures, sans réseau.
 // Règles :
 //   - course facile (EF, récup, partie facile de la sortie longue) : JAMAIS d'allure chiffrée (décision du 2026-12-14) ;
-//     une fourchette de fréquence cardiaque tirée de la FC max (EF : zone 2, 70–80 % ; récup : 60–70 %), sinon aucune cible ;
+//     un plafond de fréquence cardiaque tiré de la FC max (EF : 80 % ; récup : 70 %), sans plancher réel (décision du 2026-12-14 :
+//     en facile, plus bas c'est mieux, la montre ne doit pas biper en dessous), sinon aucune cible ;
 //   - fractions (VMA, seuil, spécifique, fartlek, partie rapide de la sortie longue) : allure ± PACE_TOLERANCE, comme à l'écran ;
 //   - échauffement, récupérations et retour au calme : sans cible, à la sensation ;
 //   - côtes et séance test : sans cible (pas d'allure imposée, effort maximal pour le test) ;
@@ -17,8 +18,13 @@ import { isRepeat, zoneBpm } from './runsteps'
 import type { RunBlock, RunNode, RunStepDuration, RunStepTarget, Session } from './types'
 import { addDays } from './utils'
 
-/** Fourchettes de fréquence cardiaque des sorties faciles, en % de la FC max (zone 2 de MIND = 70–80 %, voir runsteps.ts). */
-export const EASY_HR_PCT = { ef: [70, 80], recup: [60, 70] } as const
+/** Plafond de fréquence cardiaque des sorties faciles, en % de la FC max (haut de la zone 2 de MIND pour l'EF, voir runs.ts). */
+export const EASY_HR_MAX_PCT = { ef: 80, recup: 70 } as const
+/**
+ * Bas de la fourchette envoyée : Garmin exige un bas et un haut, il n'existe pas de cible « maximum seulement ».
+ * 50 % de la FC max, jamais atteint en courant : la montre n'alerte qu'au-dessus du plafond.
+ */
+export const EASY_HR_FLOOR_PCT = 50
 export const EASY_TEXT = 'À l\'aise, en pouvant parler'
 
 export interface WorkoutCtx {
@@ -45,9 +51,12 @@ function number(nodes: GarminNode[], n = { k: 0 }): GarminNode[] {
   return nodes
 }
 
-const pct = (maxHr: number, [lo, hi]: readonly [number, number]) => hrTarget((lo / 100) * maxHr, (hi / 100) * maxHr)
-/** Cible d'une sortie facile : fourchette de FC si la FC max est connue, sinon rien. Jamais d'allure. */
-const easyTarget = (s: Session, ctx: WorkoutCtx): Target => (ctx.maxHr && ctx.maxHr >= 120 ? pct(ctx.maxHr, s.kind === 'recup' ? EASY_HR_PCT.recup : EASY_HR_PCT.ef) : OPEN)
+/** Cible d'une sortie facile : plafond de FC (sans plancher réel) si la FC max est connue, sinon rien. Jamais d'allure. */
+const easyTarget = (s: Session, ctx: WorkoutCtx): Target => {
+  if (!ctx.maxHr || ctx.maxHr < 120) return OPEN
+  const max = s.kind === 'recup' ? EASY_HR_MAX_PCT.recup : EASY_HR_MAX_PCT.ef
+  return hrTarget((EASY_HR_FLOOR_PCT / 100) * ctx.maxHr, (max / 100) * ctx.maxHr)
+}
 /** Allure cible ± la tolérance affichée dans l'app. */
 const paceRange = (paceSec: number): Target => { const p = Math.round(paceSec); return paceTarget(p - PACE_TOLERANCE, p + PACE_TOLERANCE) }
 
