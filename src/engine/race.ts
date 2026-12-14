@@ -2,7 +2,8 @@
 // TypeScript pur, sans interface.
 
 import { DIST_KM, racePace } from './running'
-import type { Program, RaceDistance, Session } from './types'
+import type { Program, RaceDistance, Session, Week } from './types'
+import { addDays, mondayOf, uid, weekday } from './utils'
 
 export interface RaceSegment {
   /** « km 1 à 2 », « km 9 à l'arrivée ». */
@@ -70,6 +71,54 @@ export function raceStrategy(distance: RaceDistance, paceSec: number): RaceStrat
   return { paceSec, segments, gels, drink, checklist }
 }
 
-/** La course a eu lieu : la date est passée et la séance « Course » existe. */
+/** La séance « Course » du plan (course datée ou course test). */
 export const raceSessionOf = (program: Program): Session | undefined =>
   program.weeks.flatMap((w) => w.sessions).find((s) => s.kind === 'course')
+
+// ------------------------------------------------------------------ récupération après la course
+
+/** Jours de récupération après la course, et jours de repos complet au début. */
+export const RECOVERY: Record<RaceDistance, { days: number; rest: number; maxMin: number }> = {
+  '5k': { days: 7, rest: 2, maxMin: 30 },
+  '10k': { days: 7, rest: 2, maxMin: 30 },
+  semi: { days: 10, rest: 3, maxMin: 35 },
+  marathon: { days: 14, rest: 3, maxMin: 40 },
+}
+
+/** La récupération a déjà été ajoutée : une semaine « Récupération », ou des footings après la course. */
+export const hasRecovery = (p: Program): boolean => p.weeks.some((w) => w.phase === 'Récupération' || w.sessions.some((s) => s.recovery))
+
+/**
+ * Après une course datée : quelques jours de repos complet, puis des footings courts et très souples, jamais de qualité.
+ * Les jours suivent les jours d'entraînement du client, un jour sur deux au plus. Renvoie un nouveau programme.
+ */
+export function addRecovery(program: Program): Program | undefined {
+  const race = raceSessionOf(program)
+  if (!program.raceDate || !race || !program.paces || hasRecovery(program)) return undefined
+  const p: Program = structuredClone(program)
+  const cfg = RECOVERY[p.q.run.distance]
+  const days = p.q.availableDays.length ? p.q.availableDays : [0, 1, 2, 3, 4, 5, 6]
+  const ef = p.paces!.ef
+  let last = -99
+  let k = 0
+  for (let i = cfg.rest + 1; i <= cfg.days; i++) {
+    const date = addDays(p.raceDate!, i)
+    if (!days.includes(weekday(date)) || i - last < 2) continue
+    last = i
+    // 20 min, puis un peu plus à chaque sortie, jusqu'au plafond
+    const minutes = Math.min(cfg.maxMin, 20 + 5 * k++)
+    const km = Math.max(2, Math.round((minutes * 60) / ef))
+    const monday = mondayOf(date)
+    let w = p.weeks.find((x) => x.startDate === monday)
+    if (!w) {
+      w = { n: Math.max(...p.weeks.map((x) => x.n)) + 1, startDate: monday, phase: 'Récupération', light: true, note: 'Récupération après la course : pas de qualité, des footings courts et très souples.', sessions: [] } satisfies Week
+      p.weeks.push(w)
+    }
+    w.sessions.push({
+      id: uid('s'), weekN: w.n, date, sport: 'course', kind: 'recup', title: 'Footing de récupération', status: 'prevue', estMinutes: Math.round((km * ef) / 60), recovery: true,
+      run: { warmup: 'Pars très doucement, comme si tu marchais vite.', blocks: [{ label: 'Footing très souple', meters: km * 1000, paceSec: ef, easy: true }], cooldown: 'Marche 5 minutes.', totalKm: km, estMinutes: Math.round((km * ef) / 60) },
+    })
+  }
+  p.weeks.sort((a, b) => a.n - b.n)
+  return p
+}

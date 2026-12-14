@@ -12,6 +12,7 @@ import {
   type LastSet,
 } from '@/engine/formats'
 import { renfoTemplates } from '@/engine/renfo'
+import { addRecovery } from '@/engine/race'
 import {
   applyRunPlan, coachingOf, emptyCarnet, guidedSports, hasCarnet, hasLogs, isCarnet, isFreeRun, isLibre, libreFromProgram, migrateLegacyMix, newLibreProgram, normalizeCoaching, sportOf, syncFree,
   templateFromSession, templatesOf, vmaFromWatch, withCoaching, withExtraSession, weekRecap, type Coaching, type ExtraSource, type FreeSport,
@@ -616,6 +617,18 @@ export function startNextCycle(clientId: string): void {
     d.programs.push(next)
     if (hasCarnet(next)) syncLibre(d, next)
     logEdit(d, next, `Cycle ${next.cycle} généré.`)
+  })
+}
+
+/** Après une course datée : jours de repos puis footings de récupération, ajoutés au programme en cours. */
+export function startRecovery(clientId: string): void {
+  mutate((d) => {
+    const cur = programOf(d, clientId)
+    const next = cur && addRecovery(cur)
+    if (!cur || !next) return
+    Object.assign(cur, next)
+    if (hasCarnet(cur)) syncLibre(d, cur)
+    logEdit(d, cur, 'Récupération après la course ajoutée.')
   })
 }
 

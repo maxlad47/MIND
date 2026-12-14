@@ -154,7 +154,7 @@ export type SessionStatus = 'prevue' | 'faite' | 'manquee' | 'sautee'
 export type RunKind =
   | 'ef' | 'longue' | 'vma' | 'seuil' | 'specifique' | 'cotes' | 'fartlek' | 'recup' | 'test' | 'course'
 export type StrengthKind = 'fullbody' | 'haut' | 'bas' | 'push' | 'pull' | 'jambes' | 'pecs' | 'dos' | 'epaules' | 'bras' | 'renfo'
-export type Phase = 'Base' | 'Développement' | 'Spécifique' | 'Affûtage' | 'Musculation'
+export type Phase = 'Base' | 'Développement' | 'Spécifique' | 'Affûtage' | 'Musculation' | 'Récupération'
 
 /**
  * Une entrée du carnet. `n` = numéro de la série (1…N) ; `part` = indice de la partie enchaînée dans la série (absent = 0) ;
@@ -330,6 +330,8 @@ export interface Session {
   runLog?: RunLog
   legLoad?: 'heavy' | 'light' | 'none'
   lighten?: boolean
+  /** Footing de récupération ajouté après la course. */
+  recovery?: boolean
   /** Séance non réalisée à sa date (marquée par MIND) : la date d'origine, même si elle a été déplacée ensuite. */
   missedOn?: string
   /** Pourquoi elle n'a pas été faite (une touche, facultatif). */

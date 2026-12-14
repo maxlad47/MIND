@@ -6,11 +6,11 @@ import { freeSports, isFreeRun, isLibre, planningOf, templatesOf, trainingDays }
 import { DIST_LABEL, hasRaceDate } from '@/engine/running'
 import { MISSED_REASONS, type MissedReason, type Program } from '@/engine/types'
 import { addDays, diffDays, fmtTime, mondayOf, prettyDate, shortDate, todayISO } from '@/engine/utils'
-import { acceptAdaptation, addExtraSession, programOf, setMissedReason, refuseAdaptation, startNextCycle, submitQuestionnaire, useDB } from '@/lib/store'
+import { acceptAdaptation, addExtraSession, programOf, setMissedReason, refuseAdaptation, startNextCycle, startRecovery, submitQuestionnaire, useDB } from '@/lib/store'
 import { Button, Card, Cover, EmptyState, Icon, Page, SectionTitle, SportBadge, SportIcon, spring, toast } from '@/ui/kit'
 import { PendingReviewCards } from '@/ui/runs'
 import { RaceChecklist } from '@/ui/race'
-import { racePaceOf, raceStrategy } from '@/engine/race'
+import { hasRecovery, racePaceOf, raceStrategy, RECOVERY } from '@/engine/race'
 import { DayTiles } from '@/ui/day'
 import { BellButton, CheckinSheet, coverSeed, NotificationsSheet, sessionMeta, sessionSubtitle, tintOf, WarningBanner, WeekStrip } from '@/ui/parts'
 
@@ -42,6 +42,9 @@ export function TodayView({ clientId, onboardPath = '/onboarding', onOpenSession
   const total = program.weeks.length
   const finished = today > addDays(program.weeks[total - 1].startDate, 6)
   const stats = weekStats(program, week.n)
+  // course datée passée, récupération pas encore ajoutée : on la propose pendant les jours qu'elle couvrirait
+  const raceDone = !libre && program.type !== 'muscu' && !!program.raceDate && today > program.raceDate
+    && today <= addDays(program.raceDate, RECOVERY[program.q.run.distance].days) && !hasRecovery(program)
 
   const begin = (sid: string, s: typeof todays[number]) => {
     if (s.sport === 'muscu' && s.status === 'prevue' && !db.checkins.some((c) => c.sessionId === sid)) setCheckin(sid)
@@ -145,11 +148,23 @@ export function TodayView({ clientId, onboardPath = '/onboarding', onOpenSession
         </Card>
       ))}
 
-      {finished && !libre && (program.type === 'muscu' || !hasRaceDate(program.q.run)) && (
+      {raceDone && (
+        <Card className="p-4 mb-4" data-race-done>
+          <div className="font-bold text-[17px]">Course terminée, bravo !</div>
+          <p className="text-muted text-[14px] mt-1 leading-snug">Laisse ton corps récupérer : {RECOVERY[program.q.run.distance].rest} jours sans courir, puis quelques footings courts et très souples, sans fractionné, pendant {RECOVERY[program.q.run.distance].days} jours.</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button small color="var(--course)" onClick={() => { startRecovery(clientId); toast('Récupération ajoutée') }}>Ma récupération</Button>
+            <Button small variant="secondary" onClick={() => { startNextCycle(clientId); toast('Nouveau cycle prêt') }}>Générer le cycle suivant</Button>
+          </div>
+        </Card>
+      )}
+
+      {finished && !raceDone && !libre && (program.type === 'muscu' || !hasRaceDate(program.q.run) || (!!program.raceDate && today > program.raceDate)) && (
         <Card className="p-4 mb-4">
           <div className="font-bold text-[17px]">Cycle terminé</div>
-          <p className="text-muted text-[14px] mt-1">{program.type === 'muscu' ? 'Tu as fini les 8 semaines. Génère le cycle suivant pour continuer à progresser.' : 'Ton cycle de course est fini. Génère le suivant pour continuer, avec tes allures à jour.'}</p>
-          <div className="mt-3"><Button small onClick={() => { startNextCycle(clientId); toast('Nouveau cycle prêt') }}>Générer le cycle suivant</Button></div>
+          <p className="text-muted text-[14px] mt-1">{program.type === 'muscu' ? 'Tu as fini les 8 semaines. Génère le cycle suivant pour continuer à progresser.' : hasRaceDate(program.q.run) ? 'Le cycle suivant entretient ta forme, avec tes allures à jour. Une nouvelle course en vue ? Change ton objectif.' : 'Ton cycle de course est fini. Génère le suivant pour continuer, avec tes allures à jour.'}</p>
+          <div className="mt-3 flex flex-wrap gap-2"><Button small onClick={() => { startNextCycle(clientId); toast('Nouveau cycle prêt') }}>Générer le cycle suivant</Button>
+            {program.type !== 'muscu' && hasRaceDate(program.q.run) && <Button small variant="secondary" onClick={() => nav('/onboarding?edit=1')}>Nouvel objectif</Button>}</div>
         </Card>
       )}
 

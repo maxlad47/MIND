@@ -317,8 +317,14 @@ export function generateProgram(q: Questionnaire, opts: GenerateOptions = {}): P
  * (« Garder la forme », ou distance sans date terminée par une course test) repart aussi pour un cycle.
  */
 export function nextStrengthCycle(prev: Program, today = todayISO()): Program {
-  const keepRun = prev.q.programType !== 'muscu' && !hasRaceDate(prev.q.run)
+  const keepRun = prev.q.programType !== 'muscu'
   const q: Questionnaire = { ...prev.q, startDate: addDays(mondayOf(today), 7), programType: keepRun ? prev.q.programType : 'muscu' }
+  if (keepRun) {
+    // allures à jour : la VMA du plan (mises à jour acceptées comprises)
+    q.run = { ...q.run, ...(prev.paces ? { vma: prev.paces.vma } : {}) }
+    // après une course datée : un cycle « Garder la forme », en attendant le prochain objectif
+    if (hasRaceDate(prev.q.run)) q.run = { ...q.run, forme: true, raceDate: '', objective: 'finir', targetSeconds: undefined }
+  }
   // sport géré par le client : seulement s'il n'est pas (devenu) accompagné par MIND ; son carnet suit le programme (store)
   if (q.ownSport && (q.programType === 'mixte' || q.programType === q.ownSport)) delete q.ownSport
   const next = generateProgram(q, { clientId: prev.clientId, now: today })
