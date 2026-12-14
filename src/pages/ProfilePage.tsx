@@ -10,6 +10,9 @@ import { REMOTE } from '@/lib/supabase'
 import { ensureSeed } from '@/lib/seed'
 import { isIOS, isStandalone, pushState, requestPush, testNotification } from '@/lib/push'
 import { DAY_NAMES, prettyDate, todayISO } from '@/engine/utils'
+import { allSessions } from '@/engine/adapt'
+import { sessionsIcs } from '@/engine/ics'
+import { sessionMeta } from '@/ui/parts'
 import { Button, Card, Cover, Group, Icon, Page, Row, RowIcon, Sheet, Toggle, spring, toast } from '@/ui/kit'
 import { motion } from 'framer-motion'
 import { setLook, useLook, type Look } from '@/ui/look'
@@ -130,6 +133,19 @@ export function ProfileView({ userId }: { userId: string }) {
           <input type="time" value={me.reminderTime} onChange={(e) => updateProfile(me.id, { reminderTime: e.target.value })} className="bg-surface2 rounded-[10px] h-10 px-3 outline-none font-semibold num" /></Row>
         <Row onClick={() => setGuide(true)}><RowIcon name="home" color="#0A84FF" /><div className="flex-1 font-semibold">Ajouter MIND à l'écran d'accueil</div><Icon name="chevron" size={18} color="var(--faint)" /></Row>
       </Group>
+
+      {program && (
+        <Group header="Agenda" footer="Ajoute tes séances des 4 prochaines semaines au calendrier de ton téléphone. Elles ne suivent pas les changements de ton programme : une séance déplacée reste à son ancien jour dans l'agenda.">
+          <Row onClick={() => {
+            const { ics, count } = sessionsIcs(allSessions(program), { today: todayISO(), describe: (x) => `${sessionMeta(x)} · ${location.origin}${import.meta.env.BASE_URL}` })
+            if (!count) { toast('Aucune séance prévue ces 4 prochaines semaines.'); return }
+            const a = document.createElement('a')
+            a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' })); a.download = 'mind-seances.ics'
+            document.body.appendChild(a); a.click(); a.remove()
+            setTimeout(() => URL.revokeObjectURL(a.href), 4000)
+          }}><RowIcon name="calendar" color="#FF375F" /><div className="flex-1 min-w-0"><div className="font-semibold">Ajouter mes séances à mon agenda</div><div className="text-[13px] text-muted">4 prochaines semaines</div></div><Icon name="chevron" size={18} color="var(--faint)" /></Row>
+        </Group>
+      )}
 
       <div className="mb-6">
         <div className="px-4 pb-1.5 text-[13px] uppercase tracking-wide text-muted font-medium">Apparence</div>
