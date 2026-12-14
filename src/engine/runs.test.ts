@@ -369,6 +369,26 @@ describe('règles du bilan (toujours proposées)', () => {
     expect(runReviewRules(withReviews([{ kind: 'longue', daysAgo: 9, rpe: 3 }, { kind: 'quality', daysAgo: 2, rpe: 6 }]), TODAY).faster).toBeUndefined()
     expect(runReviewRules(withReviews([{ kind: 'quality', daysAgo: 2, rpe: 2 }]), TODAY).faster).toBeUndefined()
   })
+  it('fractions plus rapides ou plus lentes que prévu sur 3 séances de qualité de suite : VMA proposée', () => {
+    const p = withReviews([{ kind: 'quality', daysAgo: 12, rpe: 6 }, { kind: 'quality', daysAgo: 7, rpe: 5 }, { kind: 'quality', daysAgo: 2, rpe: 6 }])
+    const ids = allSessions(p).filter((s) => s.runLog).sort((a, b) => a.date.localeCompare(b.date)).map((s) => s.id)
+    const gaps = (xs: number[]) => Object.fromEntries(ids.map((id, i) => [id, xs[i]]))
+    const fast = runReviewRules(p, TODAY, { gaps: gaps([-0.04, -0.05, -0.035]) })
+    expect(fast.faster!.vma).toBeCloseTo(Math.round(p.paces!.vma * 1.02 * 10) / 10, 5)
+    expect(fast.faster!.text).toMatch(/plus rapides que prévu \(4 % en moyenne\)/)
+    const slow = runReviewRules(p, TODAY, { gaps: gaps([0.04, 0.03, 0.06]) })
+    expect(slow.slower!.vma).toBeCloseTo(Math.round(p.paces!.vma * 0.97 * 10) / 10, 5)
+    // une seule séance dans l'autre sens, ou une seule mesurée : rien
+    expect(runReviewRules(p, TODAY, { gaps: gaps([-0.04, 0.01, -0.05]) }).faster).toBeUndefined()
+    expect(runReviewRules(p, TODAY, { gaps: { [ids[2]]: -0.1 } }).faster).toBeUndefined()
+    // séances d'avant la dernière décision sur les allures : ignorées
+    expect(runReviewRules(p, TODAY, { gaps: gaps([-0.04, -0.05, -0.035]), since: addDays(TODAY, -3) }).faster).toBeUndefined()
+  })
+  it('fractions plus rapides mais effort au-dessus de 6/10 : pas de hausse', () => {
+    const p = withReviews([{ kind: 'quality', daysAgo: 12, rpe: 6 }, { kind: 'quality', daysAgo: 7, rpe: 8 }, { kind: 'quality', daysAgo: 2, rpe: 6 }])
+    const ids = allSessions(p).filter((s) => s.runLog).sort((a, b) => a.date.localeCompare(b.date)).map((s) => s.id)
+    expect(runReviewRules(p, TODAY, { gaps: Object.fromEntries(ids.map((id) => [id, -0.05])) }).faster).toBeUndefined()
+  })
   it('course en mode libre (sans allures) : aucune règle d\'allure, seulement les alertes coach', () => {
     const libre = newLibreProgram({ ...BASE_Q, mode: 'libre', programType: 'muscu', startDate: START }, { clientId: 'c1', now: START })
     const w = libre.weeks[0]

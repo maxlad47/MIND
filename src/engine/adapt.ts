@@ -464,7 +464,17 @@ export interface RunRules {
 const vmaText = (v: number) => v.toFixed(1).replace('.', ',')
 
 /** Les règles du bilan. Elles ne s'appliquent pas aux sorties libres, sauf les alertes coach. Rien n'est appliqué seul : tout est proposé. */
-export function runReviewRules(p: Program, today: string): RunRules {
+export interface RunRuleInputs {
+  /** Écart moyen des fractions à l'allure cible, par séance (+ = plus lent ; 0,03 = 3 %). */
+  gaps?: Record<string, number>
+  /** Date de la dernière décision sur les allures (acceptée, refusée ou appliquée) : les séances d'avant ne comptent plus. */
+  since?: string
+}
+
+/** Écart des fractions qui compte : 3 % de l'allure cible. */
+export const PACE_GAP = 0.03
+
+export function runReviewRules(p: Program, today: string, inputs: RunRuleInputs = {}): RunRules {
   const all = runReviews(p)
   const out: RunRules = { coachAlerts: [] }
   if (all.filter((r) => r.reasons.includes('motivation') && r.date >= addDays(today, -21) && r.date <= today).length >= 3) {
@@ -474,9 +484,20 @@ export function runReviewRules(p: Program, today: string): RunRules {
   const vma = p.paces.vma
   const paced = all.filter((r) => !r.free)
   const hard = paced.filter((r) => r.quality && r.date >= addDays(today, -14) && r.date <= today && (r.reasons.includes('difficile') || (r.rpe ?? 0) >= 9))
+  // fractions réellement courues : les 3 dernières séances de qualité mesurées, toutes dans le même sens
+  const measured = paced.filter((r) => r.quality && inputs.gaps?.[r.sessionId] !== undefined && (!inputs.since || r.date > inputs.since) && r.date <= today).slice(-3)
+  const gaps = measured.map((r) => inputs.gaps![r.sessionId])
+  const avgGap = gaps.length ? gaps.reduce((a, b) => a + b, 0) / gaps.length : 0
+  const pct = Math.round(Math.abs(avgGap) * 100)
   if (hard.length >= 2) {
     const next = Math.round(vma * 0.97 * 10) / 10
     out.slower = { vma: next, text: `Tes deux dernières séances de qualité étaient trop difficiles. Passer la VMA à ${vmaText(next)} km/h (allures un peu plus douces) ?` }
+  } else if (measured.length === 3 && gaps.every((g) => g >= PACE_GAP)) {
+    const next = Math.round(vma * 0.97 * 10) / 10
+    if (next < vma) out.slower = { vma: next, text: `Sur tes 3 dernières séances de qualité, tes fractions étaient plus lentes que prévu (${pct} % en moyenne). Passer la VMA à ${vmaText(next)} km/h (allures un peu plus douces) ?` }
+  } else if (measured.length === 3 && gaps.every((g) => g <= -PACE_GAP) && measured.every((r) => (r.rpe ?? 99) <= 6)) {
+    const next = Math.round(vma * 1.02 * 10) / 10
+    if (next > vma) out.faster = { vma: next, text: `Sur tes 3 dernières séances de qualité, tes fractions étaient plus rapides que prévu (${pct} % en moyenne) avec un effort de 6/10 au plus. Passer la VMA à ${vmaText(next)} km/h (hausse prudente) ?` }
   } else {
     const last2 = paced.filter((r) => r.quality || r.long).slice(-2)
     if (last2.length === 2 && last2.every((r) => (r.rpe ?? 99) <= 3 && r.respected === 'oui')) {

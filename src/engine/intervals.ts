@@ -282,6 +282,16 @@ export function checkPlan(a: Pick<IntervalAnalysis, 'reps' | 'recoveries'>, s: S
   return { score, planned: planned.length, done, withTarget, inPace, recPlannedSec, recAvgSec, reps, byRep, recPlanned, details }
 }
 
+/**
+ * Écart moyen des fractions à leur allure cible (+ = plus lent, en fraction : 0,03 = 3 %).
+ * Au moins deux fractions mesurées avec une cible, sinon rien.
+ */
+export function paceGapOf(laps: ImportedLap[] | undefined, s: Session): number | undefined {
+  const reps = analyzeIntervals(laps, s)?.plan?.reps.filter((r) => r.deltaPct !== undefined) ?? []
+  if (reps.length < 2) return undefined
+  return mean(reps.map((r) => r.deltaPct!))
+}
+
 /** Score → réponse « Séance respectée ? ». */
 export const respectOfScore = (score: number): 'oui' | 'partiel' | 'non' => (score >= 90 ? 'oui' : score >= 60 ? 'partiel' : 'non')
 

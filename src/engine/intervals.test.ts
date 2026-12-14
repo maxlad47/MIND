@@ -1,6 +1,6 @@
 // Fractionné : structure retrouvée à partir des tours (bouton Lap, tour au km, entraînement programmé), nom, synthèse, score face au plan.
 import { describe, expect, it } from 'vitest'
-import { analyzeIntervals, checkPlan, fmtRec, respectOfScore, roundDistance } from './intervals'
+import { analyzeIntervals, checkPlan, fmtRec, paceGapOf, respectOfScore, roundDistance } from './intervals'
 import type { ImportedLap, LapRole, RunBlock, Session } from './types'
 
 const lap = (meters: number, pace: number, o: { hr?: number; role?: LapRole; seconds?: number } = {}): ImportedLap => ({
@@ -178,5 +178,16 @@ describe('sortie sans entraînement programmé', () => {
     expect(a.source).toBe('tours')
     expect(a.label).toBe('3 × 1,6 km')
     expect(a.recLabel).toBe('récup 3\'00')
+  })
+})
+
+describe('écart des fractions à l\'allure cible', () => {
+  const plan = session([{ label: '400 m', meters: 400, reps: 10, paceSec: 240, recSec: 60 }])
+  it('10 × 400 m courus en 3:52 pour 4:00 visé : environ −3 %', () => {
+    expect(paceGapOf(tenBy400(Array(10).fill(232)), plan)!).toBeCloseTo(-8 / 240, 2)
+  })
+  it('sans tours ou sans allure cible : rien', () => {
+    expect(paceGapOf(undefined, plan)).toBeUndefined()
+    expect(paceGapOf(tenBy400(), session([{ label: 'EF', meters: 8000 }]))).toBeUndefined()
   })
 })

@@ -4,7 +4,7 @@
 import { useSyncExternalStore } from 'react'
 import {
   applyCheckin, applySuggestion, adjustLoadsAfterSession, allSessions, findSession, handleMissed,
-  ruleBasedWeeklyAnalysis, runReviewRules, scalePaces, suggestVmaUpdate, undoAdaptation,
+  ruleBasedWeeklyAnalysis, runReviewRules, scalePaces, suggestVmaUpdate, undoAdaptation, type RunRuleInputs,
 } from '@/engine/adapt'
 import { CUSTOM_PREFIX, exerciseOf, isTimed, makeCustomExercise, registerCustomExercises } from '@/engine/exercises'
 import {
@@ -26,7 +26,8 @@ import type { CustomFood, FoodEntry, Meal, NutritionDay, NutritionSettings, Reci
 import { liftEntries, liftRecords, liftsOf, recordKey, repRecordsBeaten, runRecords, vmaFromRecord, RECORD_LABEL, type LiftRecords, type ManualRecord, type RecordSettings, type RunRecordLine } from '@/engine/records'
 import { defaultSettings } from '@/engine/nutrition'
 import { attachRun, detachRun, manualRun, pendingRuns, plannedMeasures, runIdOf } from '@/engine/runs'
-import { hasRaceDate, markEasyBlocks, roundRunPlan } from '@/engine/running'
+import { paceGapOf } from '@/engine/intervals'
+import { hasRaceDate, isQuality, markEasyBlocks, roundRunPlan } from '@/engine/running'
 import { addDays, fmtKm, fmtTime, mondayOf, todayISO, uid, weekday } from '@/engine/utils'
 import { skipRest } from './rest'
 import { REMOTE } from './supabase'
@@ -953,6 +954,18 @@ function proposeVma(d: DB, p: Program, today: string): string | undefined {
   d.adaptations.unshift({ id: uid('ad'), clientId: p.clientId, programId: p.id, date: today, kind: 'allures', status: 'propose', text: sug.text, payload: { vma: sug.vma } })
   return sug.text
 }
+/** Ce que les règles du bilan lisent en plus du programme : l'écart des fractions (tours de la montre) et la dernière décision sur les allures. */
+function runRuleInputs(d: DB, p: Program): RunRuleInputs {
+  const gaps: Record<string, number> = {}
+  for (const run of d.importedRuns) {
+    if (run.clientId !== p.clientId || !run.matchedSessionId || run.status === 'ignoree') continue
+    const s = findSession(p, run.matchedSessionId)
+    const g = s && isQuality(s.kind) && s.kind !== 'course' ? paceGapOf(run.laps, s) : undefined
+    if (g !== undefined) gaps[s!.id] = g
+  }
+  const since = d.adaptations.filter((a) => a.programId === p.id && a.kind === 'allures' && a.status !== 'propose').map((a) => a.date).sort().pop()
+  return { gaps, since }
+}
 const hasPendingPaces = (d: DB, p: Program) => d.adaptations.some((a) => a.programId === p.id && a.status === 'propose' && a.kind === 'allures')
 
 export function addCheckin(c: Omit<Checkin, 'id'>, today = todayISO()): void {
@@ -1413,7 +1426,7 @@ export function completeRunReview(programId: string, sessionId: string, rv: RunR
       if (ck) ck.painZone = rv.painZone
       else d.checkins.push({ id: `ck-${s.id}`, clientId: p.clientId, date: s.date, energy: 3, sleep: 3, soreness: 3, pain: true, painZone: rv.painZone })
     }
-    const rules = runReviewRules(p, today)
+    const rules = runReviewRules(p, today, runRuleInputs(d, p))
     const prop = rules.slower ?? rules.faster
     if (prop && !hasPendingPaces(d, p)) {
       d.adaptations.unshift({ id: uid('ad'), clientId: p.clientId, programId: p.id, date: today, kind: 'allures', status: 'propose', text: prop.text, payload: { vma: prop.vma } })
